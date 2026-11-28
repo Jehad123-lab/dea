@@ -236,6 +236,10 @@ export interface StandInInfo {
   shellOf?: { material: number; offset: number; program?: string; vertices?: number; sameCount?: boolean; open?: string };
   /** Round 58: an outline shell that found no body: the closest candidate and the rule it broke */
   shellMiss?: string;
+  /** Round 62: adaptive cells: uneven cells split, flat 2x2x2 blocks merged, under the plain grid's vertex count */
+  cells?: { split: number; merged: number; budget: number };
+  /** Round 62: the grid this stand-in was clustered on, when not PROXY_GRID (a cost variant's finer grid) */
+  grid?: number;
 }
 
 /**
@@ -1072,6 +1076,110 @@ export function surfacePoint(q: ArrayLike<number>, m: number[], reach: number): 
  * the big volumes (what the visual score sees) and loses the detail, the UVs and the original vertex order: about as
  * much as a 16x16x16 voxel sketch. Null when too little is left to be better than a box.
  */
+/**
+ * Round 62: how uneven each stand-in grid cell is. three.js keyframes' Littlest Tokyo building (46938 vertices, material 5)
+ * holds +4.3 of the +7.1 canvas points real meshes are worth: its round 1887 coin sign became an octagonal lump, window and
+ * balcony slats merged into flat planes, street props collapsed into blobs, while walls and roofs were flat cells holding
+ * corners they did not need. For each cell: 1 - |sum of area-weighted facings| / area (0 flat, near 1 for a slat's front and
+ * back or a curved sign) times the square root of its vertices, so a busy cell ranks first; and the 2x2x2 blocks whose
+ * cells are all flat (under 2% unevenness), which can share one corner.
+ */
+export function cellUnevenness(
+  tris: ArrayLike<number>,
+  posOf: (v: number) => number[],
+  min: number[],
+  max: number[],
+  grid = PROXY_GRID,
+): { split: Array<{ cell: number; score: number }>; flatBlocks: number[][] } {
+  const ext = [0, 1, 2].map((k) => Math.max(max[k] - min[k], 1e-9));
+  const big = Math.max(...ext);
+  const cells = ext.map((e) => Math.max(1, Math.round((grid * e) / big)));
+  const idx = (p: number[]) => [0, 1, 2].map((k) => Math.min(cells[k] - 1, Math.max(0, Math.floor(((p[k] - min[k]) / ext[k]) * cells[k]))));
+  const keyOf = (c: number[]) => (c[0] * (grid + 1) + c[1]) * (grid + 1) + c[2];
+  const acc = new Map<number, { n: number[]; a: number; v: Set<number> }>();
+  const blk = new Map<number, { n: number[]; a: number; cells: Set<number> }>();
+  for (let i = 0; i + 2 < tris.length; i += 3) {
+    const P = [posOf(tris[i]), posOf(tris[i + 1]), posOf(tris[i + 2])];
+    const u = [0, 1, 2].map((k) => P[1][k] - P[0][k]);
+    const w = [0, 1, 2].map((k) => P[2][k] - P[0][k]);
+    const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+    const a = Math.hypot(n[0], n[1], n[2]) / 2;
+    if (!(a > 0) || !Number.isFinite(a)) continue;
+    for (let j = 0; j < 3; j++) {
+      const c = idx(P[j]);
+      const key = keyOf(c);
+      let e = acc.get(key);
+      if (!e) acc.set(key, (e = { n: [0, 0, 0], a: 0, v: new Set() }));
+      for (let k = 0; k < 3; k++) e.n[k] += n[k] / 2;
+      e.a += a;
+      e.v.add(tris[i + j]);
+      const bk = keyOf(c.map((x) => x >> 1));
+      let b = blk.get(bk);
+      if (!b) blk.set(bk, (b = { n: [0, 0, 0], a: 0, cells: new Set() }));
+      for (let k = 0; k < 3; k++) b.n[k] += n[k] / 2;
+      b.a += a;
+      b.cells.add(key);
+    }
+  }
+  const unev = (e: { n: number[]; a: number }) => 1 - Math.hypot(e.n[0], e.n[1], e.n[2]) / e.a;
+  const split: Array<{ cell: number; score: number }> = [];
+  for (const [cell, e] of acc) {
+    const u = unev(e);
+    if (u > 0.1 && e.v.size >= 8) split.push({ cell, score: u * Math.sqrt(e.v.size) });
+  }
+  split.sort((x, y) => y.score - x.score);
+  const flatBlocks: number[][] = [];
+  for (const b of blk.values()) {
+    if (b.cells.size < 2 || unev(b) > 0.02) continue;
+    if ([...b.cells].every((c) => unev(acc.get(c) as { n: number[]; a: number }) <= 0.02)) flatBlocks.push([...b.cells]);
+  }
+  return { split, flatBlocks };
+}
+
+/**
+ * Round 62: a stand-in with adaptive cells and the same vertex budget as the plain grid's: flat 2x2x2 blocks share one
+ * corner, and the corners that frees go to the most uneven cells (split in two per axis), as many as fit under the plain
+ * stand-in's vertex count (a binary search on how many). No more of the site's shape is shipped than before; it is spent
+ * where the detail is.
+ */
+export function proxyMeshAdaptive(
+  tris: ArrayLike<number>,
+  posOf: (v: number) => number[],
+  min: number[],
+  max: number[],
+  grid = PROXY_GRID,
+  extra: Parameters<typeof proxyMesh>[5] = [],
+  opts: Parameters<typeof proxyMesh>[6] = {},
+): (ReturnType<typeof proxyMesh> & { cells?: { split: number; merged: number; budget: number } }) | null {
+  const plain = proxyMesh(tris, posOf, min, max, grid, extra, opts);
+  if (!plain) return null;
+  const budget = plain.pos.length / 3;
+  const { split, flatBlocks } = cellUnevenness(tris, posOf, min, max, grid);
+  if (!split.length) return plain;
+  const build = (k: number, merge: boolean) => {
+    const levels = new Map<number, 1 | -1>();
+    if (merge) for (const b of flatBlocks) for (const c of b) levels.set(c, -1);
+    for (let i = 0; i < k; i++) if (!levels.has(split[i].cell)) levels.set(split[i].cell, 1);
+    return proxyMesh(tris, posOf, min, max, grid, extra, { ...opts, levels });
+  };
+  const fits = (r: ReturnType<typeof proxyMesh>) => r != null && r.pos.length / 3 <= budget;
+  for (const merge of [true, false]) {
+    if (!fits(build(0, merge))) continue;
+    let lo = 0;
+    let hi = split.length;
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (fits(build(mid, merge))) lo = mid;
+      else hi = mid - 1;
+    }
+    if (lo === 0) return plain;
+    const r = build(lo, merge);
+    if (!r) return plain;
+    return { ...r, cells: { split: lo, merged: merge ? flatBlocks.length : 0, budget } };
+  }
+  return plain;
+}
+
 export function proxyMesh(
   tris: ArrayLike<number>,
   posOf: (v: number) => number[],
@@ -1079,7 +1187,7 @@ export function proxyMesh(
   max: number[],
   grid = PROXY_GRID,
   extra: Array<{ name: string; size: number; read: (v: number) => number[]; pick?: boolean }> = [],
-  opts: { texGrid?: number; place?: StandInPlace; folds?: 'flip' | 'drop' } = {},
+  opts: { texGrid?: number; place?: StandInPlace; folds?: 'flip' | 'drop'; levels?: Map<number, 1 | -1> } = {},
 ): {
   pos: number[];
   idx: number[];
@@ -1110,14 +1218,31 @@ export function proxyMesh(
   // uv and its ambient-occlusion map through uv1, a different layout: a cell kept apart by uv still averaged uv1 across AO
   // islands, so whole stand-in faces took the occlusion of some other part of the model.
   const uvs = extra.flatMap((e, j) => (e.size === 2 && !e.pick && /uv|texcoord/i.test(e.name) ? [j] : []));
+  const levels = opts.levels;
   const cluster = (v: number): number => {
     const known = vertCell.get(v);
     if (known != null) return known;
     const p = posOf(v);
     let key = 0;
+    const cs: number[] = [];
     for (let k = 0; k < 3; k++) {
       const c = Math.min(cells[k] - 1, Math.max(0, Math.floor(((p[k] - min[k]) / ext[k]) * cells[k])));
+      cs.push(c);
       key = key * (grid + 1) + c;
+    }
+    // Round 62: adaptive cells. A cell marked 1 is split in two per axis (its uneven detail keeps more corners), one marked
+    // -1 is part of a flat 2x2x2 block that shares one corner (see adaptiveLevels); 0 or absent is the plain grid cell
+    const lv = levels?.get(key) ?? 0;
+    if (levels) {
+      if (lv === 1) {
+        key = 0;
+        for (let k = 0; k < 3; k++) key = key * (2 * grid + 1) + Math.min(2 * cells[k] - 1, Math.max(0, Math.floor(((p[k] - min[k]) / ext[k]) * 2 * cells[k])));
+        key = key * 3 + 2;
+      } else if (lv === -1) {
+        key = 0;
+        for (let k = 0; k < 3; k++) key = key * (grid + 1) + (cs[k] >> 1);
+        key = key * 3;
+      } else key = key * 3 + 1;
     }
     if (splitByNormal) key = key * 7 + normalBucket(extra[nrm].read(v));
     let sub = '';
@@ -1305,6 +1430,10 @@ export function rebuildPipeline(
     realBuffers?: number[];
     /** Round 61: stand-in triangles that fold over: turned back (default) or left out */
     folds?: 'flip' | 'drop';
+    /** Round 62: 'adaptive' spends each stand-in's vertex budget on its uneven cells (default 'grid', the plain grid) */
+    standInCells?: 'grid' | 'adaptive';
+    /** Round 62, --own-assets-cost only: a finer (or coarser) grid for the draws reading one vertex buffer */
+    gridScale?: { buf: number; scale: number };
     sceneNodes?: Map<string, string>;
   } = { data: 'data.bin' },
 ): { pipeline: PipelineDoc; shaders: Record<string, string>; stats: RebuildStats } {
@@ -2053,11 +2182,19 @@ export function rebuildPipeline(
         });
       info.kept = extra.map((e) => e.name);
       info.dropped = info.dropped.filter((n) => !info.kept.includes(n));
-      const px = proxyMesh(tris, (v) => [at(v, 0), at(v, 1), Math.min(3, pos.size) > 2 ? at(v, 2) : 0], min, max, PROXY_GRID, extra, {
-        texGrid: opts.texGrid,
-        place: opts.standInPlace,
-        folds: opts.folds,
-      });
+      const g = opts.gridScale?.buf === pos.buf ? Math.max(2, Math.round(PROXY_GRID * opts.gridScale.scale)) : PROXY_GRID;
+      if (g !== PROXY_GRID) info.grid = g;
+      const px = (opts.standInCells === 'adaptive' ? proxyMeshAdaptive : proxyMesh)(
+        tris,
+        (v) => [at(v, 0), at(v, 1), Math.min(3, pos.size) > 2 ? at(v, 2) : 0],
+        min,
+        max,
+        g,
+        extra,
+        { texGrid: opts.texGrid, place: opts.standInPlace, folds: opts.folds },
+      );
+      const pc = (px as { cells?: StandInInfo['cells'] } | null)?.cells;
+      if (pc) info.cells = pc;
       if (px) {
         step.proxy = px;
         // Round 59: percentile bounds for matching outline shells to bodies (only outline-relevant work: cheap sort per axis)
