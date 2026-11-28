@@ -20,7 +20,16 @@ import { REPLAY_CAPTURE_SCRIPT } from '../replay/capture.ts';
 import { animateEntries, buildGraph, type CaptureDoc, compactCapture, fitCapture, placeholderTextures, renderGraphMd, TEX_GRID } from '../replay/graph.ts';
 import { fitInputs, type InputMap, inferInputs, inputsSummary, type ProbeData, type ProbeReport } from '../replay/inputs.ts';
 import { REPLAY_PLAYER } from '../replay/player.ts';
-import { compactFrames, type RebuildStats, rebuildMd, rebuildPipeline, type StandInInfo, type StandInPlace, standinSummary } from '../replay/rebuild.ts';
+import {
+  compactFrames,
+  PROXY_GRID,
+  type RebuildStats,
+  rebuildMd,
+  rebuildPipeline,
+  type StandInInfo,
+  type StandInPlace,
+  standinSummary,
+} from '../replay/rebuild.ts';
 import { REBUILD_RUNNER } from '../replay/runner.ts';
 import { recoverScene, sceneGlb, sceneMd, sceneModule } from '../replay/scene.ts';
 import { buildPageMap, fitScrollTape, pageMapMd, type ScrollTapeFit, tapeMoved } from '../replay/scrolltape.ts';
@@ -1246,7 +1255,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                 grid = texGrid,
                 standInPlace?: StandInPlace,
                 shellsFromBody = true,
-                more: { realBuffers?: number[]; folds?: 'flip' | 'drop' } = {},
+                more: { realBuffers?: number[]; folds?: 'flip' | 'drop'; standInCells?: 'grid' | 'adaptive'; gridScale?: { buf: number; scale: number } } = {},
               ) =>
               (): RbFiles => {
                 const d = structuredClone(recDoc as CaptureDoc);
@@ -1268,6 +1277,17 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
             ownCostVariants = [
               { what: "the site's real images, stand-in meshes", build: variant(true, false) },
               { what: "image colour grids, the site's real meshes", build: variant(false, true) },
+              // Round 62: scored first, so a 120 s budget reaches them. Adaptive cells: each stand-in's vertex budget spent on its
+              // uneven cells (flat blocks merged, busy cells split, never more vertices than the plain grid's)
+              {
+                what: 'adaptive stand-in cells (same vertex budget), image colour grids',
+                build: variant(false, false, undefined, texGrid, undefined, true, { standInCells: 'adaptive' }),
+              },
+              // Round 62: the biggest mesh's stand-in on a 1.5x finer grid, a measurement for the grid-size decision (not shipped)
+              ...costMeshSplit(rb.stats.standIns ?? [], 1).map((m) => ({
+                what: `the ${m.vertices}-vertex mesh's stand-in on a ${Math.round(PROXY_GRID * 1.5)}-cell grid (1.5x finer, measurement only; ${m.program})`,
+                build: variant(false, false, undefined, texGrid, undefined, true, { gridScale: { buf: m.buf, scale: 1.5 } }),
+              })),
               // Round 40: which material's stand-ins cost the points: the site's meshes for one material at a time
               // Round 53: materials that share vertex buffers are one variant; a group of every stand-in is the real-meshes one
               ...costMaterialGroups(rb.stats.standIns ?? []).map((g) => ({
@@ -1293,10 +1313,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                 what: `the site's mesh for material ${m.material}'s ${m.vertices}-vertex draws only (${m.program}, ${m.n} draw${m.n === 1 ? '' : 's'}, stand-in ${m.standInVertices} vertices, ${m.flipped} folded)`,
                 build: variant(false, false, undefined, texGrid, undefined, true, { realBuffers: [m.buf] }),
               })),
-              {
-                what: 'folded stand-in triangles left out (not turned back), image colour grids',
-                build: variant(false, false, undefined, texGrid, undefined, true, { folds: 'drop' }),
-              },
+              // Round 62: the folds variant is retired (Round 61 on keyframes: +0 points); the option stays
               // Round 46: what finer colour grids would buy (stand-in meshes, grids only), so the --own-assets-grid choice has numbers
               ...costGrids(texGrid).map((g) => ({
                 what: `image colour grids of ${g}x${g} (--own-assets-grid ${g}), stand-in meshes`,
