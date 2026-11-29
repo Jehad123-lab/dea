@@ -221,17 +221,25 @@ export function tuningKey(url: string, vp: unknown, section: string | null): str
 }
 
 /** Round 63: a full run's cached tuning (settings and text layout), or null */
-export async function readTuning(cache: Pick<ContentCache, 'get'>, key: string): Promise<{ params: Params; layout: HeroLayout | null; made: string } | null> {
+export async function readTuning(
+  cache: Pick<ContentCache, 'get'>,
+  key: string,
+): Promise<{ params: Params; layout: HeroLayout | null; made: string; quick: boolean } | null> {
   const d = await cache.get('tuning', key);
   if (!d) return null;
   try {
-    const t = JSON.parse(await readFile(join(d, 'tuning.json'), 'utf8')) as { params?: Params; layout?: HeroLayout | null };
+    const t = JSON.parse(await readFile(join(d, 'tuning.json'), 'utf8')) as { params?: Params; layout?: HeroLayout | null; quick?: boolean };
     const m = JSON.parse(await readFile(join(d, 'meta.json'), 'utf8')) as { made?: string };
     if (!t.params || typeof t.params !== 'object') return null;
-    return { params: t.params, layout: t.layout ?? null, made: m.made ?? 'an earlier run' };
+    return { params: t.params, layout: t.layout ?? null, made: m.made ?? 'an earlier run', quick: t.quick === true };
   } catch {
     return null;
   }
+}
+
+/** Round 63 fix: which cached tuning wins; a text layout outranks a full sweep, a full sweep outranks --quick */
+export function tuningRank(hasLayout: boolean, quick: boolean): number {
+  return (hasLayout ? 2 : 0) + (quick ? 0 : 1);
 }
 
 export function costGrids(shipped: number): number[] {
@@ -1565,7 +1573,9 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
               params = { ...params, background: rgbHex(layout.background) ?? params.background };
               await put('preview/index.html', previewHtml(mods, threeVersion, heroHtml(layout)));
             } else await put('preview/index.html', previewHtml(mods, threeVersion));
-            say(`--own-assets-cost-only: reusing the full run's tuning from ${t.made} (settings${t.layout ? ' and text layout' : ', plain heading'})`);
+            say(
+              `--own-assets-cost-only: reusing the full run's tuning from ${t.made}${t.quick ? ' (a --quick run)' : ''} (settings${t.layout ? ' and text layout' : ', plain heading'})`,
+            );
           } else
             say(
               '--own-assets-cost-only: no cached full run to take the tuning from; scoring with the default settings (run once without --own-assets-cost-only first)',
@@ -1819,10 +1829,18 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
           ]),
         );
         // Round 63: the tuning a later --own-assets-cost-only run of this page reuses
-        if (!costOnly && !quick && cache)
-          await cache
-            .put('tuning', tuningKey(url, vp, opts.section ?? null), { made: new Date().toISOString() }, { 'tuning.json': JSON.stringify({ params, layout }) })
-            .catch(() => {});
+        // Round 63 fix: --quick runs store it too (the PC loop runs every full pass with --quick, so a !quick guard meant nothing
+        // was ever stored and cost-only always scored with defaults); a --quick run never replaces a full-sweep tuning
+        // Round 63 fix: --quick runs store it too (every full pass in the PC loop runs with --quick, so a !quick guard stored nothing).
+        // Fix 2: the text layout carries the whole gain (lusion.co: settings alone +0; settings and layout 95.0 -> 99.4, because the
+        // layout's canvas rect also places the canvas), so a run without one (--reference records nothing) never replaces one with
+        // it, and a --quick run never replaces a full sweep of the same kind
+        if (!costOnly && cache) {
+          const tk = tuningKey(url, vp, opts.section ?? null);
+          const prev = await readTuning(cache, tk);
+          if (!prev || tuningRank(!!layout, quick) >= tuningRank(!!prev.layout, prev.quick))
+            await cache.put('tuning', tk, { made: new Date().toISOString() }, { 'tuning.json': JSON.stringify({ params, layout, quick }) }).catch(() => {});
+        }
         diff = {
           start,
           afterAnalysis,
