@@ -164,6 +164,8 @@ export interface PipelineDoc {
   /** after the tape: the scroll tape (see scrolltape.ts), `n` frames, the stops with tape-relative frame indices */
   scroll?: { n: number; k: number; ratio: number; aligned: boolean; stops: Array<{ sc: number; wh: number; f0: number; f1: number }> };
   clocks: Array<{ program: number; uniform: string; base: number; rate: number }>;
+  /** Round 66: tweened uniforms from the live trace (replay/ramps.ts), played from the recorded moment (t in ms from it) */
+  ramps?: Array<{ program: number; uniform: string; t: number[]; v: number[] }>;
   /**
    * Round 48: clocks inside uniform blocks (WebGL2 UBOs: igloo.inc keeps its time in block "Global"): a float the frame's
    * upload to buffer `buf` puts at byte `byte`, driven live as base + rate x ms since the start
