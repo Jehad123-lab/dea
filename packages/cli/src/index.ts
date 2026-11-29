@@ -336,7 +336,7 @@ common(
     .option('--batch <file>', 'extract every URL in a text file (one per line)')
     .option('--reference <image>', 'your own screenshot of the original to compare against (e.g. taken on a machine with a GPU)')
     .option('--reference-ms <ms>', 'watch the original this long for the reference screenshot (default: until the page settles, up to 45 s)')
-    .option('--quick', 'rough and fast: 1 recorded frame, no motion/trace/sweep/research/build check (labelled QUICK)')
+    .option('--quick', 'rough and fast: 1 recorded frame, a 10 s uniform trace (--trace-ms for longer), no motion/sweep/research/build check (labelled QUICK)')
     .option('--no-cache', "do not read or write DEA's content cache (static files, stage runs, the reference capture)")
     .option('--cache-dir <dir>', 'where the content cache lives (default <home>/cache)')
     .option('--cache-max-mb <mb>', 'size cap of the content cache; the least recently used entries go first', '1024')
