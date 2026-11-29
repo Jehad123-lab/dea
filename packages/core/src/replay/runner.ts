@@ -65,12 +65,13 @@ export function createRebuild(canvas, data, options = {}) {
     delete p.framesCompact;
   }
   const bin = data.bin;
-  // Round 64: a stand-in array, either JSON numbers or an { o, n } run in data.bin (copied, so any byte offset works)
+  // Round 64: a stand-in array, either JSON numbers or an { o, n } run in data.bin
   const proxyArr = (x, T) => {
     if (Array.isArray(x)) return new T(x);
     const ab = bin instanceof ArrayBuffer ? bin : bin.buffer;
     const base = bin instanceof ArrayBuffer ? 0 : bin.byteOffset;
-    return new T(ab.slice(base + x.o, base + x.o + x.n * 4));
+    // a view when aligned (data.bin is 4-byte aligned by packProxies), a copy otherwise
+    return (base + x.o) % 4 === 0 ? new T(ab, base + x.o, x.n) : new T(ab.slice(base + x.o, base + x.o + x.n * 4));
   };
   const errors = [];
   const fail = (m) => { if (errors.length < 50) errors.push(m); };

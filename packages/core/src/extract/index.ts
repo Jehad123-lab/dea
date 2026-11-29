@@ -226,6 +226,42 @@ export function costMeshSplit(
   return [...byBuf.values()].sort((a, b) => b.vertices - a.vertices).slice(0, max);
 }
 
+/**
+ * Round 65: the objects inside one shared vertex buffer. lusion.co's 100 stand-ins all read one buffer, so the per-material
+ * and per-mesh lines equal the real-meshes one (+1.5). The buffer with the most stand-ins (at least 4): its `max` biggest
+ * draws one at a time, and the rest together.
+ */
+export function costDrawSplit(
+  list: StandInInfo[],
+  max = 3,
+): {
+  buf: number;
+  total: number;
+  top: Array<{ draw: string; material: number; program: string; vertices: number; standInVertices: number }>;
+  rest: string[];
+  restVertices: number;
+} | null {
+  const ok = list.filter((s) => s.buf != null && s.draw && !s.box && !/outline|silhouette|inverted.?hull|contour/i.test(s.program));
+  const byBuf = new Map<number, StandInInfo[]>();
+  for (const s of ok) byBuf.set(s.buf as number, [...(byBuf.get(s.buf as number) ?? []), s]);
+  const best = [...byBuf].sort((a, b) => b[1].length - a[1].length)[0];
+  if (!best) return null;
+  // a draw repeated in later frames is one object
+  const uniq = new Map<string, StandInInfo>();
+  for (const s of best[1]) if (!uniq.has(s.draw as string)) uniq.set(s.draw as string, s);
+  if (uniq.size < 4) return null;
+  const sorted = [...uniq.values()].sort((a, b) => b.vertices - a.vertices);
+  const top = sorted.slice(0, max);
+  const rest = sorted.slice(max);
+  return {
+    buf: best[0],
+    total: sorted.length,
+    top: top.map((s) => ({ draw: s.draw as string, material: s.material, program: s.program, vertices: s.vertices, standInVertices: s.standInVertices })),
+    rest: rest.map((s) => s.draw as string),
+    restVertices: rest.reduce((n, s) => n + s.vertices, 0),
+  };
+}
+
 /** Round 63: the cache key of a page's tuning (one per page, viewport and section; the latest full run wins) */
 export function tuningKey(url: string, vp: unknown, section: string | null): string {
   return cacheKey('tuning', 1, url, vp, section);
@@ -1270,8 +1306,14 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
           for (const [f, s2] of Object.entries(rb.shaders)) await put(`public/rebuild/${f}`, s2);
           if (opts.ownAssets) {
             await put('public/rebuild/data.bin', Buffer.from(packed.bin.buffer, packed.bin.byteOffset, packed.bin.byteLength));
-            if (packed.moved)
-              say(`stand-in meshes: ${(packed.moved / 1024).toFixed(0)} KB of vertices and indices stored in data.bin instead of pipeline.json`);
+            if (packed.moved) {
+              // Round 65: the line names what pipeline.json lost, not only what data.bin gained (lusion: 111 KB in, 4.28 MB out)
+              const was = JSON.stringify(compactFrames(rb.pipeline)).length;
+              const now = JSON.stringify(compactFrames(packed.pipeline)).length;
+              say(
+                `stand-in meshes stored in data.bin: pipeline.json ${((was - now) / 1048576).toFixed(2)} MB smaller, data.bin ${(packed.moved / 1024).toFixed(0)} KB bigger`,
+              );
+            }
           }
           await put('rebuild/rebuild.js', REBUILD_RUNNER);
           rebuildDoc = { pipeline: rb.pipeline, stats: rb.stats };
@@ -1304,8 +1346,9 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                   realBuffers?: number[];
                   folds?: 'flip' | 'drop';
                   standInCells?: 'grid' | 'adaptive';
-                  gridScale?: { buf: number; scale: number };
+                  gridScale?: { buf?: number; draws?: string[]; scale: number };
                   keepTex?: ReadonlySet<number>;
+                  realDraws?: string[];
                 } = {},
               ) =>
               (): RbFiles => {
@@ -1338,8 +1381,36 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                     ', ',
                   )}); they sample ${post.textures.length} image${post.textures.length === 1 ? '' : 's'}${post.shared.length ? ` (${post.shared.length} also read by the scene)` : ''}`,
               );
+            // Round 65: lusion.co's real-meshes line holds +1.5 but all 100 stand-ins read one buffer: which objects hold it
+            const split = costDrawSplit(rb.stats.standIns ?? []);
+            if (split)
+              say(
+                `shared vertex buffer: ${split.total} objects (stand-ins); biggest ${split.top.map((t) => t.vertices).join(', ')} vertices, the other ${split.rest.length} ${split.restVertices} together`,
+              );
+            const drawLines = split
+              ? [
+                  ...split.top.map((t, i) => ({
+                    what: `the site's mesh for object ${i + 1} of ${split.total} in the shared buffer only (${t.vertices} vertices, material ${t.material}, ${t.program}; stand-in ${t.standInVertices})`,
+                    build: variant(false, false, undefined, texGrid, undefined, true, { realDraws: [t.draw] }),
+                  })),
+                  ...(split.rest.length
+                    ? [
+                        {
+                          what: `the site's meshes for the other ${split.rest.length} objects in the shared buffer (${split.restVertices} vertices)`,
+                          build: variant(false, false, undefined, texGrid, undefined, true, { realDraws: split.rest }),
+                        },
+                      ]
+                    : []),
+                  {
+                    what: `the ${split.top.length} biggest objects' stand-ins on a ${Math.round(PROXY_GRID * 1.5)}-cell grid (1.5x finer, measurement only)`,
+                    build: variant(false, false, undefined, texGrid, undefined, true, { gridScale: { draws: split.top.map((t) => t.draw), scale: 1.5 } }),
+                  },
+                ]
+              : [];
             ownCostVariants = [
               { what: "the site's real images, stand-in meshes", build: variant(true, false) },
+              // Round 65: scored right after the real-images line, so the budget reaches them
+              ...drawLines,
               // Round 64: scored second, so a 120 s budget reaches it. The post-processing passes run as recorded already; what
               // --own-assets changes in them is the images they sample. This line keeps those images real, the rest as shipped
               ...(post.textures.length
