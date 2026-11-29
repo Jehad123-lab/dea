@@ -28,7 +28,14 @@ describe('Round 66: uniform ramps from the live trace', () => {
   });
   it('finds the recorded moment on the trace clock and plays from it to the final value', () => {
     const key = shaderKey([VS, FS]);
-    const u = { name: 'uProgress', fn: 'uniform1f', series: series((i) => Math.min(1, i / 30)), driver: { kind: 'animated' as const, min: 0, max: 1 }, programKey: key, last: [1] };
+    const u = {
+      name: 'uProgress',
+      fn: 'uniform1f',
+      series: series((i) => Math.min(1, i / 30)),
+      driver: { kind: 'animated' as const, min: 0, max: 1 },
+      programKey: key,
+      last: [1],
+    };
     const r = rampsFromTrace([u], [prog(7)], (p, n) => (p === 7 && n === 'uProgress' ? 0.5 : undefined));
     expect(r.at).toBe(15_000);
     expect(r.ramps).toHaveLength(1);
@@ -38,7 +45,14 @@ describe('Round 66: uniform ramps from the live trace', () => {
   });
   it('leaves out a uniform whose trace ended before the recorded value, and clocks, constants and unmatched programs', () => {
     const key = shaderKey([VS, FS]);
-    const short = { name: 'uProgress', fn: 'uniform1f', series: series((i) => i / 100, 10), driver: { kind: 'animated' as const, min: 0, max: 0.09 }, programKey: key, last: [0.09] };
+    const short = {
+      name: 'uProgress',
+      fn: 'uniform1f',
+      series: series((i) => i / 100, 10),
+      driver: { kind: 'animated' as const, min: 0, max: 0.09 },
+      programKey: key,
+      last: [0.09],
+    };
     expect(rampsFromTrace([short], [prog(1)], () => 0.6)).toMatchObject({ ramps: [], missed: 1 });
     const clock = { ...short, driver: { kind: 'clock' as const, perSecond: 1, r2: 1 } };
     expect(rampsFromTrace([clock], [prog(1)], () => 0.05).ramps).toHaveLength(0);
