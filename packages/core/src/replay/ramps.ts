@@ -74,11 +74,26 @@ const median = (xs: number[]) => {
  * whose series never comes near its recorded value (the trace ended before the recording's moment: a 10 s trace of a 165 s
  * intro) is left out and counted in `missed`.
  */
+/** Round 68: a ramp plays when it runs at least 1 s past the recorded moment, over at least 2 points */
+export function rampPlays(t: number[]): boolean {
+  return t.filter((x) => x > 0).length >= 2 && (t[t.length - 1] ?? 0) >= 1000;
+}
+
 export function rampsFromTrace(
   uniforms: Array<Pick<UniformTrace, 'name' | 'fn' | 'series' | 'driver' | 'programKey' | 'last'>>,
   programs: Array<{ id: number; shaders: Array<{ src: string }> }>,
   recorded: (program: number, uniform: string) => number | undefined,
-): { ramps: Ramp[]; at: number | null; missed: number; unmatched: number; missedNames: string[] } {
+): {
+  ramps: Ramp[];
+  at: number | null;
+  missed: number;
+  unmatched: number;
+  missedNames: string[];
+  /** Round 68: programs the missed uniforms sit on */
+  missedPrograms: number;
+  /** Round 68: uniforms whose trace ended at the recorded moment (under 1 s or 2 points left): dropped, not played */
+  endedNames: string[];
+} {
   const byKey = new Map<string, number[]>();
   for (const p of programs) {
     const k = shaderKey(p.shaders.map((s) => s.src));
@@ -89,6 +104,7 @@ export function rampsFromTrace(
   let unmatched = 0;
   // Round 67: which uniforms were left out, so the log can name them
   const missedNames: string[] = [];
+  const missedProgs = new Set<number>();
   for (const u of uniforms) {
     if (u.driver.kind !== 'animated' || !/^uniform1f/.test(u.fn) || u.series.length < 4 || (u.last?.length ?? 1) !== 1) continue;
     const ids = u.programKey ? byKey.get(u.programKey) : undefined;
@@ -107,19 +123,28 @@ export function rampsFromTrace(
       if (Math.abs(u.series[best][1] - rec) > span * 0.02 + 1e-4) {
         missed++;
         if (!missedNames.includes(u.name)) missedNames.push(u.name);
+        missedProgs.add(program);
         continue;
       }
       cand.push({ program, uniform: u.name, s: u.series, near: u.series[best][0] });
     }
   }
-  if (!cand.length) return { ramps: [], at: null, missed, unmatched, missedNames };
+  if (!cand.length) return { ramps: [], at: null, missed, unmatched, missedNames, missedPrograms: missedProgs.size, endedNames: [] };
   const at = median(cand.map((c) => c.near));
-  const ramps = cand.map((c) => {
+  const all = cand.map((c) => {
     const vs = c.s.map((x) => x[1]);
     const thin = thinSeries(c.s, (Math.max(...vs) - Math.min(...vs)) * 0.002);
     return { program: c.program, uniform: c.uniform, t: thin.map((x) => Math.round(x[0] - at)), v: thin.map((x) => x[1]) };
   });
-  return { ramps, at, missed, unmatched, missedNames };
+  // Round 68: a ramp needs something to play. igloo --quick's only ramp (uIntro) ended AT the recorded moment: it never
+  // moved, it only pinned the intro at the trace's last sample (0.9974 against a recorded 1)
+  const endedNames: string[] = [];
+  const ramps = all.filter((r) => {
+    const ok = rampPlays(r.t);
+    if (!ok && !endedNames.includes(r.uniform)) endedNames.push(r.uniform);
+    return ok;
+  });
+  return { ramps, at: ramps.length ? at : null, missed, unmatched, missedNames, missedPrograms: missedProgs.size, endedNames };
 }
 
 /** Round 66: "program|uniform" for every recorded program's uniform the trace saw animate (a tween, not an input) */

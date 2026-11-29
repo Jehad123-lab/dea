@@ -261,7 +261,10 @@ export function costDrawSplit(
     if (!uniq.has(s.draw as string)) uniq.set(s.draw as string, s);
   }
   if (uniq.size < 4) return null;
-  const sorted = [...uniq.values()].sort((a, b) => b.vertices - a.vertices);
+  // Round 68: equal vertex counts (lusion.co: all five are 4940) sort by draws, then material, so the order is stable
+  const sorted = [...uniq.values()].sort(
+    (a, b) => b.vertices - a.vertices || (count.get(b.draw as string) ?? 0) - (count.get(a.draw as string) ?? 0) || a.material - b.material,
+  );
   const top = sorted.slice(0, max);
   const rest = sorted.slice(max);
   return {
@@ -293,11 +296,15 @@ export interface RampSummary {
   traceS: number;
   /** uniforms the trace never brought to their recorded value */
   leftOut: string[];
+  /** Round 68: the programs those sit on */
+  leftOutPrograms?: number;
+  /** Round 68: uniforms whose trace ended at the recorded moment (dropped: nothing to play) */
+  ended?: string[];
 }
 
 /** Round 67: the extract.md line for the ramps */
 export function rampsText(r: RampSummary): string {
-  const out = r.leftOut.length ? `; left out: ${r.leftOut.join(', ')} (try --trace-ms 180000)` : '';
+  const out = `${r.leftOut.length ? `; left out: ${r.leftOut.join(', ')}${r.leftOutPrograms ? ` on ${r.leftOutPrograms} programs` : ''} (try --trace-ms 180000)` : ''}${r.ended?.length ? `; the trace ended at the recorded moment for ${r.ended.join(', ')}` : ''}`;
   return r.played
     ? `timeline: ${r.played} uniform ramps on ${r.programs} programs play ${r.forS} s from the recorded moment (${r.fromS} s on a ${r.traceS} s trace), then hold${out}`
     : `timeline: none, the kit holds the recorded frame (trace ${r.traceS} s)${out}`;
@@ -1521,20 +1528,26 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
               forS: rr.ramps.length ? Math.round(Math.max(...rr.ramps.map((r) => r.t[r.t.length - 1])) / 100) / 10 : 0,
               traceS: Math.round(ran / 100) / 10,
               leftOut: rr.missedNames,
+              leftOutPrograms: rr.missedPrograms,
+              ended: rr.endedNames,
             };
             if (rr.ramps.length) {
               rb.pipeline.ramps = rr.ramps;
               const end = Math.max(...rr.ramps.map((r) => r.t[r.t.length - 1]));
               say(
-                `uniform ramps: ${rr.ramps.length} tweened uniform${rr.ramps.length === 1 ? '' : 's'} play from the recorded moment (${((rr.at ?? 0) / 1000).toFixed(1)} s on the trace's sample clock, which ran ${(ran / 1000).toFixed(1)} s) for ${(end / 1000).toFixed(1)} s, then hold their last values`,
+                `uniform ramps: ${rr.ramps.length} tweened uniform${rr.ramps.length === 1 ? ' plays' : 's play'} from the recorded moment (${((rr.at ?? 0) / 1000).toFixed(1)} s on the trace's sample clock, which ran ${(ran / 1000).toFixed(1)} s) for ${(end / 1000).toFixed(1)} s, then hold their last values`,
               );
             } else
               say(
                 `uniform ramps: none (the trace ran ${(ran / 1000).toFixed(1)} s${rr.missed ? '' : ' and saw no tweened scalar uniform in the recorded programs'}); the kit holds the recorded frame`,
               );
+            if (rr.endedNames.length)
+              say(
+                `uniform ramps: ${rr.endedNames.join(', ')} dropped: the trace ended at the recorded moment, so there was nothing after it to play (try --trace-ms 180000)`,
+              );
             if (rr.missed)
               say(
-                `uniform ramps: ${rr.missed} tweened uniform${rr.missed === 1 ? '' : 's'} left out (${rr.missedNames.join(', ')}): the trace never reached the recorded value (it ended first; try --trace-ms 180000)`,
+                `uniform ramps: ${rr.missedNames.join(', ')} left out on ${rr.missedPrograms} program${rr.missedPrograms === 1 ? '' : 's'}: the trace never reached the recorded value (it ended first; try --trace-ms 180000)`,
               );
           }
           // Round 64: with --own-assets the stand-ins' arrays go to data.bin, not pipeline.json (packProxies)
@@ -1573,7 +1586,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
           const sharedSplit = costDrawSplit(rb.stats.standIns ?? []);
           if (sharedSplit)
             say(
-              `shared vertex buffer: ${sharedSplit.total} keys; biggest ${sharedSplit.top.map((t) => `${t.vertices} vertices x${t.draws} draws`).join(', ')}; the other ${sharedSplit.rest.length} ${sharedSplit.restVertices} vertices, ${sharedSplit.restDraws} draws`,
+              `shared vertex buffer: ${sharedSplit.total} keys; biggest ${sharedSplit.top.map((t) => `${t.vertices} vertices x${t.draws}`).join(', ')}; the other ${sharedSplit.rest.length} ${sharedSplit.restVertices} vertices, x${sharedSplit.restDraws} (x = stand-in entries across the recorded frames, not the replay's draw count)`,
             );
           if (opts.ownAssets && (opts.ownAssetsCost || costOnly)) {
             // built one at a time when scored (Round 40: up to 8 variants, each a full copy of the recording)
@@ -2612,6 +2625,8 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                   kept: replay.rebuild.kept,
                   stats: replay.rebuild.stats,
                   ...(replay.rebuild.ownCost?.length ? { ownCost: replay.rebuild.ownCost } : {}),
+                  // Round 68: Round 67 computed this and never wrote it (the projection lists fields one by one)
+                  ...(replay.rebuild.ramps ? { ramps: replay.rebuild.ramps } : {}),
                 }
               : null,
           }
@@ -2644,7 +2659,11 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
   if (opts.library) await libraryAdd(out, { name: opts.library, tags: opts.tags });
   const driven = mods.flatMap((m) => m.uniforms.filter((u) => u.driverFrom === 'trace').map((u) => `${u.name} ← ${driverText(u.driver as Driver)}`));
   const summary = [
-    ...(quick ? ['QUICK MODE (rough): 2 frames, a 10 s uniform trace, no motion/sweep/research/build check; run without --quick for the full result'] : []),
+    ...(quick
+      ? [
+          'QUICK MODE (rough): 2 frames, a short uniform trace (10 s of watching by default; --trace-ms), no motion/sweep/research/build check; run without --quick for the full result',
+        ]
+      : []),
     ...(cache?.stats.reused.length
       ? [`reused from the cache: ${cache.stats.reused.map((r) => `${r.what} (${r.at})`).join(', ')} · --no-cache observes everything again`]
       : []),
@@ -2913,7 +2932,7 @@ function renderExtractMd(o: {
     '',
     ...(o.quick
       ? [
-          '> **QUICK MODE: a rough result.** Two recorded frames, no motion decode, no live trace, no parameter sweep, no research, no build check. Run without `--quick` for the full extract and its scores.',
+          '> **QUICK MODE: a rough result.** Two recorded frames, no motion decode, a short live trace (10 s of watching by default, `--trace-ms` for longer), no parameter sweep, no research, no build check. Run without `--quick` for the full extract and its scores.',
           '',
         ]
       : []),
@@ -2968,6 +2987,8 @@ function renderExtractMd(o: {
             `- ✔ (b) \`public/rebuild/pipeline.json\`: ${r.rebuild.stats.draws} draws in the site's order as ${r.rebuild.stats.materials} RawShaderMaterials (GLSL in \`public/rebuild/shaders/\`), ${r.rebuild.stats.cameras} camera(s), ${r.rebuild.stats.renderTargets} render targets, ${r.rebuild.stats.glSteps} raw WebGL step(s). three.js reproduces the site's matrices from the camera and model matrix on ${r.rebuild.stats.matricesExact} draw(s)${r.rebuild.stats.matricesOff.length ? `, not on ${r.rebuild.stats.matricesOff.length}` : ''}.`,
             `- recorded in (b): ${(r.rebuild.stats.recordedBufferBytes / 1e6).toFixed(1)} MB of vertex/index buffers and ${(r.rebuild.stats.recordedTextureBytes / 1e6).toFixed(1)} MB of texture pixels and simulation start state${o.ownAssets ? `; --own-assets: images are coarse colour grids and large meshes are stand-ins, ${standinSummary(r.rebuild.stats)}; their bytes are not in the kit` : " (the site's own bytes: for study and prototyping)"}. See \`rebuild.md\`.`,
             ...(r.rebuild.ownCost?.length ? [`- ${ownCostLine(r.rebuild.canvas ?? null, r.rebuild.ownCost)}`] : []),
+            // Round 68: the kit's timeline in extract.md itself (Round 67 put it in the CLI summary only)
+            ...(r.rebuild.ramps ? [`- ${rampsText(r.rebuild.ramps)}`] : []),
           ]
         : []),
       '',
