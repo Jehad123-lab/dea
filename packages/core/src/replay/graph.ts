@@ -973,12 +973,48 @@ export function isLookupTable(w: number, h: number, d = 1): boolean {
  * Round 46: `grid` is the cells per side of each image's colour grid (--own-assets-grid, default TEX_GRID). A finer grid keeps
  * more of the site's artwork, so it is the user's choice, never DEA's default.
  */
-export function placeholderTextures(doc: CaptureDoc, bin: Uint8Array, info?: { lookups: number }, grid = TEX_GRID): number {
+/** Round 64: a pass that draws the scene's geometry (meshes, instanced meshes, particles); every other pass is post-processing */
+export function isScenePass(role: string): boolean {
+  return /^meshes|^points/.test(role);
+}
+
+/**
+ * Round 64: the post-processing passes of the recording and the images (textures no pass writes) they sample. lusion.co's
+ * (b) is 96.0 canvas against (a) 99.3 with 76 passes and 18 render targets; with --own-assets every image becomes a colour
+ * grid, so a noise, dither, lens-dirt or LUT image read by a full-screen pass loses its grain. `shared` are the images the
+ * scene's passes sample too.
+ */
+export function postImageTextures(doc: CaptureDoc, bin: Uint8Array): { passes: number; roles: Record<string, number>; textures: number[]; shared: number[] } {
+  const passes = doc.graph?.passes ?? [];
+  const passOf = new Map<string, string>();
+  for (const p of passes) for (const d of p.draws) passOf.set(`${d.frame}|${d.cmd}`, p.role);
+  const written = new Set<number>();
+  for (const f of doc.snap.framebuffers) for (const a of f.atts) if (a.tex) written.add(a.tex);
+  const post = new Set<number>();
+  const scene = new Set<number>();
+  for (const d of listDraws(doc, bin)) {
+    const role = passOf.get(`${d.frame}|${d.cmd}`);
+    if (role == null) continue;
+    for (const i of d.inputs) if (!written.has(i.tex)) (isScenePass(role) ? scene : post).add(i.tex);
+  }
+  const roles: Record<string, number> = {};
+  let n = 0;
+  for (const p of passes)
+    if (!isScenePass(p.role)) {
+      n++;
+      roles[p.role] = (roles[p.role] ?? 0) + 1;
+    }
+  const textures = [...post].sort((a, b) => a - b);
+  return { passes: n, roles, textures, shared: textures.filter((t) => scene.has(t)) };
+}
+
+export function placeholderTextures(doc: CaptureDoc, bin: Uint8Array, info?: { lookups: number }, grid = TEX_GRID, keep?: ReadonlySet<number>): number {
   const written = new Set<number>();
   for (const f of doc.snap.framebuffers) for (const a of f.atts) if (a.tex) written.add(a.tex);
   let n = 0;
   for (const T of doc.snap.textures) {
-    if (written.has(T.id) || T.missing) continue;
+    // Round 64: `keep` (a cost variant) leaves these images as recorded
+    if (written.has(T.id) || T.missing || keep?.has(T.id)) continue;
     let touched = false;
     for (const L of T.levels ?? []) {
       const lv = L as typeof L & { upType?: number; ch?: number; upload?: unknown; alloc?: number[] };

@@ -661,6 +661,56 @@ export function uboClocksOf(steps0: Step[], steps1: Step[], bin: Uint8Array, dt:
  * op) is written as { $from: index } plus only the fields that differ (uniforms: only the changed names, in $uni). The
  * rebuild runner expands it on load (expandFrames); the pointer and scroll tapes are compacted the same way.
  */
+/** Round 64: a run of numbers stored in data.bin (`o` byte offset, `n` values; Float32, or Uint32 for an index) */
+export interface ProxyRef {
+  o: number;
+  n: number;
+}
+
+/**
+ * Round 64: the stand-ins' vertices and indices move out of pipeline.json into data.bin. With 32x32 colour grids each stand-in
+ * cell also splits on the UV's grid cell, so pipeline.json grew +52% on three.js keyframes (3.20 -> 4.85 MB), +77% on
+ * skinning_blending and +27% on igloo.inc while data.bin did not change: the arrays were written as JSON numbers. They are now
+ * appended to the binary (4-byte aligned; equal arrays stored once, so frames that repeat a stand-in still compact) and the
+ * steps keep { o, n }. The runner reads both forms. Returns a new pipeline and binary; the inputs are not changed.
+ */
+export function packProxies<P extends { frames: Array<{ steps: unknown[] }> }>(p: P, bin: Uint8Array): { pipeline: P; bin: Uint8Array; moved: number } {
+  const chunks: Uint8Array[] = [];
+  let end = bin.byteLength + ((4 - (bin.byteLength % 4)) % 4);
+  const seen = new Map<string, ProxyRef>();
+  let moved = 0;
+  const put = (xs: number[], u32: boolean): ProxyRef => {
+    const key = `${u32 ? 'u' : 'f'}${xs.length}:${xs.join(',')}`;
+    const had = seen.get(key);
+    if (had) return had;
+    const a = u32 ? new Uint32Array(xs) : new Float32Array(xs);
+    const ref = { o: end, n: xs.length };
+    chunks.push(new Uint8Array(a.buffer));
+    end += a.byteLength;
+    moved += a.byteLength;
+    seen.set(key, ref);
+    return ref;
+  };
+  const out = structuredClone(p);
+  for (const fr of out.frames)
+    for (const st of fr.steps as Array<{ proxy?: { pos: unknown; idx: unknown; attrs?: Record<string, { size: number; data: unknown }> } }>) {
+      const px = st.proxy;
+      if (!px || !Array.isArray(px.pos)) continue;
+      px.pos = put(px.pos as number[], false);
+      if (Array.isArray(px.idx)) px.idx = put(px.idx as number[], true);
+      for (const A of Object.values(px.attrs ?? {})) if (Array.isArray(A.data)) A.data = put(A.data as number[], false);
+    }
+  if (!chunks.length) return { pipeline: out, bin, moved: 0 };
+  const next = new Uint8Array(end);
+  next.set(bin);
+  let at = bin.byteLength + ((4 - (bin.byteLength % 4)) % 4);
+  for (const c of chunks) {
+    next.set(c, at);
+    at += c.byteLength;
+  }
+  return { pipeline: out, bin: next, moved };
+}
+
 export function compactFrames<P extends { frames: Array<{ steps: unknown[] }> }>(p: P): P {
   if (p.frames.length < 2) return p;
   const base = p.frames[0].steps as Array<Record<string, unknown>>;
