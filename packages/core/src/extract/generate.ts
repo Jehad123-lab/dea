@@ -1178,6 +1178,9 @@ export interface PipelinePass {
   programNames: string[];
   draws: number;
   inputs: string[];
+  /** the recorder's words for the target and for each thing the pass reads ("t81 (1440×900 RGBA8)", "t82 (160×560 RGBA8 smaa-area.png)") */
+  targetText?: string;
+  inputTexts?: string[];
 }
 
 /**

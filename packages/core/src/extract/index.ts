@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { cpus, platform, totalmem } from 'node:os';
 import { basename, join } from 'node:path';
 import type { Browser } from 'playwright';
@@ -616,17 +616,29 @@ async function readNetworkSummary(dir: string): Promise<NetworkSummary | null> {
   return run?.network ?? null;
 }
 
-/** The teardown folders behind a folder or a `dea code` run (its code.json lists them). */
+/**
+ * The teardown folders behind a folder: a teardown folder itself (it holds classes.json), a `dea code` run (its code.json
+ * lists them), or the run's `code/teardown` folder, whose classes sit one level deeper in the bundle folders.
+ */
 async function teardownDirsOf(source: string): Promise<string[]> {
   if (await readFile(join(source, 'classes.json')).catch(() => null)) return [source];
   const code = await readJson<{ teardown?: Array<{ dir?: string; error?: string }> }>(join(source, 'code.json'));
-  return (code?.teardown ?? []).filter((t) => t.dir && !t.error).map((t) => join(source, t.dir as string));
+  const listed = (code?.teardown ?? []).filter((t) => t.dir && !t.error).map((t) => join(source, t.dir as string));
+  if (listed.length) return listed;
+  // the documented `code/teardown` folder: descend into the bundle folders the teardown wrote
+  const dirs: string[] = [];
+  for (const sub of await readdir(source, { withFileTypes: true }).catch(() => [])) {
+    if (!sub.isDirectory()) continue;
+    const d = join(source, sub.name);
+    if (await readFile(join(d, 'classes.json')).catch(() => null)) dirs.push(d);
+  }
+  return dirs;
 }
 
 /**
  * The class and shader inventory a `dea code` teardown wrote, so the render graph names each pass after the app class that
  * owns it (Bloom, FinalGrade, ScreenPaintDistortion, PreUfx, ...). With no folder given, the latest code run of the same site
- * is used; with none at all the passes are classified from their names and shape alone.
+ * is used; with none at all the passes are classified from their names, shape and evidence alone.
  */
 export async function loadTeardownHint(source: string | undefined, url: string): Promise<TeardownHint | null> {
   const dirs: string[] = [];
@@ -640,9 +652,9 @@ export async function loadTeardownHint(source: string | undefined, url: string):
     }
   }
   for (const d of dirs) {
-    const classes = await readJson<Array<{ name: string; extends?: string | null; library?: boolean; methods?: Array<{ name: string }> }>>(
-      join(d, 'classes.json'),
-    );
+    const classes = await readJson<
+      Array<{ name: string; extends?: string | null; library?: boolean; start?: number; fields?: string[]; methods?: Array<{ name: string }> }>
+    >(join(d, 'classes.json'));
     if (!classes?.length) continue;
     const tsv = (await readFile(join(d, 'shaders', 'INDEX.tsv'), 'utf8').catch(() => '')) as string;
     const shaders = tsv
@@ -650,10 +662,33 @@ export async function loadTeardownHint(source: string | undefined, url: string):
       .slice(1)
       .map((line) => line.split('\t'))
       .filter((c) => c.length >= 5 && c[0])
-      .map((c) => ({ name: c[0].replace(/\.(vert|frag|chunk)\.glsl$/, ''), owner: c[3] || null, kind: c[4] }));
+      .map((c) => ({
+        name: c[0].replace(/\.(vert|frag|chunk)\.glsl$/, ''),
+        owner: c[3] || null,
+        kind: c[4],
+        uniforms: (c[5] ?? '')
+          .split(',')
+          .map((u) => u.trim())
+          .filter(Boolean),
+      }));
+    const libTsv = (await readFile(join(d, 'libraries.tsv'), 'utf8').catch(() => '')) as string;
+    const libraries = libTsv
+      .split('\n')
+      .slice(1)
+      .map((line) => line.split('\t'))
+      .filter((c) => c.length >= 3 && c[0] && Number.isFinite(Number(c[1])))
+      .map((c) => ({ name: c[0], start: Number(c[1]), bytes: Number(c[2]) }));
     return {
-      classes: classes.map((c) => ({ name: c.name, extends: c.extends ?? null, library: Boolean(c.library), methods: (c.methods ?? []).map((m) => m.name) })),
+      classes: classes.map((c) => ({
+        name: c.name,
+        extends: c.extends ?? null,
+        library: Boolean(c.library),
+        start: c.start,
+        fields: (c.fields ?? []).map((f) => String(f).split('=')[0].trim()),
+        methods: (c.methods ?? []).map((m) => m.name),
+      })),
       shaders,
+      libraries,
     };
   }
   return null;
@@ -2442,6 +2477,11 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
           ...(hasMotion ? ['GSAP / CSS Motion'] : []),
           ...(layout?.page?.wheelRatio ? ['Virtual / Smooth Scroll'] : []),
         ];
+        const teardownHint = await loadTeardownHint(opts.teardownDir ?? opts.from?.code, url).catch(() => null);
+        if (opts.teardownDir && !teardownHint)
+          say(
+            `--teardown ${opts.teardownDir}: no classes.json found there; pass a \`dea code\` run, its code/teardown folder, or a teardown bundle folder (the passes are classified from their own evidence only)`,
+          );
         const rawArch = analyzeArchitecture({
           site: url,
           stack: stackHints,
@@ -2450,10 +2490,13 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
           mods,
           pageLayer: layout?.page ?? null,
           network: await readNetworkSummary(assetsDir),
-          teardown: await loadTeardownHint(opts.teardownDir ?? opts.from?.code, url).catch(() => null),
+          teardown: teardownHint,
         });
         const owned = rawArch.postChain.filter((p) => p.owner).length;
-        if (owned) say(`render graph: ${owned} of ${rawArch.postChain.length} pass(es) matched to the app class that owns them`);
+        if (owned) {
+          const who = [...new Set(rawArch.postChain.map((p) => p.owner).filter(Boolean))];
+          say(`render graph: ${owned} of ${rawArch.postChain.length} pass(es) matched to the app class that owns them (${who.join(', ')})`);
+        }
         for (const p of rawArch.postChain.filter((x) => x.owner).slice(0, 6))
           say(`  pass ${p.index + 1} ${p.target}: ${p.role} ← ${p.owner} (${p.reason ?? ''})`);
         const arch = !opts.noResearch && rawArch.techniques.length ? await researchArchitecture(rawArch, { maxTechniques: 2 }).catch(() => rawArch) : rawArch;

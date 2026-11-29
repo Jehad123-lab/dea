@@ -8,6 +8,8 @@ import {
   classifyPass,
   classifyPassRole,
   inspectAndRecoverAssets,
+  loadTeardownHint,
+  matchPassOwnerHits,
   matchPassOwners,
   nextjsFiles,
   recoveryNeedsRebuild,
@@ -110,6 +112,215 @@ describe('bundle teardown', () => {
     const frag = await readFile(join(dir, 'shaders', 'HomeBalloons.fragSp.frag.glsl'), 'utf8');
     expect(frag).toContain('// extracted from hoisted.test.js at byte');
     expect(frag).toContain('gl_FragColor');
+  });
+});
+
+describe('pass owners from evidence (lusion.co)', () => {
+  // lusion.co's teardown, as it really came out: three.js's own Material/ShaderMaterial/RawShaderMaterial/Mesh are not
+  // flagged third-party, and every pass's program is named `RawShaderMaterial`
+  const hint = {
+    classes: [
+      { name: 'Material', extends: 'EventDispatcher', library: false, start: 90736, fields: ['alphaTest', 'depthFunc', 'colorWrite'] },
+      { name: 'ShaderMaterial', extends: 'Material', library: false, start: 127102, fields: ['uniforms', 'fragmentShader'] },
+      { name: 'RawShaderMaterial', extends: 'ShaderMaterial', library: false, start: 512112, fields: ['glslVersion', 'defaultAttributeValues'] },
+      { name: 'Mesh', extends: 'Object3D', library: false, start: 119958, fields: ['geometry', 'material', 'morphTargetInfluences'] },
+      { name: 'Smaa', extends: 'PostEffect', library: false, start: 1174783, fields: ['edgesRenderTarget', 'weightsRenderTarget', 'edgesMaterial'] },
+      {
+        name: 'ScreenPaint',
+        extends: null,
+        library: false,
+        start: 612138,
+        fields: ['_distortionMaterial', 'pushStrength', 'curlScale', 'curlStrength', 'useNoise'],
+      },
+      {
+        name: 'ScreenPaintDistortion',
+        extends: 'PostEffect',
+        library: false,
+        start: 1193397,
+        fields: ['amount', 'rgbShift', 'multiplier', 'colorMultiplier', 'shade'],
+      },
+      { name: 'Bloom', extends: 'PostEffect', library: false, start: 1184327, fields: ['ITERATION', 'USE_CONVOLUTION', 'amount', 'radius', 'threshold'] },
+      { name: 'PreUfx', extends: 'Ufx', library: false, start: 826461, fields: ['renderOrder'] },
+      { name: 'PostUfx', extends: 'Ufx', library: false, start: 1087987, fields: ['renderOrder'] },
+      // a three.js class that only happens to sit in a gap between two three.js spans
+      { name: 'Texture', extends: 'EventDispatcher', library: false, start: 20502, fields: ['source', 'mipmaps', 'mapping'] },
+    ],
+    shaders: [
+      { name: 'smaaBlendFrag', owner: 'smaaBlendFrag', kind: 'frag', uniforms: ['u_weightsTexture', 'u_texture', 'u_texelSize'] },
+      { name: 'Bloom__highPassFrag', owner: 'Bloom', kind: 'frag', uniforms: ['u_bloomTexture', 'u_threshold'] },
+    ],
+    libraries: [{ name: 'three', start: 69107, bytes: 9529 }],
+  };
+
+  it('never hands a pass to three.js Material/ShaderMaterial/RawShaderMaterial/Mesh', () => {
+    // the program name of every pass on lusion.co is a material constructor, which used to match `Material` and win
+    expect(matchPassOwners(['RawShaderMaterial'], hint)).toEqual([]);
+    expect(matchPassOwners(['ShaderMaterial', 'RawShaderMaterial'], hint)).toEqual([]);
+    expect(matchPassOwners(['Mesh', 'Material'], hint)).toEqual([]);
+    // a class sitting inside a three.js span is not the site's either, even when its name and program would match
+    const texGlow = (start: number) => ({ classes: [{ name: 'TexGlow', extends: null, library: false, start }], libraries: hint.libraries });
+    expect(matchPassOwners(['TexGlow'], texGlow(70000), 1)).toEqual([]);
+    expect(matchPassOwners(['TexGlow'], texGlow(200000), 1)).toEqual(['TexGlow']);
+    const pass = analyzeArchitecture({
+      site: 'https://lusion.co',
+      passes: [{ index: 0, target: 't7', programs: ['p1'], programNames: ['RawShaderMaterial'], draws: 1, inputs: ['t5'] }],
+      teardown: hint,
+    });
+    expect(pass.postChain[0].owner).toBeNull();
+  });
+
+  it('names the SMAA passes from the samplers, the files and the defines they carry', () => {
+    // pass 36: SMAA edge detection, whose only defining evidence is the SMAA_ defines
+    const edges = matchPassOwnerHits(
+      { programNames: ['RawShaderMaterial'], declared: ['u_texture', 'SMAA_THRESHOLD'], reads: ['t79 (1440×900 RGBA8)'] },
+      hint,
+      1,
+    );
+    expect(edges[0]?.name).toBe('Smaa');
+    expect(edges[0]?.why).toContain('SMAA_THRESHOLD');
+    // pass 37: the area/search lookup, which reads the SMAA area and search textures
+    const search = matchPassOwnerHits(
+      {
+        programNames: ['RawShaderMaterial'],
+        declared: ['u_texelSize', 'u_edgesTexture', 'u_areaTexture', 'u_searchTexture'],
+        reads: ['t80 (1440×900 RGBA8)', 't82 (160×560 RGBA8 smaa-area.png)', 't83 (66×33 RGBA8 smaa-search.png)'],
+      },
+      hint,
+      1,
+    );
+    expect(search[0]?.name).toBe('Smaa');
+    // pass 38: the neighbourhood blend, named only by the shader it runs and the weights texture it binds
+    const blend = matchPassOwnerHits({ programNames: ['RawShaderMaterial'], declared: ['u_texelSize', 'u_weightsTexture', 'u_texture'] }, hint, 1);
+    expect(blend[0]?.name).toBe('Smaa');
+    expect(blend[0]?.why).toContain('smaaBlendFrag');
+    const cls = classifyPass({
+      names: ['RawShaderMaterial'],
+      target: 't81',
+      draws: 1,
+      owners: search.map((h) => h.name),
+      ownerReasons: Object.fromEntries(search.map((h) => [h.name, h.why])),
+    });
+    expect(cls.role).toBe('antialias');
+    expect(cls.confidence).toBe('verified');
+    expect(cls.reason).toContain('Smaa');
+  });
+
+  it('names a pass after the class whose own fields are its uniforms', () => {
+    // pass 33 of lusion.co's graph: u_amount, u_rgbShift, u_multiplier, u_colorMultiplier, u_shade are ScreenPaintDistortion's fields
+    const hits = matchPassOwnerHits(
+      {
+        programNames: ['RawShaderMaterial'],
+        declared: ['u_texture', 'u_screenPaintTexture', 'u_screenPaintTexelSize', 'u_amount', 'u_rgbShift', 'u_multiplier', 'u_colorMultiplier', 'u_shade'],
+        reads: ['t79 (1440×900 RGBA8)', 't7 (360×225 RGBA8)'],
+      },
+      hint,
+      1,
+    );
+    expect(hits[0]?.name).toBe('ScreenPaintDistortion');
+    expect(hits[0]?.strength).toBe(4);
+    expect(classifyPass({ names: ['RawShaderMaterial'], target: 't78', draws: 1, owners: [hits[0].name] }).role).toBe('distortion');
+    // the paint simulation pass keeps ScreenPaint, from its own knobs
+    const sim = matchPassOwnerHits(
+      { programNames: ['RawShaderMaterial'], declared: ['u_lowPaintTexture', 'u_prevPaintTexture', 'pushStrength', 'curlScale', 'curlStrength'] },
+      hint,
+      1,
+    );
+    expect(sim[0]?.name).toBe('ScreenPaint');
+    // a DOM quad pass is PreUfx's / PostUfx's kind of pass, and nothing about it says Bloom
+    expect(
+      matchPassOwnerHits({ programNames: ['RawShaderMaterial'], declared: ['u_domXY', 'u_domWH', 'u_position'] }, hint, 1).map((h) => h.name),
+    ).not.toContain('Bloom');
+    expect(classifyPass({ names: ['RawShaderMaterial'], target: 't79', draws: 1, evidence: { declared: ['u_domXY', 'u_domWH'] } }).role).toBe('dom-sync');
+  });
+
+  it('names a bloom pass from the bloom uniforms it binds, not from the material it is constructed as', () => {
+    const hits = matchPassOwnerHits({ programNames: ['RawShaderMaterial'], declared: ['u_bloomTexture', 'u_threshold', 'u_texture'] }, hint, 1);
+    expect(hits[0]?.name).toBe('Bloom');
+    expect(classifyPass({ names: ['RawShaderMaterial'], target: 't70', draws: 1, owners: [hits[0].name] }).role).toBe('bloom');
+  });
+
+  it('leaves a pass that draws a scene without a post-effect owner', () => {
+    // a mesh pass samples u_screenPaintTexture and u_bloomTexture, but it is the scene's pass, not theirs
+    const hits = matchPassOwnerHits(
+      { programNames: ['RawShaderMaterial'], declared: ['u_screenPaintTexture', 'u_bloomTexture', 'u_matcap'], reads: ['t65 (1440×900 RGBA8)'] },
+      hint,
+      35,
+    );
+    expect(hits).toEqual([]);
+  });
+
+  it('reads a mip pyramid from the recorded target sizes', () => {
+    const half = (index: number, target: string, from: string, w: number, h: number) => ({
+      index,
+      target,
+      programs: ['p3'],
+      programNames: ['RawShaderMaterial'],
+      draws: 1,
+      inputs: [from],
+      targetText: `${target} (${w}×${h} RGBA8)`,
+      inputTexts: [`${from} (${w * 2}×${h * 2} RGBA8)`],
+    });
+    const report = analyzeArchitecture({
+      site: 'https://lusion.co',
+      passes: [
+        { index: 0, target: 't65', programs: ['p30'], programNames: ['RawShaderMaterial'], draws: 35, inputs: [], targetText: 't65 (1440×900 RGBA8)' },
+        half(1, 't69', 't65', 720, 450),
+        half(2, 't70', 't69', 360, 225),
+        half(3, 't71', 't70', 180, 112),
+        half(4, 't72', 't71', 90, 56),
+        {
+          index: 5,
+          target: 'screen',
+          programs: ['p11'],
+          programNames: ['RawShaderMaterial'],
+          draws: 1,
+          inputs: ['t72'],
+          targetText: 'the screen',
+          inputTexts: ['t72 (90×56 RGBA8)'],
+        },
+      ],
+      teardown: hint,
+    });
+    expect(report.postChain.map((p) => p.role)).toEqual(['scene', 'blur', 'blur', 'blur', 'blur', 'post']);
+    expect(report.postChain[2].reason).toContain('mip / blur pyramid');
+  });
+});
+
+describe('teardown folder resolution', () => {
+  const classes = [{ name: 'Smaa', extends: 'PostEffect', library: false, start: 10, fields: ['edgesRenderTarget'], methods: [{ name: 'render' }] }];
+  const writeTeardownDir = async (dir: string) => {
+    await mkdir(join(dir, 'shaders'), { recursive: true });
+    await writeFile(join(dir, 'classes.json'), JSON.stringify(classes));
+    await writeFile(
+      join(dir, 'shaders', 'INDEX.tsv'),
+      'file\tstart\tlength\towner\tkind\tuniforms\nsmaaBlendFrag.frag.glsl\t1\t2\tsmaaBlendFrag\tfrag\tu_weightsTexture,u_texture\n',
+    );
+    await writeFile(join(dir, 'libraries.tsv'), 'name\tstart\tbytes\tevidence\nthree\t1\t5\tdeclares REVISION (line 5)\n');
+  };
+
+  it('accepts the code run, its code/teardown folder, and a teardown bundle folder', async () => {
+    const run = await mkdtemp(join(tmpdir(), 'dea-run-'));
+    const bundle = join(run, 'code', 'teardown', '_astro_hoisted.CUO_IjfL');
+    await writeTeardownDir(bundle);
+    await writeFile(join(run, 'code.json'), JSON.stringify({ teardown: [{ dir: 'code/teardown/_astro_hoisted.CUO_IjfL' }] }));
+
+    // the documented `--teardown <code/teardown>` folder, whose classes sit one level deeper
+    const viaFolder = await loadTeardownHint(join(run, 'code', 'teardown'), 'https://lusion.co');
+    expect(viaFolder?.classes?.[0].name).toBe('Smaa');
+    // the run folder, through its code.json
+    const viaRun = await loadTeardownHint(run, 'https://lusion.co');
+    expect(viaRun?.classes?.[0].name).toBe('Smaa');
+    // the bundle folder itself
+    const viaBundle = await loadTeardownHint(bundle, 'https://lusion.co');
+    expect(viaBundle?.classes?.[0].name).toBe('Smaa');
+    expect(viaBundle?.shaders?.[0]).toEqual({ name: 'smaaBlendFrag', owner: 'smaaBlendFrag', kind: 'frag', uniforms: ['u_weightsTexture', 'u_texture'] });
+    expect(viaBundle?.libraries?.[0]).toEqual({ name: 'three', start: 1, bytes: 5 });
+  });
+
+  it('returns null for a folder with no teardown in it, so the caller can warn', async () => {
+    const empty = await mkdtemp(join(tmpdir(), 'dea-empty-td-'));
+    expect(await loadTeardownHint(empty, 'https://lusion.co')).toBeNull();
+    expect(await loadTeardownHint(join(empty, 'missing'), 'https://lusion.co')).toBeNull();
   });
 });
 
