@@ -17,12 +17,23 @@ import { type Gap, renderGaps } from '../gaps.ts';
 import { decodeMotion, type GsapNode, gsapModule, type MotionDoc } from '../motion/index.ts';
 import { pool } from '../pool.ts';
 import { REPLAY_CAPTURE_SCRIPT } from '../replay/capture.ts';
-import { animateEntries, buildGraph, type CaptureDoc, compactCapture, fitCapture, placeholderTextures, renderGraphMd, TEX_GRID } from '../replay/graph.ts';
+import {
+  animateEntries,
+  buildGraph,
+  type CaptureDoc,
+  compactCapture,
+  fitCapture,
+  placeholderTextures,
+  postImageTextures,
+  renderGraphMd,
+  TEX_GRID,
+} from '../replay/graph.ts';
 import { fitInputs, type InputMap, inferInputs, inputsSummary, type ProbeData, type ProbeReport } from '../replay/inputs.ts';
 import { REPLAY_PLAYER } from '../replay/player.ts';
 import {
   compactFrames,
   PROXY_GRID,
+  packProxies,
   type RebuildStats,
   rebuildMd,
   rebuildPipeline,
@@ -1253,9 +1264,15 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
             sceneNodes,
             texGrid,
           });
-          await put('public/rebuild/pipeline.json', JSON.stringify(compactFrames(rb.pipeline)));
+          // Round 64: with --own-assets the stand-ins' arrays go to data.bin, not pipeline.json (packProxies)
+          const packed = opts.ownAssets ? packProxies(rb.pipeline, rbBin) : { pipeline: rb.pipeline, bin: rbBin, moved: 0 };
+          await put('public/rebuild/pipeline.json', JSON.stringify(compactFrames(packed.pipeline)));
           for (const [f, s2] of Object.entries(rb.shaders)) await put(`public/rebuild/${f}`, s2);
-          if (opts.ownAssets) await put('public/rebuild/data.bin', Buffer.from(rbBin.buffer, rbBin.byteOffset, rbBin.byteLength));
+          if (opts.ownAssets) {
+            await put('public/rebuild/data.bin', Buffer.from(packed.bin.buffer, packed.bin.byteOffset, packed.bin.byteLength));
+            if (packed.moved)
+              say(`stand-in meshes: ${(packed.moved / 1024).toFixed(0)} KB of vertices and indices stored in data.bin instead of pipeline.json`);
+          }
           await put('rebuild/rebuild.js', REBUILD_RUNNER);
           rebuildDoc = { pipeline: rb.pipeline, stats: rb.stats };
           // Round 58: how many outline shells found the body they wrap (the count was only in extract.json before)
@@ -1283,12 +1300,19 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                 grid = texGrid,
                 standInPlace?: StandInPlace,
                 shellsFromBody = true,
-                more: { realBuffers?: number[]; folds?: 'flip' | 'drop'; standInCells?: 'grid' | 'adaptive'; gridScale?: { buf: number; scale: number } } = {},
+                more: {
+                  realBuffers?: number[];
+                  folds?: 'flip' | 'drop';
+                  standInCells?: 'grid' | 'adaptive';
+                  gridScale?: { buf: number; scale: number };
+                  keepTex?: ReadonlySet<number>;
+                } = {},
               ) =>
               (): RbFiles => {
                 const d = structuredClone(recDoc as CaptureDoc);
                 const b = new Uint8Array(binU8);
-                if (!images) placeholderTextures(d, b, { lookups: 0 }, grid);
+                const { keepTex, ...rest } = more;
+                if (!images) placeholderTextures(d, b, { lookups: 0 }, grid, keepTex);
                 const v = rebuildPipeline(d, b, {
                   data: 'data.bin',
                   ownAssets: true,
@@ -1298,12 +1322,34 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                   texGrid: grid,
                   standInPlace,
                   shellsFromBody,
-                  ...more,
+                  ...rest,
                 });
-                return { pipeline: JSON.stringify(compactFrames(v.pipeline)), shaders: v.shaders, data: b };
+                const pk = packProxies(v.pipeline, b);
+                return { pipeline: JSON.stringify(compactFrames(pk.pipeline)), shaders: v.shaders, data: pk.bin };
               };
+            // Round 64: the post-processing passes and the images they sample (noise, dither, lens dirt, LUTs become colour grids)
+            const post = postImageTextures(recDoc as CaptureDoc, binU8);
+            if (post.passes)
+              say(
+                `post-processing: ${post.passes} of ${recDoc.graph.passes.length} passes (${Object.entries(post.roles)
+                  .sort((a, z) => z[1] - a[1])
+                  .map(([r, n]) => `${n} ${r}`)
+                  .join(
+                    ', ',
+                  )}); they sample ${post.textures.length} image${post.textures.length === 1 ? '' : 's'}${post.shared.length ? ` (${post.shared.length} also read by the scene)` : ''}`,
+              );
             ownCostVariants = [
               { what: "the site's real images, stand-in meshes", build: variant(true, false) },
+              // Round 64: scored second, so a 120 s budget reaches it. The post-processing passes run as recorded already; what
+              // --own-assets changes in them is the images they sample. This line keeps those images real, the rest as shipped
+              ...(post.textures.length
+                ? [
+                    {
+                      what: `the site's real images for the post-processing passes only (${post.textures.length} image${post.textures.length === 1 ? '' : 's'}, ${post.passes} passes${post.shared.length ? `; ${post.shared.length} also in the scene` : ''})`,
+                      build: variant(false, false, undefined, texGrid, undefined, true, { keepTex: new Set(post.textures) }),
+                    },
+                  ]
+                : []),
               { what: "image colour grids, the site's real meshes", build: variant(false, true) },
               // Round 62: scored first, so a 120 s budget reaches them. Adaptive cells: each stand-in's vertex budget spent on its
               // uneven cells (flat blocks merged, busy cells split, never more vertices than the plain grid's)
@@ -1828,11 +1874,8 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
             `${params.program === '__rebuild' ? '(b) editable rebuild' : params.program === '__replay' ? '(a) capture replay' : 'DEA rebuild'}: page ${pct(final)}, canvas ${canvasFinal ? pct(canvasFinal.score) : 'n/a'}`,
           ]),
         );
-        // Round 63: the tuning a later --own-assets-cost-only run of this page reuses
-        // Round 63 fix: --quick runs store it too (the PC loop runs every full pass with --quick, so a !quick guard meant nothing
-        // was ever stored and cost-only always scored with defaults); a --quick run never replaces a full-sweep tuning
-        // Round 63 fix: --quick runs store it too (every full pass in the PC loop runs with --quick, so a !quick guard stored nothing).
-        // Fix 2: the text layout carries the whole gain (lusion.co: settings alone +0; settings and layout 95.0 -> 99.4, because the
+        // Round 63: the tuning a later --own-assets-cost-only run of this page reuses. --quick runs store it too (every full pass
+        // in the PC loop runs with --quick, so a !quick guard stored nothing). Fix 2: the text layout carries the whole gain (lusion.co: settings alone +0; settings and layout 95.0 -> 99.4, because the
         // layout's canvas rect also places the canvas), so a run without one (--reference records nothing) never replaces one with
         // it, and a --quick run never replaces a full sweep of the same kind
         if (!costOnly && cache) {
