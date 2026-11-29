@@ -820,6 +820,17 @@ export function createRebuild(canvas, data, options = {}) {
 
   // ---- steps -----------------------------------------------------------------------------------------------------------
   const clocks = p.clocks || [];
+  const ramps = p.ramps || [];
+  // Round 66: replay/ramps.ts rampAt (linear between samples, held at both ends)
+  const rampAt = (r, ms) => {
+    const t = r.t, v = r.v;
+    if (!t.length) return 0;
+    if (ms <= t[0]) return v[0];
+    if (ms >= t[t.length - 1]) return v[v.length - 1];
+    let lo = 0, hi = t.length - 1;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (t[mid] <= ms) lo = mid; else hi = mid; }
+    return v[lo] + (v[hi] - v[lo]) * ((ms - t[lo]) / (t[hi] - t[lo] || 1));
+  };
   const animate = options.animate !== false;
   const t0 = performance.now();
   const passOff = new Set();
@@ -833,6 +844,9 @@ export function createRebuild(canvas, data, options = {}) {
     // a uniform the site sets only while the pointer moves (a splat's point and force): set from the live pointer
     if (tape && step.frame >= RF && step.frame < SB && step.tk) for (const a of tape.info.uniforms || []) if (a.p === m.program && U[a.n] && step.tk[a.n] === a.k) { const lv = tape.uniform(a.p, a.n, a.k); if (lv) { setUniform(U, a.n, lv); dirty[mi].add(a.n); } }
     if (animate) for (const c of clocks) if (c.program === m.program && U[c.uniform]) { U[c.uniform].value = c.base + c.rate * (performance.now() - t0); dirty[mi].add(c.uniform); }
+    // Round 66: tweened uniforms (pipeline.json "ramps") play from the recorded moment and hold their last value; they win over
+    // the steady pin, which holds everything else at the recorded frame
+    if (animate && ramps.length) for (const r of ramps) if (r.program === m.program && U[r.uniform] && typeof U[r.uniform].value === 'number') { U[r.uniform].value = rampAt(r, performance.now() - t0); dirty[mi].add(r.uniform); }
     if (animate) applyInputs(m.program, U, dirty[mi]);
     const obj = objectOf(step);
     if (animate) applyMatrices(step, obj, U, dirty[mi]);

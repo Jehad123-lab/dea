@@ -1,0 +1,135 @@
+/**
+ * Round 66: uniform ramps. igloo.inc's intro (about 145 s, after a 20 s loader) is per-program uniforms written by tweens
+ * (uProgress in 18 programs, 11 animated, each ending on its own value; uIntro, uIntroMaterialize, uShow*, uAlpha,
+ * uGradientAlpha). The rebuild held the recorded instant: live mode pins every uniform that differs between the recorded
+ * frames to the last frame's value, and only detected clocks advance, so the kit was a still of 89 s into the page.
+ * `dea trace` already samples every uniform every 150 ms; those series now become ramps the runner plays from the recorded
+ * moment on, ending on each uniform's own final value. Ramps move uniforms only: camera pose and model matrices are
+ * recorded per frame (a time tape, next round, carries those).
+ */
+import { shaderKey, type UniformTrace } from '../debug/trace.ts';
+
+export interface Ramp {
+  /** the recording's program id */
+  program: number;
+  uniform: string;
+  /** ms from the recorded moment (negative: before it) */
+  t: number[];
+  v: number[];
+}
+
+/** Keep the points a straight line between neighbours misses by more than `eps` (and both ends). */
+export function thinSeries(s: Array<[number, number]>, eps: number): Array<[number, number]> {
+  if (s.length <= 2) return s.slice();
+  const keep = new Uint8Array(s.length);
+  keep[0] = 1;
+  keep[s.length - 1] = 1;
+  const stack: Array<[number, number]> = [[0, s.length - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop() as [number, number];
+    let worst = -1;
+    let at = -1;
+    for (let i = a + 1; i < b; i++) {
+      const w = (s[i][0] - s[a][0]) / (s[b][0] - s[a][0] || 1);
+      const d = Math.abs(s[i][1] - (s[a][1] + (s[b][1] - s[a][1]) * w));
+      if (d > worst) {
+        worst = d;
+        at = i;
+      }
+    }
+    if (at >= 0 && worst > eps) {
+      keep[at] = 1;
+      stack.push([a, at], [at, b]);
+    }
+  }
+  return s.filter((_, i) => keep[i]);
+}
+
+/** A ramp's value at `ms` from the recorded moment: linear between samples, held before the first and after the last. */
+export function rampAt(r: Pick<Ramp, 't' | 'v'>, ms: number): number {
+  const { t, v } = r;
+  if (!t.length) return 0;
+  if (ms <= t[0]) return v[0];
+  if (ms >= t[t.length - 1]) return v[v.length - 1];
+  let lo = 0;
+  let hi = t.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (t[mid] <= ms) lo = mid;
+    else hi = mid;
+  }
+  const w = (ms - t[lo]) / (t[hi] - t[lo] || 1);
+  return v[lo] + (v[hi] - v[lo]) * w;
+}
+
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length ? s[s.length >> 1] : 0;
+};
+
+/**
+ * Ramps for the recording, from a trace of another load of the page. A trace uniform finds its program by shaderKey; only
+ * scalar uniforms the trace saw animate (not clocks, scroll, pointer, viewport or constants) become ramps. The recorded
+ * moment on the trace's clock: for each uniform, the sample nearest the recorded value; the median over uniforms. A uniform
+ * whose series never comes near its recorded value (the trace ended before the recording's moment: a 10 s trace of a 165 s
+ * intro) is left out and counted in `missed`.
+ */
+export function rampsFromTrace(
+  uniforms: Array<Pick<UniformTrace, 'name' | 'fn' | 'series' | 'driver' | 'programKey' | 'last'>>,
+  programs: Array<{ id: number; shaders: Array<{ src: string }> }>,
+  recorded: (program: number, uniform: string) => number | undefined,
+): { ramps: Ramp[]; at: number | null; missed: number; unmatched: number } {
+  const byKey = new Map<string, number[]>();
+  for (const p of programs) {
+    const k = shaderKey(p.shaders.map((s) => s.src));
+    byKey.set(k, [...(byKey.get(k) ?? []), p.id]);
+  }
+  const cand: Array<{ program: number; uniform: string; s: Array<[number, number]>; near: number }> = [];
+  let missed = 0;
+  let unmatched = 0;
+  for (const u of uniforms) {
+    if (u.driver.kind !== 'animated' || !/^uniform1f/.test(u.fn) || u.series.length < 4 || (u.last?.length ?? 1) !== 1) continue;
+    const ids = u.programKey ? byKey.get(u.programKey) : undefined;
+    if (!ids?.length) {
+      unmatched++;
+      continue;
+    }
+    const vs = u.series.map((x) => x[1]);
+    const span = Math.max(...vs) - Math.min(...vs);
+    if (!(span > 1e-6)) continue;
+    for (const program of ids) {
+      const rec = recorded(program, u.name);
+      if (rec == null || !Number.isFinite(rec)) continue;
+      let best = 0;
+      for (let i = 1; i < u.series.length; i++) if (Math.abs(u.series[i][1] - rec) < Math.abs(u.series[best][1] - rec)) best = i;
+      if (Math.abs(u.series[best][1] - rec) > span * 0.02 + 1e-4) {
+        missed++;
+        continue;
+      }
+      cand.push({ program, uniform: u.name, s: u.series, near: u.series[best][0] });
+    }
+  }
+  if (!cand.length) return { ramps: [], at: null, missed, unmatched };
+  const at = median(cand.map((c) => c.near));
+  const ramps = cand.map((c) => {
+    const vs = c.s.map((x) => x[1]);
+    const thin = thinSeries(c.s, (Math.max(...vs) - Math.min(...vs)) * 0.002);
+    return { program: c.program, uniform: c.uniform, t: thin.map((x) => Math.round(x[0] - at)), v: thin.map((x) => x[1]) };
+  });
+  return { ramps, at, missed, unmatched };
+}
+
+/** Round 66: "program|uniform" for every recorded program's uniform the trace saw animate (a tween, not an input) */
+export function animatedKeys(
+  uniforms: Array<Pick<UniformTrace, 'name' | 'driver' | 'programKey'>>,
+  programs: Array<{ id: number; shaders: Array<{ src: string }> }>,
+): Set<string> {
+  const byKey = new Map<string, number[]>();
+  for (const p of programs) {
+    const k = shaderKey(p.shaders.map((s) => s.src));
+    byKey.set(k, [...(byKey.get(k) ?? []), p.id]);
+  }
+  const out = new Set<string>();
+  for (const u of uniforms) if (u.driver.kind === 'animated' && u.programKey) for (const id of byKey.get(u.programKey) ?? []) out.add(`${id}|${u.name}`);
+  return out;
+}

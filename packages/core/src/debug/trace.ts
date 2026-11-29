@@ -43,8 +43,10 @@ export interface UniformTrace {
   last: number[];
   min: number;
   max: number;
-  /** [ms since the trace started, first component] */
+  /** [ms since the trace started, first component]; Round 66: up to 1400 samples (150 ms apart: 210 s), was 160 (24 s) */
   series: Array<[number, number]>;
+  /** Round 66: shaderKey of the program's sources, so a trace uniform finds its program in a recording */
+  programKey?: string;
   driver: Driver;
   /** the code that set it, first time (mapped through source maps when the site publishes them) */
   setBy: string | null;
@@ -106,7 +108,7 @@ export const TRACE_INIT_SCRIPT = String.raw`(() => {
         const x = +v[0];
         if (x < u.min) u.min = x; if (x > u.max) u.max = x;
         const t = now();
-        if (t - u.lt >= 150 && u.series.length < 160) { u.series.push([t, x]); u.lt = t; }
+        if (t - u.lt >= 150 && u.series.length < 1400) { u.series.push([t, x]); u.lt = t; }
         brk('uniform:' + l.n);
       });
     }
@@ -137,6 +139,24 @@ export const TRACE_INIT_SCRIPT = String.raw`(() => {
   addEventListener('mousemove', (e) => { px = e.clientX; py = e.clientY; }, { passive: true, capture: true });
   setInterval(() => { if (T.env.length < 400) T.env.push([now(), scrollY, px, py, innerWidth, innerHeight]); }, 150);
 })();`;
+
+/**
+ * Round 66: one program's identity across page loads: its shader sources (each cut to 4000 characters, whitespace collapsed,
+ * sorted, so the attach order does not matter), hashed (FNV-1a). The trace and the recording are two loads of the page with
+ * their own program ids; the sources are the same.
+ */
+export function shaderKey(srcs: string[]): string {
+  const norm = srcs
+    .map((s) => String(s).slice(0, 4000).replace(/\s+/g, ' ').trim())
+    .sort()
+    .join('\u0000');
+  let h = 0x811c9dc5;
+  for (let i = 0; i < norm.length; i++) {
+    h ^= norm.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return `${h.toString(16)}:${norm.length}`;
+}
 
 const mean = (a: number[]) => a.reduce((s, x) => s + x, 0) / (a.length || 1);
 
@@ -380,8 +400,10 @@ export async function traceWebGL(url: string, opts: TraceOptions = {}): Promise<
   };
   const env = (raw?.env ?? []) as TraceDoc['env'];
   const progs = new Map<string, { id: string; name: string; compiledBy: string | null }>();
+  const keys = new Map<string, string>();
   for (const p of Object.values((raw?.programs ?? {}) as Record<string, { id: string; shaders: string[]; stack: string[] | null }>)) {
     progs.set(p.id, { id: p.id, name: programName(p.shaders, `program ${p.id.slice(1)}`), compiledBy: await where(p.stack) });
+    keys.set(p.id, shaderKey(p.shaders));
   }
   const uniforms: UniformTrace[] = [];
   const setByCache = new Map<string, string | null>();
@@ -398,6 +420,7 @@ export async function traceWebGL(url: string, opts: TraceOptions = {}): Promise<
       min: Number.isFinite(u.min) ? u.min : 0,
       max: Number.isFinite(u.max) ? u.max : 0,
       series: u.series ?? [],
+      programKey: keys.get(u.p),
       driver: { kind: 'unknown' },
       setBy: setByCache.get(sk) ?? null,
       stack: (u.st ?? []).slice(0, 8),

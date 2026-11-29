@@ -30,6 +30,7 @@ import {
 } from '../replay/graph.ts';
 import { fitInputs, type InputMap, inferInputs, inputsSummary, type ProbeData, type ProbeReport } from '../replay/inputs.ts';
 import { REPLAY_PLAYER } from '../replay/player.ts';
+import { animatedKeys, rampsFromTrace } from '../replay/ramps.ts';
 import {
   compactFrames,
   PROXY_GRID,
@@ -371,6 +372,9 @@ export interface ExtractOptions extends InspectOptions {
   from?: { design?: string; motion?: string; assets?: string; trace?: string };
   /** skip the live WebGL trace (uniform values and drivers) */
   noTrace?: boolean;
+  /** Round 66: how long the live trace watches, in ms (default 10 000). Its uniform series become ramps (replay/ramps.ts): a
+   * 165 s intro like igloo.inc's needs the trace to run past the recorded moment, e.g. 180 000 */
+  traceMs?: number;
   /** run npm install and npm run build in the generated project and report the result (needs network) */
   verifyBuild?: boolean;
   /** search providers for the research-and-retry loop (default: from DEA_SEARCH; none = []) */
@@ -901,11 +905,12 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
         say('collecting the assets (textures, shader programs, models)');
         return (await decodeAssets(url, quick ? { ...child, scrollSteps: 6 } : child)).dir;
       });
-      if ((opts.noTrace || quick) && !opts.from?.trace) return [a, null] as const;
+      // Round 66: --quick keeps the trace (10 s): without it a quick run cannot see a timeline (igloo.inc: 0 drivers on 12 shaders)
+      if (opts.noTrace && !opts.from?.trace) return [a, null] as const;
       if (!opts.from?.trace && !(a && programsExist(a))) return [a, null] as const;
       const t = await stage('trace', opts.from?.trace, async () => {
         say('tracing the live WebGL calls (uniform values and what drives them)');
-        return (await traceWebGL(url, { ...child, ms: 10_000 }).catch(() => null))?.dir ?? null;
+        return (await traceWebGL(url, { ...child, ms: opts.traceMs ?? 10_000 }).catch(() => null))?.dir ?? null;
       });
       return [a, t] as const;
     }),
@@ -1263,7 +1268,11 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
           const named = recDoc.snap.programs.flatMap((P) =>
             P.uniforms.filter((u) => FLOATS.has(u.type)).map((u) => ({ program: P.id, name: u.name, value: Array.isArray(u.v) ? u.v : [u.v] })),
           );
-          recDoc.inputs = [...measured, ...inferInputs(named, recDoc.canvas, measured)];
+          // Round 66: a uniform the trace saw animate is a tween, not an input: igloo.inc's uScrollAlpha is set to 2 then 0, never
+          // to a scroll fraction, but its name made it a scroll input
+          const tweened = trace ? animatedKeys(trace.uniforms, recDoc.snap.programs) : new Set<string>();
+          const byName = inferInputs(named, recDoc.canvas, measured).filter((m) => !(m.source === 'name' && tweened.has(`${m.program}|${m.uniform}`)));
+          recDoc.inputs = [...measured, ...byName];
           if (recDoc.inputs.length) say(`live input: ${inputsSummary(recDoc.inputs)}`);
           // the live scroll is eased the way the site eased it before it picks a stop
           if (recDoc.scroll?.fit) {
@@ -1300,6 +1309,37 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
             sceneNodes,
             texGrid,
           });
+          // Round 66: tweened uniforms from the live trace, played from the recorded moment (replay/ramps.ts)
+          if (trace) {
+            const lastSteps = (rb.pipeline.frames[rb.pipeline.frames.length - 1]?.steps ?? []) as Array<{
+              op?: string;
+              material?: number;
+              uniforms?: Record<string, unknown>;
+            }>;
+            const recorded = (program: number, uniform: string): number | undefined => {
+              for (const st of lastSteps) {
+                if (st.op !== 'draw' || st.material == null) continue;
+                const m = rb.pipeline.materials[st.material] as { program?: number; uniforms?: Record<string, unknown> } | undefined;
+                if (m?.program !== program) continue;
+                const v = st.uniforms?.[uniform] ?? m.uniforms?.[uniform];
+                const x = Array.isArray(v) ? v[0] : v;
+                if (typeof x === 'number') return x;
+              }
+              return undefined;
+            };
+            const rr = rampsFromTrace(trace.uniforms, recDoc.snap.programs, recorded);
+            if (rr.ramps.length) {
+              rb.pipeline.ramps = rr.ramps;
+              const end = Math.max(...rr.ramps.map((r) => r.t[r.t.length - 1]));
+              say(
+                `uniform ramps: ${rr.ramps.length} tweened uniform${rr.ramps.length === 1 ? '' : 's'} play from the recorded moment (${((rr.at ?? 0) / 1000).toFixed(1)} s into the trace) for ${(end / 1000).toFixed(1)} s, then hold their last values`,
+              );
+            }
+            if (rr.missed)
+              say(
+                `uniform ramps: ${rr.missed} tweened uniform${rr.missed === 1 ? '' : 's'} left out: the trace never reached the recorded value (it ended first; try --trace-ms 180000)`,
+              );
+          }
           // Round 64: with --own-assets the stand-ins' arrays go to data.bin, not pipeline.json (packProxies)
           const packed = opts.ownAssets ? packProxies(rb.pipeline, rbBin) : { pipeline: rb.pipeline, bin: rbBin, moved: 0 };
           await put('public/rebuild/pipeline.json', JSON.stringify(compactFrames(packed.pipeline)));

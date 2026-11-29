@@ -323,6 +323,10 @@ common(
     .option('--tag <tags...>', 'tags for the library entry')
     .option('--verify-build', 'run npm install and npm run build in the generated project and report it')
     .option('--no-trace', 'skip the live WebGL trace (uniform values and drivers)')
+    .option(
+      '--trace-ms <ms>',
+      'how long the live WebGL trace watches (default 10000); its tweened uniforms become ramps the rebuild plays, so a long intro needs e.g. 180000',
+    )
     .option('--no-replay', "do not record the site's WebGL frames (no capture replay, no editable rebuild)")
     .option('--frames <n>', 'consecutive WebGL frames to record (default 2, 2-120): more frames record a motion loop (CPU animation) the rebuild plays')
     .option('--max-capture-mb <mb>', 'the largest recording kept, after compaction (default 64; 128 when the recording carries a scroll tape)')
@@ -369,6 +373,7 @@ common(
       reference?: string;
       referenceMs?: string;
       maxCaptureMb?: string;
+      traceMs?: string;
       tapeMb?: string;
       quick?: boolean;
       cache: boolean;
@@ -448,6 +453,7 @@ common(
                 tags: flags.tag,
                 verifyBuild: flags.verifyBuild,
                 noTrace: !flags.trace,
+                traceMs: Number(flags.traceMs) || undefined,
                 noReplay: !flags.replay,
                 maxCaptureMb: Number(flags.maxCaptureMb) || undefined,
                 tapeMb: Number(flags.tapeMb) || undefined,
