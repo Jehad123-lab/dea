@@ -78,7 +78,7 @@ export function rampsFromTrace(
   uniforms: Array<Pick<UniformTrace, 'name' | 'fn' | 'series' | 'driver' | 'programKey' | 'last'>>,
   programs: Array<{ id: number; shaders: Array<{ src: string }> }>,
   recorded: (program: number, uniform: string) => number | undefined,
-): { ramps: Ramp[]; at: number | null; missed: number; unmatched: number } {
+): { ramps: Ramp[]; at: number | null; missed: number; unmatched: number; missedNames: string[] } {
   const byKey = new Map<string, number[]>();
   for (const p of programs) {
     const k = shaderKey(p.shaders.map((s) => s.src));
@@ -87,6 +87,8 @@ export function rampsFromTrace(
   const cand: Array<{ program: number; uniform: string; s: Array<[number, number]>; near: number }> = [];
   let missed = 0;
   let unmatched = 0;
+  // Round 67: which uniforms were left out, so the log can name them
+  const missedNames: string[] = [];
   for (const u of uniforms) {
     if (u.driver.kind !== 'animated' || !/^uniform1f/.test(u.fn) || u.series.length < 4 || (u.last?.length ?? 1) !== 1) continue;
     const ids = u.programKey ? byKey.get(u.programKey) : undefined;
@@ -104,24 +106,30 @@ export function rampsFromTrace(
       for (let i = 1; i < u.series.length; i++) if (Math.abs(u.series[i][1] - rec) < Math.abs(u.series[best][1] - rec)) best = i;
       if (Math.abs(u.series[best][1] - rec) > span * 0.02 + 1e-4) {
         missed++;
+        if (!missedNames.includes(u.name)) missedNames.push(u.name);
         continue;
       }
       cand.push({ program, uniform: u.name, s: u.series, near: u.series[best][0] });
     }
   }
-  if (!cand.length) return { ramps: [], at: null, missed, unmatched };
+  if (!cand.length) return { ramps: [], at: null, missed, unmatched, missedNames };
   const at = median(cand.map((c) => c.near));
   const ramps = cand.map((c) => {
     const vs = c.s.map((x) => x[1]);
     const thin = thinSeries(c.s, (Math.max(...vs) - Math.min(...vs)) * 0.002);
     return { program: c.program, uniform: c.uniform, t: thin.map((x) => Math.round(x[0] - at)), v: thin.map((x) => x[1]) };
   });
-  return { ramps, at, missed, unmatched };
+  return { ramps, at, missed, unmatched, missedNames };
 }
 
 /** Round 66: "program|uniform" for every recorded program's uniform the trace saw animate (a tween, not an input) */
+/** Round 67: a uniform a ramp can carry: set by uniform1f / uniform1fv with one value (no fn recorded: assumed scalar) */
+export function isScalarUniform(u: { fn?: string; last?: number[] }): boolean {
+  return (u.fn == null || /^uniform1fv?$/.test(u.fn)) && (u.last == null || u.last.length === 1);
+}
+
 export function animatedKeys(
-  uniforms: Array<Pick<UniformTrace, 'name' | 'driver' | 'programKey'>>,
+  uniforms: Array<Pick<UniformTrace, 'name' | 'driver' | 'programKey'> & { fn?: string; last?: number[] }>,
   programs: Array<{ id: number; shaders: Array<{ src: string }> }>,
 ): Set<string> {
   const byKey = new Map<string, number[]>();
@@ -130,6 +138,9 @@ export function animatedKeys(
     byKey.set(k, [...(byKey.get(k) ?? []), p.id]);
   }
   const out = new Set<string>();
-  for (const u of uniforms) if (u.driver.kind === 'animated' && u.programKey) for (const id of byKey.get(u.programKey) ?? []) out.add(`${id}|${u.name}`);
+  // Round 67: scalars only. A ramp is a uniform1f, so a moving vec3 (igloo's uMousePos) can never become one; excluding it
+  // took away igloo's pointer input and put nothing in its place
+  for (const u of uniforms)
+    if (u.driver.kind === 'animated' && u.programKey && isScalarUniform(u)) for (const id of byKey.get(u.programKey) ?? []) out.add(`${id}|${u.name}`);
   return out;
 }

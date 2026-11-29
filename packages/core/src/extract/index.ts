@@ -241,9 +241,11 @@ export function costDrawSplit(
 ): {
   buf: number;
   total: number;
-  top: Array<{ draw: string; material: number; program: string; vertices: number; standInVertices: number }>;
+  top: Array<{ draw: string; material: number; program: string; vertices: number; standInVertices: number; draws: number }>;
   rest: string[];
   restVertices: number;
+  /** Round 67: draws the other keys own together */
+  restDraws: number;
 } | null {
   const ok = list.filter((s) => s.buf != null && s.draw && !s.box && !/outline|silhouette|inverted.?hull|contour/i.test(s.program));
   const byBuf = new Map<number, StandInInfo[]>();
@@ -252,7 +254,12 @@ export function costDrawSplit(
   if (!best) return null;
   // a draw repeated in later frames is one object
   const uniq = new Map<string, StandInInfo>();
-  for (const s of best[1]) if (!uniq.has(s.draw as string)) uniq.set(s.draw as string, s);
+  // Round 67: how many draws each key owns (lusion.co: 44, 44, 4, 4, 4), the name a key goes by in the cost lines
+  const count = new Map<string, number>();
+  for (const s of best[1]) {
+    count.set(s.draw as string, (count.get(s.draw as string) ?? 0) + 1);
+    if (!uniq.has(s.draw as string)) uniq.set(s.draw as string, s);
+  }
   if (uniq.size < 4) return null;
   const sorted = [...uniq.values()].sort((a, b) => b.vertices - a.vertices);
   const top = sorted.slice(0, max);
@@ -260,9 +267,75 @@ export function costDrawSplit(
   return {
     buf: best[0],
     total: sorted.length,
-    top: top.map((s) => ({ draw: s.draw as string, material: s.material, program: s.program, vertices: s.vertices, standInVertices: s.standInVertices })),
+    top: top.map((s) => ({
+      draw: s.draw as string,
+      material: s.material,
+      program: s.program,
+      vertices: s.vertices,
+      standInVertices: s.standInVertices,
+      draws: count.get(s.draw as string) ?? 1,
+    })),
     rest: rest.map((s) => s.draw as string),
     restVertices: rest.reduce((n, s) => n + s.vertices, 0),
+    restDraws: rest.reduce((n, s) => n + (count.get(s.draw as string) ?? 1), 0),
+  };
+}
+
+/** Round 67: the kit's uniform-ramp timeline in extract.json */
+export interface RampSummary {
+  played: number;
+  programs: number;
+  /** the recorded moment on the trace's sample clock, s */
+  fromS: number | null;
+  /** how long the ramps play before holding, s */
+  forS: number;
+  /** how long the trace's series really ran, s */
+  traceS: number;
+  /** uniforms the trace never brought to their recorded value */
+  leftOut: string[];
+}
+
+/** Round 67: the extract.md line for the ramps */
+export function rampsText(r: RampSummary): string {
+  const out = r.leftOut.length ? `; left out: ${r.leftOut.join(', ')} (try --trace-ms 180000)` : '';
+  return r.played
+    ? `timeline: ${r.played} uniform ramps on ${r.programs} programs play ${r.forS} s from the recorded moment (${r.fromS} s on a ${r.traceS} s trace), then hold${out}`
+    : `timeline: none, the kit holds the recorded frame (trace ${r.traceS} s)${out}`;
+}
+
+/** Round 67: a key's name in the cost lines, by the draws it owns ("the 44-draw key, material 4") */
+export function drawKeyName(t: { draws: number; material: number }): string {
+  return `the ${t.draws}-draw key (material ${t.material})`;
+}
+
+/**
+ * Round 67: what a finer stand-in grid costs, from the variant's own stats: the stand-in vertices of the given keys against
+ * the shipped ones, and the kit's pipeline.json plus data.bin bytes against the shipped kit's
+ */
+export function gridCost(
+  keys: string[],
+  shipped: { standIns: StandInInfo[]; bytes: number },
+  variant: { standIns: StandInInfo[]; bytes: number },
+): { before: number; after: number; bytes: number; line: string } {
+  const sum = (list: StandInInfo[]) => {
+    const seen = new Set<string>();
+    let n = 0;
+    for (const s of list)
+      if (s.draw && keys.includes(s.draw) && !seen.has(s.draw)) {
+        seen.add(s.draw);
+        n += s.standInVertices;
+      }
+    return n;
+  };
+  const before = sum(shipped.standIns);
+  const after = sum(variant.standIns);
+  const bytes = variant.bytes - shipped.bytes;
+  const kb = Math.round(Math.abs(bytes) / 1024);
+  return {
+    before,
+    after,
+    bytes,
+    line: `stand-in vertices ${before} -> ${after} (${after >= before ? '+' : ''}${after - before}), kit ${bytes >= 0 ? '+' : '-'}${kb} KB`,
   };
 }
 
@@ -331,7 +404,7 @@ export interface ExtractOptions extends InspectOptions {
   to?: Target;
   /**
    * rough and fast: one recorded frame, a reference watch that stops when the page settles (20 s cap), no motion
-   * decode, no trace, no parameter sweep, no research, no build check. Labelled QUICK in every report.
+   * decode, a 10 s trace (Round 66; --trace-ms for longer), no parameter sweep, no research, no build check. Labelled QUICK in every report.
    */
   quick?: boolean;
   /** do not read or write DEA's content cache (static files, stage runs, the reference capture) */
@@ -465,6 +538,8 @@ export interface ReplayInfo {
     vsReplay?: number | null;
     /** Round 38 (--own-assets-cost): the score of each never-shipped variant, to show what each placeholder kind costs */
     ownCost?: Array<{ what: string; canvas: number | null; page: number; skipped?: string }>;
+    /** Round 67: the uniform ramps the kit plays (its timeline), or why there are none */
+    ramps?: RampSummary;
   };
 }
 
@@ -1286,8 +1361,11 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
       let fullPage: FullPageResult | null = null;
       let rebuildDoc: { pipeline: import('../replay/rebuild.ts').PipelineDoc; stats: RebuildStats } | null = null;
       // Round 38: never-shipped rebuild variants for --own-assets-cost, and the shipped files to put back after scoring them
-      type RbFiles = { pipeline: string; shaders: Record<string, string>; data: Uint8Array };
-      let ownCostVariants: Array<{ what: string; build: () => RbFiles }> = [];
+      // Round 67: standIns rides along so a grid line can name its vertex cost
+      type RbFiles = { pipeline: string; shaders: Record<string, string>; data: Uint8Array; standIns?: StandInInfo[] };
+      let ownCostVariants: Array<{ what: string; build: () => RbFiles; note?: (f: RbFiles) => string }> = [];
+      // Round 67: the kit's uniform-ramp timeline, written to extract.json and extract.md (they never mentioned ramps)
+      let rampSummary: RampSummary | null = null;
       if (recording) {
         say('recorded the WebGL frames behind that screenshot; building the render graph and the replay');
         const doneBuild = mark('build the replay, editable rebuild and scene');
@@ -1433,16 +1511,30 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
               return undefined;
             };
             const rr = rampsFromTrace(trace.uniforms, recDoc.snap.programs, recorded);
+            // Round 67: the trace's sample clock runs past the requested --trace-ms (the page keeps sampling after the loop), so
+            // the line names how long the series really ran; and a run with no ramps says so, instead of printing nothing
+            const ran = Math.max(0, ...trace.uniforms.map((u) => u.series[u.series.length - 1]?.[0] ?? 0));
+            rampSummary = {
+              played: rr.ramps.length,
+              programs: new Set(rr.ramps.map((r) => r.program)).size,
+              fromS: rr.at != null ? Math.round(rr.at / 100) / 10 : null,
+              forS: rr.ramps.length ? Math.round(Math.max(...rr.ramps.map((r) => r.t[r.t.length - 1])) / 100) / 10 : 0,
+              traceS: Math.round(ran / 100) / 10,
+              leftOut: rr.missedNames,
+            };
             if (rr.ramps.length) {
               rb.pipeline.ramps = rr.ramps;
               const end = Math.max(...rr.ramps.map((r) => r.t[r.t.length - 1]));
               say(
-                `uniform ramps: ${rr.ramps.length} tweened uniform${rr.ramps.length === 1 ? '' : 's'} play from the recorded moment (${((rr.at ?? 0) / 1000).toFixed(1)} s into the trace) for ${(end / 1000).toFixed(1)} s, then hold their last values`,
+                `uniform ramps: ${rr.ramps.length} tweened uniform${rr.ramps.length === 1 ? '' : 's'} play from the recorded moment (${((rr.at ?? 0) / 1000).toFixed(1)} s on the trace's sample clock, which ran ${(ran / 1000).toFixed(1)} s) for ${(end / 1000).toFixed(1)} s, then hold their last values`,
               );
-            }
+            } else
+              say(
+                `uniform ramps: none (the trace ran ${(ran / 1000).toFixed(1)} s${rr.missed ? '' : ' and saw no tweened scalar uniform in the recorded programs'}); the kit holds the recorded frame`,
+              );
             if (rr.missed)
               say(
-                `uniform ramps: ${rr.missed} tweened uniform${rr.missed === 1 ? '' : 's'} left out: the trace never reached the recorded value (it ended first; try --trace-ms 180000)`,
+                `uniform ramps: ${rr.missed} tweened uniform${rr.missed === 1 ? '' : 's'} left out (${rr.missedNames.join(', ')}): the trace never reached the recorded value (it ended first; try --trace-ms 180000)`,
               );
           }
           // Round 64: with --own-assets the stand-ins' arrays go to data.bin, not pipeline.json (packProxies)
@@ -1477,6 +1569,12 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
           // Round 58: each shell that found no body, with its closest candidate and the rule it broke
           for (const si of (rb.stats.standIns ?? []).filter((x) => x.shellMiss).slice(0, 8))
             say(`  outline shell, material ${si.material} (${si.vertices} vertices): ${si.shellMiss}`);
+          // Round 67: out of the cost block, so every run names the shared buffer and the draws each key owns
+          const sharedSplit = costDrawSplit(rb.stats.standIns ?? []);
+          if (sharedSplit)
+            say(
+              `shared vertex buffer: ${sharedSplit.total} keys; biggest ${sharedSplit.top.map((t) => `${t.vertices} vertices x${t.draws} draws`).join(', ')}; the other ${sharedSplit.rest.length} ${sharedSplit.restVertices} vertices, ${sharedSplit.restDraws} draws`,
+            );
           if (opts.ownAssets && (opts.ownAssetsCost || costOnly)) {
             // built one at a time when scored (Round 40: up to 8 variants, each a full copy of the recording)
             const variant =
@@ -1513,7 +1611,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                   ...rest,
                 });
                 const pk = packProxies(v.pipeline, b);
-                return { pipeline: JSON.stringify(compactFrames(pk.pipeline)), shaders: v.shaders, data: pk.bin };
+                return { pipeline: JSON.stringify(compactFrames(pk.pipeline)), shaders: v.shaders, data: pk.bin, standIns: v.stats.standIns };
               };
             // Round 64: the post-processing passes and the images they sample (noise, dither, lens dirt, LUTs become colour grids)
             const post = postImageTextures(recDoc as CaptureDoc, binU8);
@@ -1527,29 +1625,52 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                   )}); they sample ${post.textures.length} image${post.textures.length === 1 ? '' : 's'}${post.shared.length ? ` (${post.shared.length} also read by the scene)` : ''}`,
               );
             // Round 65: lusion.co's real-meshes line holds +1.5 but all 100 stand-ins read one buffer: which objects hold it
+            // Round 67: each key goes by the draws it owns (44, 44, 4, 4, 4 on lusion.co): "object 1" was 44 draws, not one
             const split = costDrawSplit(rb.stats.standIns ?? []);
-            if (split)
-              say(
-                `shared vertex buffer: ${split.total} objects (stand-ins); biggest ${split.top.map((t) => t.vertices).join(', ')} vertices, the other ${split.rest.length} ${split.restVertices} together`,
-              );
+            const shippedCost = {
+              standIns: rb.stats.standIns ?? [],
+              bytes: JSON.stringify(compactFrames(packed.pipeline)).length + packed.bin.byteLength,
+            };
+            const gridLine = (keys: string[], scale: number, label: string) => ({
+              what: `${label} on a ${Math.round(PROXY_GRID * scale)}-cell grid (${scale}x finer)`,
+              build: variant(false, false, undefined, texGrid, undefined, true, { gridScale: { draws: keys, scale } }),
+              note: (f: RbFiles) => gridCost(keys, shippedCost, { standIns: f.standIns ?? [], bytes: f.pipeline.length + f.data.byteLength }).line,
+            });
             const drawLines = split
               ? [
-                  ...split.top.map((t, i) => ({
-                    what: `the site's mesh for object ${i + 1} of ${split.total} in the shared buffer only (${t.vertices} vertices, material ${t.material}, ${t.program}; stand-in ${t.standInVertices})`,
+                  ...split.top.map((t) => ({
+                    what: `the site's mesh for ${drawKeyName(t)} only (${t.vertices} vertices, ${t.program}; stand-in ${t.standInVertices})`,
                     build: variant(false, false, undefined, texGrid, undefined, true, { realDraws: [t.draw] }),
                   })),
+                  // Round 67: the biggest and the third biggest key real together; near the sum of their own lines means real
+                  // draws add up the way real buffers do, far below means the realDraws path itself loses points
+                  ...(split.top.length >= 3
+                    ? [
+                        {
+                          what: `the site's meshes for ${drawKeyName(split.top[0])} and ${drawKeyName(split.top[2])} together`,
+                          build: variant(false, false, undefined, texGrid, undefined, true, { realDraws: [split.top[0].draw, split.top[2].draw] }),
+                        },
+                      ]
+                    : []),
                   ...(split.rest.length
                     ? [
                         {
-                          what: `the site's meshes for the other ${split.rest.length} objects in the shared buffer (${split.restVertices} vertices)`,
+                          what: `the site's meshes for the other ${split.rest.length} keys (${split.restDraws} draws, ${split.restVertices} vertices)`,
                           build: variant(false, false, undefined, texGrid, undefined, true, { realDraws: split.rest }),
                         },
                       ]
                     : []),
-                  {
-                    what: `the ${split.top.length} biggest objects' stand-ins on a ${Math.round(PROXY_GRID * 1.5)}-cell grid (1.5x finer, measurement only)`,
-                    build: variant(false, false, undefined, texGrid, undefined, true, { gridScale: { draws: split.top.map((t) => t.draw), scale: 1.5 } }),
-                  },
+                  // Round 67: 24 and 32 cells side by side, each with the vertices and bytes it adds, so the grid can be chosen
+                  gridLine(
+                    split.top.map((t) => t.draw),
+                    1.5,
+                    `the ${split.top.length} biggest keys' stand-ins (${split.top.reduce((n, t) => n + t.draws, 0)} draws)`,
+                  ),
+                  gridLine(
+                    split.top.map((t) => t.draw),
+                    2,
+                    `the ${split.top.length} biggest keys' stand-ins (${split.top.reduce((n, t) => n + t.draws, 0)} draws)`,
+                  ),
                 ]
               : [];
             ownCostVariants = [
@@ -1636,7 +1757,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
             clocks: new Set((recDoc.animate ?? []).map((a) => `${a.frame}|${a.cmd}`)).size
               ? new Set(rb.pipeline.clocks.map((x) => `${x.program}|${x.uniform}`)).size || 1
               : 0,
-            rebuild: { canvas: null, page: null, kept: false, stats: rb.stats, errors: [] },
+            rebuild: { canvas: null, page: null, kept: false, stats: rb.stats, errors: [], ...(rampSummary ? { ramps: rampSummary } : {}) },
             boot: bootInfo(recDoc.boot),
             ...(scrollFit && recDoc.scroll
               ? {
@@ -1911,7 +2032,8 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                 }
                 const vStart = Date.now();
                 const dir = `public/rebuild-cost-${i}`;
-                const v = { what: v0.what, files: v0.build() };
+                const built = v0.build();
+                const v = { what: v0.note ? `${v0.what}; ${v0.note(built)}` : v0.what, files: built };
                 await put(`${dir}/pipeline.json`, v.files.pipeline);
                 for (const [n, src] of Object.entries(v.files.shaders)) await put(`${dir}/${n}`, src);
                 await put(`${dir}/data.bin`, Buffer.from(v.files.data.buffer, v.files.data.byteOffset, v.files.data.byteLength));
@@ -2522,12 +2644,14 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
   if (opts.library) await libraryAdd(out, { name: opts.library, tags: opts.tags });
   const driven = mods.flatMap((m) => m.uniforms.filter((u) => u.driverFrom === 'trace').map((u) => `${u.name} ← ${driverText(u.driver as Driver)}`));
   const summary = [
-    ...(quick ? ['QUICK MODE (rough): 2 frames, no motion/trace/sweep/research/build check; run without --quick for the full result'] : []),
+    ...(quick ? ['QUICK MODE (rough): 2 frames, a 10 s uniform trace, no motion/sweep/research/build check; run without --quick for the full result'] : []),
     ...(cache?.stats.reused.length
       ? [`reused from the cache: ${cache.stats.reused.map((r) => `${r.what} (${r.at})`).join(', ')} · --no-cache observes everything again`]
       : []),
     ...(givenStages.length ? [`handed in: ${givenStages.join(', ')}`] : []),
     `Extracted ${url} for ${target}: ${files.length} files in ${out}`,
+    // Round 67: the kit's timeline (uniform ramps), so extract.md shows whether the kit plays or holds one frame
+    ...(replay?.rebuild?.ramps ? [rampsText(replay.rebuild.ramps)] : []),
     `tokens: tokens.css, tailwind.preset.js, tokens.json · motion: ${mdoc?.gsap?.tree.length ?? 0} GSAP timelines/tweens, ${mdoc?.gsap?.scrollTriggers.length ?? 0} ScrollTriggers, ${motion?.css?.keyframes.length ?? 0} keyframes · shaders: ${mods.map((m) => m.name).join(', ') || 'none'}`,
     ...(driven.length ? [`uniform drivers from the live trace: ${driven.slice(0, 6).join('; ')}`] : []),
     ...(techniques.length ? [`techniques: ${techniques.map((t) => t.id).join(', ')}`] : []),
