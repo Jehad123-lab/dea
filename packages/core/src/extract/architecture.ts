@@ -18,6 +18,9 @@ export interface OrderedPass {
   programNames: string[];
   draws: number;
   inputs: string[];
+  /** the recorder's words for the target and for each thing the pass reads (targetText / inputTexts of the recorded pass) */
+  targetText?: string;
+  inputTexts?: string[];
   role: PassRole;
   /** the app class that owns the pass, when the bundle teardown matched one (Bloom, FinalGrade, ScreenPaint, ...) */
   owner?: string | null;
@@ -64,9 +67,182 @@ export interface PassSignals {
 
 /** What a bundle teardown knows about the site's own classes, for naming a pass after its owner. */
 export interface TeardownHint {
-  classes?: Array<{ name: string; extends?: string | null; library?: boolean; methods?: string[] }>;
-  /** GLSL sources by owner (HomeBalloons__fragSp, Bloom__highPassFrag, ScreenPaintDistortion__fragS1, ...) */
-  shaders?: Array<{ name: string; owner?: string | null; kind?: string }>;
+  classes?: Array<{ name: string; extends?: string | null; library?: boolean; methods?: string[]; fields?: string[]; start?: number }>;
+  /** GLSL sources by owner (HomeBalloons__fragSp, Bloom__highPassFrag, ScreenPaintDistortion__fragS1, ...), with the samplers each declares */
+  shaders?: Array<{ name: string; owner?: string | null; kind?: string; uniforms?: string[] }>;
+  /** the library boundaries the teardown found (three.js spans), so a class inside one is never taken for the site's own */
+  libraries?: Array<{ name: string; start: number; bytes: number }>;
+}
+
+/**
+ * What one recorded pass says about itself, kept apart by where each fact came from so a match can name the fact it used.
+ * A program's constructor name (`RawShaderMaterial`) says nothing about ownership; its sampler, uniform and #define names
+ * (`u_areaTexture`, `SMAA_MAX_SEARCH_STEPS`) and the texture files it reads (`smaa-area.png`) say everything.
+ */
+export interface PassEvidence {
+  /** the program names the recorder saw (RawShaderMaterial, ShaderMaterial) */
+  programNames?: string[];
+  /** the sampler, uniform and #define names the pass's GLSL declares */
+  declared?: string[];
+  /** the textures and targets the pass reads, in the recorder's words ("t82 (160×560 RGBA8 smaa-area.png)") */
+  reads?: string[];
+}
+
+/**
+ * three.js's own classes. Their names turn up in program names (`RawShaderMaterial`, `ShaderMaterial`) and in material
+ * code of every three site, so they must never be taken for the site's own class that owns a pass.
+ */
+const THREE_BASE_CLASSES = new Set([
+  'Object3D',
+  'EventDispatcher',
+  'Material',
+  'ShaderMaterial',
+  'RawShaderMaterial',
+  'MeshBasicMaterial',
+  'MeshStandardMaterial',
+  'MeshPhysicalMaterial',
+  'MeshNormalMaterial',
+  'MeshDepthMaterial',
+  'MeshPhongMaterial',
+  'MeshLambertMaterial',
+  'MeshMatcapMaterial',
+  'MeshToonMaterial',
+  'PointsMaterial',
+  'LineBasicMaterial',
+  'LineDashedMaterial',
+  'SpriteMaterial',
+  'BufferGeometry',
+  'BufferAttribute',
+  'InstancedBufferAttribute',
+  'Mesh',
+  'InstancedMesh',
+  'SkinnedMesh',
+  'Points',
+  'Line',
+  'LineSegments',
+  'Sprite',
+  'Group',
+  'Scene',
+  'Camera',
+  'PerspectiveCamera',
+  'OrthographicCamera',
+  'WebGLRenderer',
+  'WebGLProgram',
+  'Texture',
+  'DepthTexture',
+  'FramebufferTexture',
+  'Source',
+  'DataTexture',
+  'VideoTexture',
+  'CanvasTexture',
+  'CubeTexture',
+  'WebGLRenderTarget',
+  'Vector2',
+  'Vector3',
+  'Vector4',
+  'Matrix3',
+  'Matrix4',
+  'Quaternion',
+  'Euler',
+  'Color',
+  'Clock',
+  'Box3',
+  'Sphere',
+  'Raycaster',
+  'Layers',
+  'BoxGeometry',
+  'PlaneGeometry',
+  'SphereGeometry',
+  'CylinderGeometry',
+  'TorusGeometry',
+  'IcosahedronGeometry',
+  'Loader',
+  'FileLoader',
+  'TextureLoader',
+  'Light',
+  'AmbientLight',
+  'DirectionalLight',
+  'PointLight',
+  'SpotLight',
+]);
+
+/** camelCase / snake_case text as lowercase words: `u_screenPaintTexture` holds `screen paint texture`, `RawShaderMaterial` holds `raw shader material` */
+function wordsOf(text: string): string[] {
+  return text
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+/** true when `needle` appears as consecutive whole words in `hay` (so a class name is never found in the middle of another word) */
+function hasWordRun(hay: string[], needle: string[]): boolean {
+  if (!needle.length || needle.length > hay.length) return false;
+  for (let i = 0; i + needle.length <= hay.length; i++) {
+    let k = 0;
+    while (k < needle.length && hay[i + k] === needle[k]) k++;
+    if (k === needle.length) return true;
+  }
+  return false;
+}
+
+/** a name with the shader's own prefixes and naming noise taken off (`u_rgbShift` and `rgbShift` are the same knob) */
+const bareName = (name: string): string =>
+  wordsOf(name)
+    .filter((w) => w !== 'u' && w !== 'a' && w !== 's' && w !== 'v')
+    .join('');
+
+/** sampler names every pass has, which say nothing about what it is for (`u_texture` must never read as DOM sync) */
+const GENERIC_DECLARATIONS =
+  /^(texture|tex|texelSize|textureSize|resolution|time|delta|uv|dpr|flipY|opacity|color|aspect|scale|position|projectionMatrix|modelViewMatrix|normalMatrix|pixelRatio|devicePixelRatio)$/i;
+
+/** words too common to name a class by on their own (`ScreenPaint` may claim `paint`, `ScreenView` may not claim `screen`) */
+const COMMON_WORDS = new Set([
+  'screen',
+  'scene',
+  'view',
+  'main',
+  'data',
+  'size',
+  'value',
+  'group',
+  'layer',
+  'texture',
+  'render',
+  'pixel',
+  'color',
+  'world',
+  'image',
+  'video',
+  'post',
+  'effect',
+  'pass',
+  'filter',
+  'object',
+  'element',
+  'page',
+  'home',
+]);
+
+/** three.js's own class, or a class sitting inside a three.js library span: neither can own a site's pass */
+function isThreeInternal(c: { name: string; start?: number }, libraries?: Array<{ name: string; start: number; bytes: number }>): boolean {
+  if (THREE_BASE_CLASSES.has(c.name)) return true;
+  if (c.start == null || !libraries?.length) return false;
+  return libraries.some((l) => l.name === 'three' && (c.start as number) >= l.start && (c.start as number) < l.start + l.bytes);
+}
+
+/** a class that extends a post-processing base is a pass even when its name says nothing */
+const extendsPostBase = (base?: string | null): boolean => Boolean(base && /post|effect|pass|composer|quad|ufx|filter/i.test(base));
+
+/** The role the pass's own declarations and the textures it reads suggest, with the fact that named it. */
+function roleFromEvidence(evidence: PassEvidence): { role: PassRole; reason: string; hit: string } | null {
+  for (const name of [...(evidence.declared ?? []), ...(evidence.reads ?? [])]) {
+    if (GENERIC_DECLARATIONS.test(bareName(name))) continue;
+    const r = roleFromWords(name);
+    if (r) return { ...r, hit: name };
+  }
+  return null;
 }
 
 export interface PassClassification {
@@ -96,16 +272,23 @@ export interface ArchitectureReport {
 /** The role a name suggests, or null: shared by passes, shader owners and teardown class names. */
 function roleFromWords(text: string): { role: PassRole; reason: string } | null {
   const s = text.toLowerCase();
-  if (/smaa|fxaa|msaa|anti.?alias/.test(s)) return { role: 'antialias', reason: 'anti-aliasing pass (SMAA/FXAA/MSAA)' };
-  if (/\bfsr\b|upscal|\bcas\b|sharpen|super.?res/.test(s)) return { role: 'upscale', reason: 'upscaling / sharpening pass (FSR, CAS)' };
-  if (/bloom|glow|halo|luminance|threshold/.test(s)) return { role: 'bloom', reason: 'bloom / glow threshold pass' };
-  if (/pre.?ufx/.test(s)) return { role: 'dom-sync', reason: 'pre-pass that renders the page content into a texture (PreUfx)' };
-  if (/post.?ufx|ufx/.test(s)) return { role: 'dom-sync', reason: 'the effect applied over the DOM layer (Ufx)' };
-  if (/screenpaint|screen.?paint|paint|distort|warp|fluid|ripple|velocity|trail|cursor/.test(s))
+  const w = new Set(wordsOf(text));
+  const has = (...names: string[]) => names.some((n) => w.has(n));
+  if (has('smaa', 'fxaa', 'msaa') || s.includes('antialias') || s.includes('anti-alias'))
+    return { role: 'antialias', reason: 'anti-aliasing pass (SMAA/FXAA/MSAA)' };
+  if (has('fsr', 'cas') || s.includes('upscal') || s.includes('sharpen') || s.includes('superres'))
+    return { role: 'upscale', reason: 'upscaling / sharpening pass (FSR, CAS)' };
+  if (has('bloom', 'glow', 'halo', 'luminance', 'threshold')) return { role: 'bloom', reason: 'bloom / glow threshold pass' };
+  if (s.includes('preufx') || (has('pre') && has('ufx'))) return { role: 'dom-sync', reason: 'pre-pass that renders the page content into a texture (PreUfx)' };
+  if (s.includes('postufx') || has('ufx')) return { role: 'dom-sync', reason: 'the effect applied over the DOM layer (Ufx)' };
+  if (s.includes('paint') || has('distort', 'distortion', 'warp', 'fluid', 'ripple', 'velocity', 'trail', 'cursor'))
     return { role: 'distortion', reason: 'screen paint / pointer distortion pass' };
-  if (/grade|tone.?map|lut|aces|filmic|final/.test(s)) return { role: 'grade', reason: 'final grade / tone mapping pass' };
-  if (/blur|kawase|gaussian|bokeh|\bdof\b|downsampl|mip/.test(s)) return { role: 'blur', reason: 'blur / mip chain pass' };
-  if (/\bdom\b|quad|fullscreen|overlay|text|plane/.test(s)) return { role: 'dom-sync', reason: 'quad pass that carries DOM content into WebGL' };
+  // whole words only: `AboutHeroFaces` is not a tone map because its name ends in `aces`
+  if (has('grade', 'grading', 'lut', 'aces', 'filmic', 'final') || s.includes('tonemap')) return { role: 'grade', reason: 'final grade / tone mapping pass' };
+  if (has('blur', 'kawase', 'gaussian', 'bokeh', 'dof', 'mip', 'downsample') || s.includes('downsampl'))
+    return { role: 'blur', reason: 'blur / mip chain pass' };
+  if (has('quad', 'fullscreen', 'overlay', 'dom', 'page', 'text', 'plane', 'billboard'))
+    return { role: 'dom-sync', reason: 'quad pass that carries DOM content into WebGL' };
   return null;
 }
 
@@ -123,19 +306,27 @@ export function classifyPass(input: {
   owners?: Array<string | null | undefined>;
   /** per-class hints from the teardown: what the class extends and the methods it has */
   ownerInfo?: Record<string, { extends?: string | null } | undefined>;
+  /** why each owner owns it, in words a reader can check ("binds u_areaTexture, u_searchTexture") */
+  ownerReasons?: Record<string, string | undefined>;
+  /** what the pass itself declares and reads, when the owner cannot name it */
+  evidence?: PassEvidence;
 }): PassClassification {
   const owners = (input.owners ?? []).filter((o): o is string => Boolean(o));
   const owner = owners[0] ?? null;
+  const ownerWhy = owner ? input.ownerReasons?.[owner] : null;
+  const owned = (reason: string) => (ownerWhy ? `${reason} — it ${ownerWhy}` : reason);
   // 1. a recorded signal beats a name
-  if (input.signals?.feedback) return { role: 'post', confidence: 'verified', reason: 'reads the target it writes (a simulation ping-pong)', owner };
+  if (input.signals?.feedback) return { role: 'post', confidence: 'verified', reason: owned('reads the target it writes (a simulation ping-pong)'), owner };
   // 2. the owner class and its shaders: static code says what the pass is for
   const byOwner = owners.map((o) => roleFromWords(o)).find(Boolean);
-  if (byOwner) return { role: byOwner.role, confidence: 'verified', reason: `the class that owns it: ${owner} (${byOwner.reason})`, owner };
+  if (byOwner) return { role: byOwner.role, confidence: 'verified', reason: owned(`the class that owns it: ${owner} (${byOwner.reason})`), owner };
   // a class that extends a post-processing base is a pass even when its name says nothing
   const base = owner ? (input.ownerInfo?.[owner]?.extends ?? null) : null;
-  if (base && /post|pass|effect|composer|quad/i.test(base))
-    return { role: 'post', confidence: 'inferred', reason: `it extends ${base}, a post-processing base class`, owner };
-  // 3. the program names
+  if (extendsPostBase(base)) return { role: 'post', confidence: 'inferred', reason: owned(`it extends ${base}, a post-processing base class`), owner };
+  // 3. what the pass's own shaders declare and the textures they read (a quad pass only: a mesh pass samples these too)
+  const byEvidence = input.draws <= 4 ? roleFromEvidence(input.evidence ?? {}) : null;
+  if (byEvidence) return { role: byEvidence.role, confidence: 'inferred', reason: `${byEvidence.reason} — it reads ${byEvidence.hit}`, owner };
+  // 4. the program names
   const byName = roleFromWords(input.names.join(' '));
   if (byName) {
     // a quad-shaped name with many draws is a scene pass, not a DOM quad
@@ -144,7 +335,7 @@ export function classifyPass(input: {
     }
     return { role: byName.role, confidence: 'inferred', reason: byName.reason, owner };
   }
-  // 4. the shape of the pass
+  // 5. the shape of the pass
   if (input.signals?.post && input.draws <= 2)
     return { role: 'post', confidence: 'inferred', reason: 'runs after the scene into a render target with one draw', owner };
   if (input.draws > 2 || input.target !== 'screen')
@@ -157,22 +348,171 @@ export function classifyPassRole(names: string[], target: string, draws: number,
   return classifyPass({ names, target, draws, signals }).role;
 }
 
+/** A class that owns a pass, with the fact that named it and how strong that fact is. */
+export interface OwnerHit {
+  name: string;
+  /** 4: three or more of the class's own fields are the pass's uniforms; 3: the class name is in the pass's declarations, programs or reads; 1: a shader named after it whose uniforms the pass binds, or one distinctive word of its name */
+  strength: number;
+  /** the fact, in words a reader can check */
+  why: string;
+}
+
 /**
- * Pair a pass's program names with the app classes that own its shaders (Bloom, FinalGrade, ScreenPaintDistortion).
- * A class name counts when it appears in a program name, so `BloomPass` and `Bloom__highPassFrag` both land on `Bloom`.
+ * Pair a pass with the app class that owns it (Bloom, Smaa, ScreenPaint, ScreenPaintDistortion, PreUfx), from what the pass
+ * itself proves: the samplers and uniforms its GLSL declares, the texture files it reads, the names of its programs, the
+ * fields of the class, and the teardown's own shaders whose uniforms it binds. A class is only a candidate when it can say
+ * what a pass is for (its name names a role, or it extends a post-processing base), and three.js's own classes are never
+ * candidates, so a `RawShaderMaterial` program name cannot hand every pass to `Material`.
  */
-export function matchPassOwners(programNames: string[], hint?: TeardownHint | null): string[] {
-  const joined = programNames.join(' ').toLowerCase();
-  if (!joined) return [];
-  const hits: string[] = [];
-  const classes = (hint?.classes ?? []).filter((c) => !c.library && c.name.length >= 4);
-  for (const c of classes) if (joined.includes(c.name.toLowerCase()) && !hits.includes(c.name)) hits.push(c.name);
-  for (const s of hint?.shaders ?? []) {
-    const owner = s.owner;
-    if (owner && owner.length >= 4 && joined.includes(owner.toLowerCase()) && !hits.includes(owner)) hits.push(owner);
+export function matchPassOwnerHits(evidence: string[] | PassEvidence, hint?: TeardownHint | null, draws = 1): OwnerHit[] {
+  const ev: PassEvidence = Array.isArray(evidence) ? { programNames: evidence } : evidence;
+  const programNames = ev.programNames ?? [];
+  const declared = (ev.declared ?? []).filter((n) => !GENERIC_DECLARATIONS.test(bareName(n)));
+  const reads = ev.reads ?? [];
+  if (!programNames.length && !declared.length && !reads.length) return [];
+  const programWords = programNames.flatMap(wordsOf);
+  const readWords = reads.flatMap(wordsOf);
+  const declaredBare = new Set(declared.map(bareName));
+  const hits: OwnerHit[] = [];
+  for (const c of hint?.classes ?? []) {
+    if (c.library || c.name.length < 4 || isThreeInternal(c, hint?.libraries)) continue;
+    const seq = wordsOf(c.name);
+    const byOwner = roleFromWords(c.name);
+    if (!byOwner && !extendsPostBase(c.extends)) continue;
+    // a pass that draws a scene is the scene's, not a post effect's
+    if (byOwner && draws > 3) continue;
+    let strength = 0;
+    let why = '';
+    const declaredHit = declared.filter((n) => hasWordRun(wordsOf(n), seq));
+    if (declaredHit.length) {
+      strength = 3;
+      why = `binds ${declaredHit.slice(0, 4).join(', ')}`;
+    } else if (hasWordRun(programWords, seq)) {
+      strength = 3;
+      why = `runs the program ${programNames.find((n) => hasWordRun(wordsOf(n), seq))}`;
+    } else if (hasWordRun(readWords, seq)) {
+      strength = 3;
+      why = `reads ${reads.find((t) => hasWordRun(wordsOf(t), seq))}`;
+    }
+    // the class's own knobs as the pass's uniforms: ScreenPaintDistortion keeps amount, rgbShift, multiplier, colorMultiplier, shade
+    const fieldHit = (c.fields ?? []).filter((f) => f.length >= 5 && declaredBare.has(bareName(f)));
+    if (fieldHit.length >= 3) {
+      strength = 4;
+      why = `sets ${fieldHit.slice(0, 5).join(', ')}, its own fields`;
+    }
+    if (!strength) {
+      // a teardown shader named after the class, whose uniforms this pass binds: the pass runs that shader
+      for (const s of hint?.shaders ?? []) {
+        const bound = (s.uniforms ?? []).filter((u) => declaredBare.has(bareName(u)));
+        if (!bound.length || !hasWordRun(wordsOf(s.name), seq)) continue;
+        strength = 1;
+        why = `runs \`${s.name}\`, a shader named after it (binds ${bound.slice(0, 3).join(', ')})`;
+        break;
+      }
+    }
+    if (!strength && seq.length > 1) {
+      // one distinctive word of the name is enough for the weakest evidence (u_lowPaintTexture ⇒ ScreenPaint)
+      const word = declared.find((n) => wordsOf(n).some((w) => w.length >= 5 && !COMMON_WORDS.has(w) && seq.includes(w)));
+      if (word) {
+        strength = 1;
+        why = `binds ${word}`;
+      }
+    }
+    if (strength) hits.push({ name: c.name, strength, why });
   }
-  // longest name first: `ScreenPaintDistortion` is a better owner than `Paint`
-  return hits.sort((a, b) => b.length - a.length);
+  // strongest fact first, then the longest name (`ScreenPaintDistortion` is a better owner than `Paint`)
+  return hits.sort((a, b) => b.strength - a.strength || b.name.length - a.name.length || a.name.localeCompare(b.name));
+}
+
+/** The owning class names alone, best first. */
+export function matchPassOwners(evidence: string[] | PassEvidence, hint?: TeardownHint | null, draws = 1): string[] {
+  return matchPassOwnerHits(evidence, hint, draws).map((h) => h.name);
+}
+
+/** The sampler, uniform and #define names one program's GLSL declares, minus the ones every shader has. */
+function declarationsIn(source: string): string[] {
+  const names = new Set<string>();
+  for (const m of source.matchAll(/uniform\s+(?:(?:highp|mediump|lowp)\s+)?\w+\s+([A-Za-z_][\w]*)/g)) names.add(m[1]);
+  for (const m of source.matchAll(/#define\s+([A-Za-z_][A-Za-z0-9_]*)/g)) names.add(m[1]);
+  // three.js's own prefix lines and the recorder's program header are not the site's doing
+  for (const n of [...names])
+    if (/^(gl_|pc_|texture(2D|Cube)|SHADER_(TYPE|NAME|INFO)|IS_WEBGL2|GLSLIFY|attribute|varying|HIGH_PRECISION|webgl)/i.test(n)) names.delete(n);
+  return [...names];
+}
+
+/** What one recorded pass proves about itself: its programs' names, what their GLSL declares, and the textures it reads. */
+function passEvidenceOf(p: PipelinePass, glslOf: Map<string, string>): PassEvidence {
+  const source = p.programs.map((id) => glslOf.get(id) ?? '').join('\n');
+  return {
+    programNames: p.programNames,
+    declared: source ? declarationsIn(source) : [],
+    reads: p.inputTexts ?? p.inputs,
+  };
+}
+
+/** the pixel size in the recorder's words for a target or a texture ("t81 (1440×900 RGBA8)") */
+function sizeOfText(text: string | undefined): [number, number] | null {
+  const m = /(\d+)\s*[×x]\s*(\d+)/.exec(text ?? '');
+  return m ? [Number(m[1]), Number(m[2])] : null;
+}
+
+/**
+ * A run of consecutive passes that never upscales — each writes a target no bigger than the image it reads — and takes the
+ * picture down to half its width or less is a downscale chain (the mip pyramid behind a bloom or a blur). The sizes are
+ * recorded facts, so the role improves from a bare `post` without naming a guess. Only passes whose role is still a shape
+ * guess are touched, and an owned pass keeps its owner's role.
+ */
+function markDownscaleChains(chain: OrderedPass[]): void {
+  const outSize = chain.map((p) => sizeOfText(p.targetText ?? p.target));
+  const inSize = chain.map((p) => {
+    const sizes = (p.inputTexts ?? []).map(sizeOfText).filter((s): s is [number, number] => Boolean(s));
+    // the biggest thing it reads is the picture it works on
+    return sizes.sort((a, b) => b[0] * b[1] - a[0] * a[1])[0] ?? null;
+  });
+  const descends = chain.map((p, i) => {
+    const from = inSize[i];
+    const to = outSize[i];
+    if (!from || !to || p.target === 'screen') return false;
+    return to[0] <= from[0] && to[1] <= from[1];
+  });
+  for (let i = 0; i < chain.length; i++) {
+    if (!descends[i]) continue;
+    let end = i;
+    while (end + 1 < chain.length && descends[end + 1]) end++;
+    const run = end - i + 1;
+    const widest = Math.max(
+      ...inSize
+        .slice(i, end + 1)
+        .filter((s): s is [number, number] => Boolean(s))
+        .map((s) => s[0]),
+    );
+    const narrowest = Math.min(
+      ...outSize
+        .slice(i, end + 1)
+        .filter((s): s is [number, number] => Boolean(s))
+        .map((s) => s[0]),
+    );
+    if (run >= 3 && narrowest <= widest * 0.5) {
+      // the chain proper starts at the first pass that is actually smaller than the frame it came from
+      let start = i;
+      while (start < end && (outSize[start]?.[0] ?? widest) > widest * 0.8) start++;
+      const marked = end - start + 1;
+      const to = Math.min(
+        ...outSize
+          .slice(start, end + 1)
+          .filter((s): s is [number, number] => Boolean(s))
+          .map((s) => s[0]),
+      );
+      for (let k = start; k <= end; k++) {
+        const p = chain[k];
+        if (p.owner || p.confidence === 'verified') continue;
+        p.role = 'blur';
+        p.confidence = 'inferred';
+        p.reason = `one of ${marked} consecutive passes that never upscale, ${widest}px → ${to}px: a mip / blur pyramid`;
+      }
+    }
+    i = end;
+  }
 }
 
 export function analyzeArchitecture(input: {
@@ -192,20 +532,28 @@ export function analyzeArchitecture(input: {
   const hint = input.teardown ?? null;
   const ownerInfo: Record<string, { extends?: string | null } | undefined> = {};
   for (const c of hint?.classes ?? []) ownerInfo[c.name] = { extends: c.extends ?? null };
+  // each pass's own GLSL, so a sampler or uniform name it declares is evidence of what it does
+  const glslOf = new Map<string, string>((input.programs ?? []).map((p) => [p.id, p.shaders.join('\n')]));
 
   const postChain: OrderedPass[] = passes.map((p) => {
     // a pass that reads a target it also wrote is a simulation (ping-pong), and that is a recorded fact
     const feedback = p.inputs.includes(p.target);
+    const evidence = passEvidenceOf(p, glslOf);
+    const hits = matchPassOwnerHits(evidence, hint, p.draws);
     const cls = classifyPass({
       names: p.programNames,
       target: p.target,
       draws: p.draws,
       signals: { feedback, post: p.target !== 'screen' },
-      owners: matchPassOwners(p.programNames, hint),
+      owners: hits.map((h) => h.name),
+      ownerReasons: Object.fromEntries(hits.map((h) => [h.name, h.why])),
       ownerInfo,
+      evidence,
     });
     return { ...p, role: cls.role, owner: cls.owner, reason: cls.reason, confidence: cls.confidence };
   });
+
+  markDownscaleChains(postChain);
 
   const shaderGroups: ShaderGroup[] = mods.map((m) => {
     const cls = classifyPass({
