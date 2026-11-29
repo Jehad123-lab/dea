@@ -71,15 +71,17 @@ describe('Round 46: shell push removed, --own-assets-grid', () => {
     const a = new Uint8Array(raw);
     const b = new Uint8Array(raw);
     placeholderTextures(doc(0), a, { lookups: 0 });
-    placeholderTextures(doc(0), b, { lookups: 0 }, 32);
+    placeholderTextures(doc(0), b, { lookups: 0 }, 8);
     const row = (u: Uint8Array) => new Set(Array.from({ length: w }, (_, x) => u[x * 4])).size;
-    expect(row(a)).toBe(8);
-    expect(row(b)).toBe(32);
+    // Round 63: the default is now 32x32
+    expect(row(a)).toBe(TEX_GRID);
+    expect(row(b)).toBe(8);
   });
 
   it('--own-assets-cost scores the finer grids only (16 and 32 above the shipped one)', () => {
-    expect(costGrids(8)).toEqual([16, 32]);
-    expect(costGrids(16)).toEqual([32]);
-    expect(costGrids(32)).toEqual([]);
+    expect(costGrids(8)).toEqual([16, 32, 64]);
+    expect(costGrids(16)).toEqual([32, 64]);
+    expect(costGrids(32)).toEqual([64]);
+    expect(costGrids(64)).toEqual([]);
   });
 });

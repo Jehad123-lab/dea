@@ -242,7 +242,7 @@ describe('replay: render graph', () => {
     const bb = Uint8Array.from(bin);
     const info = { lookups: 0 };
     // tex 13 is a picture; tex 12 (a 2x2 float table, never a target) and the 3D LUT are lookup tables, kept as recorded
-    expect(placeholderTextures(d, bb, info)).toBe(1);
+    expect(placeholderTextures(d, bb, info, 8)).toBe(1);
     expect(info.lookups).toBe(2);
     const lv = d.snap.textures[3].levels[0] as unknown as { o: number };
     // every pixel of the first cell is the cell's average: tones kept, detail gone

@@ -36,11 +36,13 @@ describe('Round 26: coarse colour grids for --own-assets images', () => {
       (p, _c, v) => {
         img[p] = v;
       },
+      8,
     );
     expect(img[0]).toBeLessThan(60);
     expect(img[w - 1]).toBeGreaterThan(200);
     // inside one cell every pixel is the same value
-    const cw = w / TEX_GRID;
+    const cw = w / 8; // Round 63: grid given explicitly (the default is now TEX_GRID = 32)
+    expect(TEX_GRID).toBe(32);
     expect(img[1]).toBeCloseTo(img[0], 9);
     expect(new Set(Array.from({ length: cw }, (_, x) => img[x].toFixed(6))).size).toBe(1);
   });

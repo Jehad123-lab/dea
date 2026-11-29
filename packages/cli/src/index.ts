@@ -314,7 +314,7 @@ common(
     )
     .option(
       '--own-assets-grid <n>',
-      "with --own-assets: cells per side of each image's colour grid (default 8, 2-64). Finer keeps more of the site's artwork: your call",
+      "with --own-assets: cells per side of each image's colour grid (default 32, 2-64). Finer keeps more of the site's artwork: your call",
     )
     .option('--from <runs>', 'reuse runs: design=<id>,motion=<id>,assets=<id>,trace=<id>')
     .option('--no-diff', 'skip the visual diff and research loop')
