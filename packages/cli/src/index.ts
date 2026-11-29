@@ -224,22 +224,30 @@ common(
     .option('--no-probe-maps', 'do not try <file>.map when a script names no source map')
     .option('--no-vulns', 'skip the known-vulnerability check (it downloads the retire.js data once a day)')
     .option('--max-unpack <kb>', 'skip unpacking bundles bigger than this', '1500')
+    .option('--no-teardown', 'skip the AST bundle teardown (library boundaries, modules, class inventory, GLSL)')
+    .option('--max-teardown <kb>', 'skip the teardown of bundles bigger than this', '4000')
     .option('--steps <n>', 'how many wheel steps to scroll while watching', '24'),
-).action((url: string, flags: CommonFlags & { unpack: boolean; probeMaps: boolean; vulns: boolean; maxUnpack: string; steps: string }) =>
-  run(async () => {
-    const r = await decodeCode(url, {
-      ...options(flags),
-      unpack: flags.unpack,
-      probeMaps: flags.probeMaps,
-      vulns: flags.vulns,
-      maxUnpackBytes: Number(flags.maxUnpack) * 1024,
-      scrollSteps: Number(flags.steps),
-    });
-    if (flags.json) return void process.stdout.write(`${JSON.stringify({ runId: r.runId, dir: r.dir, code: r.code }, null, 2)}\n`);
-    process.stdout.write(
-      `\n${r.summary}\n\nThe teardown: ${where(r)}/explain.md   (dea report ${r.runId} --explain)\nCode details: ${where(r)}/code.md   API: ${where(r)}/api.md, api/openapi.json\n`,
-    );
-  }),
+).action(
+  (
+    url: string,
+    flags: CommonFlags & { unpack: boolean; probeMaps: boolean; vulns: boolean; maxUnpack: string; teardown: boolean; maxTeardown: string; steps: string },
+  ) =>
+    run(async () => {
+      const r = await decodeCode(url, {
+        ...options(flags),
+        unpack: flags.unpack,
+        probeMaps: flags.probeMaps,
+        vulns: flags.vulns,
+        maxUnpackBytes: Number(flags.maxUnpack) * 1024,
+        teardown: flags.teardown,
+        maxTeardownBytes: Number(flags.maxTeardown) * 1024,
+        scrollSteps: Number(flags.steps),
+      });
+      if (flags.json) return void process.stdout.write(`${JSON.stringify({ runId: r.runId, dir: r.dir, code: r.code }, null, 2)}\n`);
+      process.stdout.write(
+        `\n${r.summary}\n\nThe teardown: ${where(r)}/explain.md   (dea report ${r.runId} --explain)\nCode details: ${where(r)}/code.md   API: ${where(r)}/api.md, api/openapi.json\n`,
+      );
+    }),
 );
 
 common(
@@ -316,7 +324,10 @@ common(
       '--own-assets-grid <n>',
       "with --own-assets: cells per side of each image's colour grid (default 32, 2-64). Finer keeps more of the site's artwork: your call",
     )
-    .option('--from <runs>', 'reuse runs: design=<id>,motion=<id>,assets=<id>,trace=<id>')
+    .option('--from <runs>', 'reuse runs: design=<id>,motion=<id>,assets=<id>,trace=<id>,code=<id>')
+    .option('--teardown <dir>', 'a dea code run (or its code/teardown folder) whose class inventory names each render pass')
+    .option('--no-recover-assets', 'do not check the saved asset files or fetch back what is missing or corrupt')
+    .option('--no-self-check', 'do not run the frame-by-frame self-check after the kit renders')
     .option('--no-diff', 'skip the visual diff and research loop')
     .option('--rounds <n>', 'research rounds when the rebuild does not match', '3')
     .option('--library <name>', 'save the result in the local library (~/.dea/library)')
@@ -375,6 +386,9 @@ common(
       maxCaptureMb?: string;
       traceMs?: string;
       tapeMb?: string;
+      teardown?: string;
+      recoverAssets: boolean;
+      selfCheck: boolean;
       quick?: boolean;
       cache: boolean;
       cacheDir?: string;
@@ -454,6 +468,9 @@ common(
                 verifyBuild: flags.verifyBuild,
                 noTrace: !flags.trace,
                 traceMs: Number(flags.traceMs) || undefined,
+                teardownDir: flags.teardown,
+                recoverAssets: flags.recoverAssets,
+                selfCheck: flags.selfCheck,
                 noReplay: !flags.replay,
                 maxCaptureMb: Number(flags.maxCaptureMb) || undefined,
                 tapeMb: Number(flags.tapeMb) || undefined,

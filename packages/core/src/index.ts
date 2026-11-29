@@ -9,6 +9,25 @@ export {
   renderAssetsMd,
   type TextureInfo,
 } from './assets/index.ts';
+export {
+  type AssetCheck,
+  type AssetRecord,
+  type AssetStatus,
+  inspectAndRecoverAssets,
+  isUtf8,
+  looksLikeHtmlError,
+  type RecoverOptions,
+  type RecoveryReport,
+  recoveryBytes,
+  recoveryLine,
+  recoveryNeedsRebuild,
+  relFile,
+  renderRecoveryMd,
+  safeJoin,
+  sniffKind,
+  validateBytes,
+  validateFile,
+} from './assets/recover.ts';
 export { programName, samplerRole, samplerUse } from './assets/roles.ts';
 export {
   type InvestigateOptions,
@@ -103,6 +122,22 @@ export {
 } from './code/initiator.ts';
 export { parseStack } from './code/runtime.ts';
 export { detectBundler, type ScriptRecord, safeSourcePath, sourceMapRef } from './code/scripts.ts';
+export {
+  type BundleTeardown,
+  classInventoryText,
+  detectLibraryBoundaries,
+  type InventoryClass,
+  type InventoryMethod,
+  LIBRARY_SIGNATURES,
+  type LibrarySpan,
+  type ShaderSource as TeardownShaderSource,
+  type TeardownFiles,
+  type TeardownModule,
+  type TeardownOptions,
+  teardownBundle,
+  teardownSummary,
+  writeTeardown,
+} from './code/teardown.ts';
 export type { ApiEndpoint, ScriptSource } from './code/types.ts';
 export { explainPrograms, uniformMeaning } from './code/uniforms.ts';
 export { unpack } from './code/unpack.ts';
@@ -168,15 +203,32 @@ export { isSecretHeader, isSecretParam, redactBody, redactText, redactUrl, strip
 export {
   type ArchitectureReport,
   analyzeArchitecture,
+  classifyPass,
   classifyPassRole,
+  matchPassOwners,
   type OrderedPass,
+  type PassClassification,
   type PassRole,
+  type PassSignals,
   renderArchitectureMd,
   researchArchitecture,
   type ScrollArchitecture,
   type ShaderGroup,
+  type TeardownHint,
   type TechniqueSignal,
 } from './extract/architecture.ts';
+export {
+  checkFrames,
+  type FrameCheckOptions,
+  type FrameCheckReport,
+  type FrameFinding,
+  type FrameIssueCode,
+  type FrameObservation,
+  frameStats,
+  type RebuildDecision,
+  renderFrameCheckMd,
+  shouldRebuild,
+} from './extract/framecheck.ts';
 export {
   type FramerControl,
   type FramerExport,
@@ -217,6 +269,7 @@ export {
   extract,
   extractGaps,
   filterTree,
+  loadTeardownHint,
   observedFrom,
   type RecordResult,
   rebuildErrorText,

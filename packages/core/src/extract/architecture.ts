@@ -19,6 +19,12 @@ export interface OrderedPass {
   draws: number;
   inputs: string[];
   role: PassRole;
+  /** the app class that owns the pass, when the bundle teardown matched one (Bloom, FinalGrade, ScreenPaint, ...) */
+  owner?: string | null;
+  /** why this role, in words a reader can check */
+  reason?: string;
+  /** verified: a recorded pass signal or the owning class says so; inferred: a name or a shape suggests it */
+  confidence?: 'verified' | 'inferred';
 }
 
 export interface ShaderGroup {
@@ -49,6 +55,27 @@ export interface TechniqueSignal {
   passages: Passage[];
 }
 
+export interface PassSignals {
+  /** the pass reads a target it also writes: a simulation ping-pong (feedback) */
+  feedback?: boolean;
+  /** the pipeline marks the pass as post-processing (it runs after the scene into a target) */
+  post?: boolean;
+}
+
+/** What a bundle teardown knows about the site's own classes, for naming a pass after its owner. */
+export interface TeardownHint {
+  classes?: Array<{ name: string; extends?: string | null; library?: boolean; methods?: string[] }>;
+  /** GLSL sources by owner (HomeBalloons__fragSp, Bloom__highPassFrag, ScreenPaintDistortion__fragS1, ...) */
+  shaders?: Array<{ name: string; owner?: string | null; kind?: string }>;
+}
+
+export interface PassClassification {
+  role: PassRole;
+  confidence: 'verified' | 'inferred';
+  reason: string;
+  owner: string | null;
+}
+
 export interface ArchitectureReport {
   site: string;
   stack: string[];
@@ -66,17 +93,86 @@ export interface ArchitectureReport {
   synthesisNotes: string[];
 }
 
-export function classifyPassRole(names: string[], target: string, draws: number): PassRole {
-  const joined = names.join(' ').toLowerCase();
-  if (/smaa|fxaa|msaa|antialias/.test(joined)) return 'antialias';
-  if (/fsr|upscal|cas|sharpen/.test(joined)) return 'upscale';
-  if (/bloom|glow|luminance|threshold/.test(joined)) return 'bloom';
-  if (/ufx|dom|quad|text|plane/.test(joined) && draws <= 4) return 'dom-sync';
-  if (/screenpaint|paint|distort|warp|fluid|ripple|velocity/.test(joined)) return 'distortion';
-  if (/grade|tone|lut|color|final|aces|filmic/.test(joined)) return 'grade';
-  if (/blur|kawase|gaussian|bokeh|dof/.test(joined)) return 'blur';
-  if (draws > 2 || target !== 'screen') return 'scene';
-  return 'post';
+/** The role a name suggests, or null: shared by passes, shader owners and teardown class names. */
+function roleFromWords(text: string): { role: PassRole; reason: string } | null {
+  const s = text.toLowerCase();
+  if (/smaa|fxaa|msaa|anti.?alias/.test(s)) return { role: 'antialias', reason: 'anti-aliasing pass (SMAA/FXAA/MSAA)' };
+  if (/\bfsr\b|upscal|\bcas\b|sharpen|super.?res/.test(s)) return { role: 'upscale', reason: 'upscaling / sharpening pass (FSR, CAS)' };
+  if (/bloom|glow|halo|luminance|threshold/.test(s)) return { role: 'bloom', reason: 'bloom / glow threshold pass' };
+  if (/pre.?ufx/.test(s)) return { role: 'dom-sync', reason: 'pre-pass that renders the page content into a texture (PreUfx)' };
+  if (/post.?ufx|ufx/.test(s)) return { role: 'dom-sync', reason: 'the effect applied over the DOM layer (Ufx)' };
+  if (/screenpaint|screen.?paint|paint|distort|warp|fluid|ripple|velocity|trail|cursor/.test(s))
+    return { role: 'distortion', reason: 'screen paint / pointer distortion pass' };
+  if (/grade|tone.?map|lut|aces|filmic|final/.test(s)) return { role: 'grade', reason: 'final grade / tone mapping pass' };
+  if (/blur|kawase|gaussian|bokeh|\bdof\b|downsampl|mip/.test(s)) return { role: 'blur', reason: 'blur / mip chain pass' };
+  if (/\bdom\b|quad|fullscreen|overlay|text|plane/.test(s)) return { role: 'dom-sync', reason: 'quad pass that carries DOM content into WebGL' };
+  return null;
+}
+
+/**
+ * Classify one pass from everything the run knows: its program names, where it draws, whether it reads its own target,
+ * how many draws it makes, and (from the bundle teardown) the app class that owns its shaders. The reason says which of
+ * those decided it, so a reader can check the claim instead of trusting the label.
+ */
+export function classifyPass(input: {
+  names: string[];
+  target: string;
+  draws: number;
+  signals?: PassSignals;
+  /** owning class names, best first (the teardown's match) */
+  owners?: Array<string | null | undefined>;
+  /** per-class hints from the teardown: what the class extends and the methods it has */
+  ownerInfo?: Record<string, { extends?: string | null } | undefined>;
+}): PassClassification {
+  const owners = (input.owners ?? []).filter((o): o is string => Boolean(o));
+  const owner = owners[0] ?? null;
+  // 1. a recorded signal beats a name
+  if (input.signals?.feedback) return { role: 'post', confidence: 'verified', reason: 'reads the target it writes (a simulation ping-pong)', owner };
+  // 2. the owner class and its shaders: static code says what the pass is for
+  const byOwner = owners.map((o) => roleFromWords(o)).find(Boolean);
+  if (byOwner) return { role: byOwner.role, confidence: 'verified', reason: `the class that owns it: ${owner} (${byOwner.reason})`, owner };
+  // a class that extends a post-processing base is a pass even when its name says nothing
+  const base = owner ? (input.ownerInfo?.[owner]?.extends ?? null) : null;
+  if (base && /post|pass|effect|composer|quad/i.test(base))
+    return { role: 'post', confidence: 'inferred', reason: `it extends ${base}, a post-processing base class`, owner };
+  // 3. the program names
+  const byName = roleFromWords(input.names.join(' '));
+  if (byName) {
+    // a quad-shaped name with many draws is a scene pass, not a DOM quad
+    if (byName.role === 'dom-sync' && input.draws > 4 && !/ufx|dom|overlay/i.test(input.names.join(' '))) {
+      return { role: 'scene', confidence: 'inferred', reason: `${byName.reason}, but ${input.draws} draws: a scene, not a single quad`, owner };
+    }
+    return { role: byName.role, confidence: 'inferred', reason: byName.reason, owner };
+  }
+  // 4. the shape of the pass
+  if (input.signals?.post && input.draws <= 2)
+    return { role: 'post', confidence: 'inferred', reason: 'runs after the scene into a render target with one draw', owner };
+  if (input.draws > 2 || input.target !== 'screen')
+    return { role: 'scene', confidence: 'inferred', reason: `${input.draws} draw(s) into ${input.target}: a scene pass`, owner };
+  return { role: 'post', confidence: 'inferred', reason: 'one draw to the screen at the end of the chain', owner };
+}
+
+/** The role alone, for callers that only need the label. */
+export function classifyPassRole(names: string[], target: string, draws: number, signals?: PassSignals): PassRole {
+  return classifyPass({ names, target, draws, signals }).role;
+}
+
+/**
+ * Pair a pass's program names with the app classes that own its shaders (Bloom, FinalGrade, ScreenPaintDistortion).
+ * A class name counts when it appears in a program name, so `BloomPass` and `Bloom__highPassFrag` both land on `Bloom`.
+ */
+export function matchPassOwners(programNames: string[], hint?: TeardownHint | null): string[] {
+  const joined = programNames.join(' ').toLowerCase();
+  if (!joined) return [];
+  const hits: string[] = [];
+  const classes = (hint?.classes ?? []).filter((c) => !c.library && c.name.length >= 4);
+  for (const c of classes) if (joined.includes(c.name.toLowerCase()) && !hits.includes(c.name)) hits.push(c.name);
+  for (const s of hint?.shaders ?? []) {
+    const owner = s.owner;
+    if (owner && owner.length >= 4 && joined.includes(owner.toLowerCase()) && !hits.includes(owner)) hits.push(owner);
+  }
+  // longest name first: `ScreenPaintDistortion` is a better owner than `Paint`
+  return hits.sort((a, b) => b.length - a.length);
 }
 
 export function analyzeArchitecture(input: {
@@ -87,21 +183,41 @@ export function analyzeArchitecture(input: {
   mods?: ShaderModule[];
   pageLayer?: PageLayer | null;
   network?: NetworkSummary | null;
+  /** static class/shader inventory from the bundle teardown, so a pass is named after the code that builds it */
+  teardown?: TeardownHint | null;
 }): ArchitectureReport {
   const passes = input.passes ?? [];
   const mods = input.mods ?? [];
   const stack = [...new Set((input.stack ?? []).filter(Boolean))];
+  const hint = input.teardown ?? null;
+  const ownerInfo: Record<string, { extends?: string | null } | undefined> = {};
+  for (const c of hint?.classes ?? []) ownerInfo[c.name] = { extends: c.extends ?? null };
 
-  const postChain: OrderedPass[] = passes.map((p) => ({
-    ...p,
-    role: classifyPassRole(p.programNames, p.target, p.draws),
-  }));
+  const postChain: OrderedPass[] = passes.map((p) => {
+    // a pass that reads a target it also wrote is a simulation (ping-pong), and that is a recorded fact
+    const feedback = p.inputs.includes(p.target);
+    const cls = classifyPass({
+      names: p.programNames,
+      target: p.target,
+      draws: p.draws,
+      signals: { feedback, post: p.target !== 'screen' },
+      owners: matchPassOwners(p.programNames, hint),
+      ownerInfo,
+    });
+    return { ...p, role: cls.role, owner: cls.owner, reason: cls.reason, confidence: cls.confidence };
+  });
 
   const shaderGroups: ShaderGroup[] = mods.map((m) => {
-    const role = classifyPassRole([m.name], m.fullscreen ? 'screen' : 'rt', 1);
+    const cls = classifyPass({
+      names: [m.name],
+      target: m.fullscreen ? 'screen' : 'rt',
+      draws: 1,
+      owners: matchPassOwners([m.name, m.file ?? ''], hint),
+      ownerInfo,
+    });
     return {
       owner: m.name,
-      role,
+      role: cls.role,
       fullscreen: m.fullscreen,
       points: m.points,
       uniforms: m.uniforms.map((u) => u.name),
@@ -268,7 +384,9 @@ export function renderArchitectureMd(report: ArchitectureReport): string {
     L.push('_No multi-pass render graph recorded._', '');
   } else {
     for (const p of report.postChain.slice(0, 30)) {
-      L.push(`${p.index + 1}. **${p.role}** → \`${p.target}\` (${p.draws} draw${p.draws === 1 ? '' : 's'}): ${p.programNames.join(', ') || 'program'}`);
+      L.push(
+        `${p.index + 1}. **${p.role}** → \`${p.target}\` (${p.draws} draw${p.draws === 1 ? '' : 's'}): ${p.programNames.join(', ') || 'program'}${p.owner ? ` — owner \`${p.owner}\`` : ''}${p.reason ? ` (${p.reason})${p.confidence === 'inferred' ? ' ≈' : ''}` : ''}`,
+      );
     }
     L.push('');
   }

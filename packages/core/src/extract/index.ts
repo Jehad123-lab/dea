@@ -6,13 +6,14 @@ import { cpus, platform, totalmem } from 'node:os';
 import { basename, join } from 'node:path';
 import type { Browser } from 'playwright';
 import { decodeAssets } from '../assets/index.ts';
+import { inspectAndRecoverAssets, type RecoveryReport, recoveryLine, recoveryNeedsRebuild, renderRecoveryMd } from '../assets/recover.ts';
 import { launchBrowser, releaseBrowser, withSharedBrowser } from '../browser/open.ts';
 import type { PhaseInfo } from '../browser/phase.ts';
 import { type CacheStats, ContentCache, cacheKey, currentCache, fmtMb, withCache } from '../cache.ts';
 import { type Driver, driverText, type TraceDoc, traceWebGL } from '../debug/trace.ts';
 import { type DesignDoc, decodeDesign } from '../design/index.ts';
 import { type BootInfo, bootInfo, buildLedger, type PageMapInfo, renderLedgerMd, type ScrollTapeInfo } from '../evidence/ledger.ts';
-import { newRunId, RunWriter, resolveRun, runsDir } from '../evidence/run.ts';
+import { listRuns, newRunId, RunWriter, resolveRun, runsDir } from '../evidence/run.ts';
 import { type Gap, renderGaps } from '../gaps.ts';
 import { decodeMotion, type GsapNode, gsapModule, type MotionDoc } from '../motion/index.ts';
 import { pool } from '../pool.ts';
@@ -47,8 +48,10 @@ import { recoverScene, sceneGlb, sceneMd, sceneModule } from '../replay/scene.ts
 import { buildPageMap, fitScrollTape, pageMapMd, type ScrollTapeFit, tapeMoved } from '../replay/scrolltape.ts';
 import { fitTape } from '../replay/tape.ts';
 import type { InspectOptions } from '../see/inspect.ts';
+import type { NetworkSummary } from '../see/network.ts';
 import { currentTimings, overBudget, type StageTiming, Timings, type TimingsDoc, timed, withTimings } from '../timings.ts';
-import { analyzeArchitecture, renderArchitectureMd, researchArchitecture } from './architecture.ts';
+import { analyzeArchitecture, renderArchitectureMd, researchArchitecture, type TeardownHint } from './architecture.ts';
+import { checkFrames, type FrameCheckReport, frameStats, type RebuildDecision, renderFrameCheckMd, shouldRebuild } from './framecheck.ts';
 import { type FullPageResult, type PageStopsResult, pageStopsMd, readFullPage, scorePageStops, stopsSheet } from './fullpage.ts';
 import {
   type HeroLayout,
@@ -369,7 +372,13 @@ export interface ExtractOptions extends InspectOptions {
    */
   ownAssetsCostOnly?: boolean;
   /** reuse earlier runs instead of opening the site again */
-  from?: { design?: string; motion?: string; assets?: string; trace?: string };
+  from?: { design?: string; motion?: string; assets?: string; trace?: string; code?: string };
+  /** a `dea code` run (or its code/teardown folder) whose class + shader inventory names the passes; loaded from the latest code run for the same site when absent */
+  teardownDir?: string;
+  /** check the asset files and put back what is missing or corrupt before the kit is built (default true) */
+  recoverAssets?: boolean;
+  /** the frame-by-frame self-check after the kit renders, and the one rebuild it can trigger (default true) */
+  selfCheck?: boolean;
   /** skip the live WebGL trace (uniform values and drivers) */
   noTrace?: boolean;
   /** Round 66: how long the live trace watches, in ms (default 10 000). Its uniform series become ramps (replay/ramps.ts): a
@@ -509,6 +518,63 @@ async function readJson<T>(p: string): Promise<T | null> {
   } catch {
     return null;
   }
+}
+
+const hostOf = (url: string): string => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return url;
+  }
+};
+
+/** The assets run's own network summary (written to its run.json), so the architecture report counts what the site sent. */
+async function readNetworkSummary(dir: string): Promise<NetworkSummary | null> {
+  const run = await readJson<{ network?: NetworkSummary }>(join(dir, 'run.json'));
+  return run?.network ?? null;
+}
+
+/** The teardown folders behind a folder or a `dea code` run (its code.json lists them). */
+async function teardownDirsOf(source: string): Promise<string[]> {
+  if (await readFile(join(source, 'classes.json')).catch(() => null)) return [source];
+  const code = await readJson<{ teardown?: Array<{ dir?: string; error?: string }> }>(join(source, 'code.json'));
+  return (code?.teardown ?? []).filter((t) => t.dir && !t.error).map((t) => join(source, t.dir as string));
+}
+
+/**
+ * The class and shader inventory a `dea code` teardown wrote, so the render graph names each pass after the app class that
+ * owns it (Bloom, FinalGrade, ScreenPaintDistortion, PreUfx, ...). With no folder given, the latest code run of the same site
+ * is used; with none at all the passes are classified from their names and shape alone.
+ */
+export async function loadTeardownHint(source: string | undefined, url: string): Promise<TeardownHint | null> {
+  const dirs: string[] = [];
+  if (source) dirs.push(...(await teardownDirsOf(source)));
+  else {
+    const host = hostOf(url);
+    for (const r of await listRuns(runsDir(), 40)) {
+      if (r.kind !== 'code' || hostOf(r.url) !== host) continue;
+      dirs.push(...(await teardownDirsOf(r.dir)));
+      break;
+    }
+  }
+  for (const d of dirs) {
+    const classes = await readJson<Array<{ name: string; extends?: string | null; library?: boolean; methods?: Array<{ name: string }> }>>(
+      join(d, 'classes.json'),
+    );
+    if (!classes?.length) continue;
+    const tsv = (await readFile(join(d, 'shaders', 'INDEX.tsv'), 'utf8').catch(() => '')) as string;
+    const shaders = tsv
+      .split('\n')
+      .slice(1)
+      .map((line) => line.split('\t'))
+      .filter((c) => c.length >= 5 && c[0])
+      .map((c) => ({ name: c[0].replace(/\.(vert|frag|chunk)\.glsl$/, ''), owner: c[3] || null, kind: c[4] }));
+    return {
+      classes: classes.map((c) => ({ name: c.name, extends: c.extends ?? null, library: Boolean(c.library), methods: (c.methods ?? []).map((m) => m.name) })),
+      shaders,
+    };
+  }
+  return null;
 }
 
 /** bump when a decoder's output changes shape, so older cached runs are not reused */
@@ -947,8 +1013,47 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
   const tk = tokenFiles(design?.tokens ?? {}, { eases: easesOf(tree) });
   // web fonts: the files the page downloaded, served from /fonts with @font-face rules
   const manifest = await readJson<{
-    network?: Array<{ kind: string; url: string; file: string | null; details?: { meshes?: Array<{ name: string; vertices: number | null }> } }>;
+    network?: Array<{
+      kind: string;
+      url: string;
+      file: string | null;
+      bytes?: number;
+      details?: { meshes?: Array<{ name: string; vertices: number | null }> };
+    }>;
   }>(join(assetsDir, 'assets', 'manifest.json'));
+
+  // ---------- the files DEA saved are checked by their own bytes before the kit copies them: a broken PNG, a truncated
+  // GLB or an HTML error page saved as a .js becomes a kit that cannot draw, and its frame check would look like a bug
+  // in the rebuild. What is missing or corrupt is fetched back from its recorded URL (once, cache off).
+  let recovery: RecoveryReport | null = null;
+  if (opts.recoverAssets !== false) {
+    const cached = await readJson<RecoveryReport>(join(assetsDir, 'assets', 'recovery.json')).catch(() => null);
+    if (cached?.checked) {
+      recovery = cached;
+      say(`asset check (from the assets run): ${recoveryLine(cached)}`);
+    } else if ((manifest?.network ?? []).length) {
+      say('checking the saved files against the network log (missing, empty, corrupt)');
+      recovery = await timed('asset check and recovery', () =>
+        inspectAndRecoverAssets({
+          dir: assetsDir,
+          assets: (manifest?.network ?? []).map((a) => ({ url: a.url, file: a.file, bytes: a.bytes, kind: a.kind })),
+          maxFetch: quick ? 4 : 12,
+          timeoutMs: 8000,
+          onProgress: (s) => say(s),
+        }),
+      ).catch((e) => {
+        say(`asset check skipped: ${String((e as Error).message).split('\n')[0]}`);
+        return null;
+      });
+      if (recovery) say(`asset check: ${recoveryLine(recovery)}`);
+      if (recoveryNeedsRebuild(recovery)) say('the asset check put files back: the rebuild below reads the new bytes, and the frame check re-checks it');
+    }
+    if (recovery && (recovery.fetched || recovery.recovered || recovery.unrecoverable)) {
+      await put('assets-recovery.json', `${JSON.stringify(recovery, null, 2)}\n`);
+      await put('assets-recovery.md', renderRecoveryMd(recovery));
+      files.push('assets-recovery.json', 'assets-recovery.md');
+    }
+  }
   const fontFiles = (manifest?.network ?? []).filter((a) => a.kind === 'font' && a.file);
   const faces: string[] = [];
   // the site's own @font-face rules, one by one: weight, style and unicode-range as the site declared them (a font split into
@@ -1603,12 +1708,15 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
       let renderError: string | undefined;
       let lastErr: string | undefined;
       let lastCmp: Similarity | null = null;
+      /** every frame the kit drew, for the frame-by-frame self-check at the end */
+      const renderedFrames: Array<{ name: string; png: string; error?: string }> = [];
       const render = async (p: Params) => {
         renders++;
         const r = await renderPreview(browser, server.url, p, vp);
         renderError ??= r.error;
         lastErr = r.error;
         lastPng = r.png;
+        renderedFrames.push({ name: String(p.program ?? 'kit'), png: r.png, ...(r.error ? { error: r.error } : {}) });
         lastCmp = await compareImages(cmp, original, r.png, uiMask);
         return lastCmp.similarity;
       };
@@ -2128,6 +2236,71 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
             doneI();
           }
         }
+
+        // ---------- the frame-by-frame self-check, and the one rebuild it can trigger (Round 67)
+        let frameCheck: FrameCheckReport | null = null;
+        let rebuildDecision: RebuildDecision | null = null;
+        let framesAfter: FrameCheckReport | null = null;
+        if (opts.selfCheck !== false) {
+          const doneSelf = mark('frame check (every frame, then one rebuild if a frame or an asset came back broken)', doneScore);
+          try {
+            frameCheck = checkFrames(await timed('frame check', () => frameStats(cmp, renderedFrames)));
+            const bad = frameCheck.findings.filter((f) => f.severity === 'error');
+            say(
+              `frame check: ${frameCheck.checked} frame(s), ${frameCheck.good} with a picture${frameCheck.blank ? `, ${frameCheck.blank} blank` : ''}${frameCheck.stuck ? `, ${frameCheck.stuck} stuck` : ''}${frameCheck.failed ? `, ${frameCheck.failed} failed` : ''}${
+                bad.length
+                  ? `: ${bad
+                      .slice(0, 3)
+                      .map((f) => `${f.name} (${f.code})`)
+                      .join(', ')}`
+                  : ''
+              }`,
+            );
+            for (const f of frameCheck.findings.slice(0, 6)) say(`  frame ${f.name}: ${f.code}: ${f.detail}`);
+            rebuildDecision = shouldRebuild({ recovery, frames: frameCheck, quick });
+            if (rebuildDecision.rebuild && replay?.rebuild) {
+              say(`building the kit once more: ${rebuildDecision.reasons.join('; ')}`);
+              const t1 = Date.now();
+              const again = await render({ ...params, program: '__rebuild' });
+              const cAgain = await compareCanvas(cmp, original, lastPng, canvasBox, textBoxes, vp, canvasRef);
+              replay.rebuild.page = again;
+              replay.rebuild.canvas = cAgain?.score ?? replay.rebuild.canvas;
+              await put('preview/rebuild.png', Buffer.from(lastPng.slice(lastPng.indexOf(',') + 1), 'base64'));
+              framesAfter = checkFrames(await frameStats(cmp, renderedFrames.slice(-1)));
+              say(
+                `second build scored: page ${pct(again)}, canvas ${cAgain ? pct(cAgain.score) : 'n/a'}${framesAfter.ok ? '; its frame is a picture' : `; still ${framesAfter.findings.filter((f) => f.severity === 'error').length} frame problem(s)`} (${Math.round((Date.now() - t1) / 1000)} s)`,
+              );
+            } else if (rebuildDecision.rebuild) {
+              say(`no editable rebuild to run again: ${rebuildDecision.reasons.join('; ')}`);
+              rebuildDecision = { ...rebuildDecision, rebuild: false };
+            }
+          } catch (e) {
+            say(`frame check skipped: ${String((e as Error).message).split('\n')[0]}`);
+          } finally {
+            doneSelf();
+          }
+          if (frameCheck) {
+            const report = {
+              frames: renderedFrames.map(({ png: _png, ...f }) => f),
+              check: frameCheck,
+              decision: rebuildDecision,
+              after: framesAfter,
+              recovery: recovery
+                ? {
+                    checked: recovery.checked,
+                    verified: recovery.verified,
+                    fetched: recovery.fetched,
+                    recovered: recovery.recovered,
+                    unrecoverable: recovery.unrecoverable,
+                  }
+                : null,
+              quick,
+            };
+            await put('self-check.json', `${JSON.stringify(report, null, 2)}\n`);
+            await put('self-check.md', renderFrameCheckMd(frameCheck, rebuildDecision ?? undefined));
+            files.push('self-check.json', 'self-check.md');
+          }
+        }
       } finally {
         const stackHints = [
           ...(threeVersion ? [`three.js ${threeVersion}`] : []),
@@ -2141,7 +2314,13 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
           programs,
           mods,
           pageLayer: layout?.page ?? null,
+          network: await readNetworkSummary(assetsDir),
+          teardown: await loadTeardownHint(opts.teardownDir ?? opts.from?.code, url).catch(() => null),
         });
+        const owned = rawArch.postChain.filter((p) => p.owner).length;
+        if (owned) say(`render graph: ${owned} of ${rawArch.postChain.length} pass(es) matched to the app class that owns them`);
+        for (const p of rawArch.postChain.filter((x) => x.owner).slice(0, 6))
+          say(`  pass ${p.index + 1} ${p.target}: ${p.role} ← ${p.owner} (${p.reason ?? ''})`);
         const arch = !opts.noResearch && rawArch.techniques.length ? await researchArchitecture(rawArch, { maxTechniques: 2 }).catch(() => rawArch) : rawArch;
         await put('architecture.json', `${JSON.stringify(arch, null, 2)}\n`);
         await put('architecture.md', renderArchitectureMd(arch));
