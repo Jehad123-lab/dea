@@ -215,8 +215,28 @@ export function costMeshSplit(
   return [...byBuf.values()].sort((a, b) => b.vertices - a.vertices).slice(0, max);
 }
 
+/** Round 63: the cache key of a page's tuning (one per page, viewport and section; the latest full run wins) */
+export function tuningKey(url: string, vp: unknown, section: string | null): string {
+  return cacheKey('tuning', 1, url, vp, section);
+}
+
+/** Round 63: a full run's cached tuning (settings and text layout), or null */
+export async function readTuning(cache: Pick<ContentCache, 'get'>, key: string): Promise<{ params: Params; layout: HeroLayout | null; made: string } | null> {
+  const d = await cache.get('tuning', key);
+  if (!d) return null;
+  try {
+    const t = JSON.parse(await readFile(join(d, 'tuning.json'), 'utf8')) as { params?: Params; layout?: HeroLayout | null };
+    const m = JSON.parse(await readFile(join(d, 'meta.json'), 'utf8')) as { made?: string };
+    if (!t.params || typeof t.params !== 'object') return null;
+    return { params: t.params, layout: t.layout ?? null, made: m.made ?? 'an earlier run' };
+  } catch {
+    return null;
+  }
+}
+
 export function costGrids(shipped: number): number[] {
-  return [16, 32].filter((g) => g > shipped);
+  // Round 63: 64 measured too, now that 32 ships
+  return [16, 32, 64].filter((g) => g > shipped);
 }
 
 /** Round 50: default seconds --own-assets-cost may spend on its variants */
@@ -275,7 +295,7 @@ export interface ExtractOptions extends InspectOptions {
    */
   ownAssetsCost?: boolean;
   /**
-   * Round 46: cells per side of each image's colour grid with --own-assets (default TEX_GRID = 8, 2-64). A finer grid keeps more
+   * Round 46: cells per side of each image's colour grid with --own-assets (default TEX_GRID = 32 since Round 63, Jehad's call; 2-64). A finer grid keeps more
    * of the site's artwork (three.js keyframes bakes all its colour into one atlas, so 8x8 cells cost about 7 points): the
    * user's call, never DEA's default.
    */
@@ -1532,6 +1552,25 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
             await put('preview/index.html', previewHtml(mods, threeVersion));
           }
         }
+        // Round 63: --own-assets-cost-only skipped the parameter sweep and the text-layout pick, so (a), the shipped kit and every
+        // cost line were scored with untuned defaults: lusion.co read (a) 94.9 / (b) 90.4 in the cost pass and 99.3 / 94.3 in a
+        // full run of the same recording. The full run's tuning (settings and text layout) is cached and reused here
+        if (costOnly) {
+          const t = cache ? await readTuning(cache, tuningKey(url, vp, opts.section ?? null)) : null;
+          if (t) {
+            const { program: _p, rebuildBase: _r, ...keep } = t.params as Params & { rebuildBase?: unknown };
+            params = { ...params, ...keep };
+            layout = t.layout;
+            if (layout) {
+              params = { ...params, background: rgbHex(layout.background) ?? params.background };
+              await put('preview/index.html', previewHtml(mods, threeVersion, heroHtml(layout)));
+            } else await put('preview/index.html', previewHtml(mods, threeVersion));
+            say(`--own-assets-cost-only: reusing the full run's tuning from ${t.made} (settings${t.layout ? ' and text layout' : ', plain heading'})`);
+          } else
+            say(
+              '--own-assets-cost-only: no cached full run to take the tuning from; scoring with the default settings (run once without --own-assets-cost-only first)',
+            );
+        }
         const start = await render(params);
         // the canvas-only score: the WebGL picture alone, with the site's text hidden
         // Round 51: the debug panels are hidden like text in the canvas score too
@@ -1779,6 +1818,11 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
             `${params.program === '__rebuild' ? '(b) editable rebuild' : params.program === '__replay' ? '(a) capture replay' : 'DEA rebuild'}: page ${pct(final)}, canvas ${canvasFinal ? pct(canvasFinal.score) : 'n/a'}`,
           ]),
         );
+        // Round 63: the tuning a later --own-assets-cost-only run of this page reuses
+        if (!costOnly && !quick && cache)
+          await cache
+            .put('tuning', tuningKey(url, vp, opts.section ?? null), { made: new Date().toISOString() }, { 'tuning.json': JSON.stringify({ params, layout }) })
+            .catch(() => {});
         diff = {
           start,
           afterAnalysis,

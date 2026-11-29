@@ -3,9 +3,9 @@ import { proxyMesh, type StandInInfo, standInTable, uvBucket } from '../src/repl
 
 describe('Round 43: stand-ins keep their UVs in the right colour-grid cell', () => {
   it('buckets a UV by the 8x8 grid, repeating', () => {
-    expect(uvBucket([0, 0])).toBe(1);
-    expect(uvBucket([0.99, 0.99])).toBe(64);
-    expect(uvBucket([1.06, -0.94])).toBe(uvBucket([0.06, 0.06]));
+    expect(uvBucket([0, 0], 8)).toBe(1);
+    expect(uvBucket([0.99, 0.99], 8)).toBe(64);
+    expect(uvBucket([1.06, -0.94], 8)).toBe(uvBucket([0.06, 0.06], 8));
     expect(uvBucket([Number.NaN, 0])).toBe(0);
   });
   it('a cell spanning two atlas islands keeps one vertex per island', () => {

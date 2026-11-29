@@ -908,7 +908,7 @@ export function compactCapture(doc: CaptureDoc, bin: Uint8Array, opts: { drop?: 
 }
 
 /** cells per side of an --own-assets image stand-in: the colours of a coarse grid, not the picture */
-export const TEX_GRID = 8;
+export const TEX_GRID = 32;
 
 const fromHalf = (h: number): number => {
   const e = (h >> 10) & 31;
