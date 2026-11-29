@@ -240,6 +240,13 @@ export interface StandInInfo {
   cells?: { split: number; merged: number; budget: number };
   /** Round 62: the grid this stand-in was clustered on, when not PROXY_GRID (a cost variant's finer grid) */
   grid?: number;
+  /** Round 65: which draw this is (standInKey), so one object inside a shared buffer can be made real in a cost variant */
+  draw?: string;
+}
+
+/** Round 65: one draw's identity across rebuilds of the same recording: material, position buffer, first index or vertex, count */
+export function standInKey(material: number, buf: number, start: number, count: number): string {
+  return `${material}|${buf}|${start}|${count}`;
 }
 
 /**
@@ -1482,8 +1489,10 @@ export function rebuildPipeline(
     folds?: 'flip' | 'drop';
     /** Round 62: 'adaptive' spends each stand-in's vertex budget on its uneven cells (default 'grid', the plain grid) */
     standInCells?: 'grid' | 'adaptive';
-    /** Round 62, --own-assets-cost only: a finer (or coarser) grid for the draws reading one vertex buffer */
-    gridScale?: { buf: number; scale: number };
+    /** Round 62, --own-assets-cost only: a finer (or coarser) grid for the draws reading one vertex buffer (Round 65: or these draws) */
+    gridScale?: { buf?: number; draws?: string[]; scale: number };
+    /** Round 65, --own-assets-cost only: these draws (standInKey) keep the site's mesh; the rest of a shared buffer stays stand-ins */
+    realDraws?: string[];
     sceneNodes?: Map<string, string>;
   } = { data: 'data.bin' },
 ): { pipeline: PipelineDoc; shaders: Record<string, string>; stats: RebuildStats } {
@@ -2160,7 +2169,16 @@ export function rebuildPipeline(
     const made: ShellCandidate[] = [];
     for (const { step, pos } of meshDraws) if (realMats.has(step.material)) realBufs.add(pos.buf);
     for (const b of opts.realBuffers ?? []) realBufs.add(b);
+    // Round 65: buffers a real draw (realDraws) reads are kept, without making the other draws on them real
+    const realDrawSet = new Set(opts.realDraws ?? []);
+    const keepBufs = new Set<number>();
     for (const { step, pos } of meshDraws) {
+      const dk = standInKey(step.material, pos.buf, step.index?.offset ?? step.first ?? 0, step.count);
+      if (realDrawSet.has(dk)) {
+        for (const at of step.attrs) keepBufs.add(at.buf);
+        if (step.index) keepBufs.add(step.index.buf);
+        continue;
+      }
       if (realMats.has(step.material) || realBufs.has(pos.buf)) {
         for (const at of step.attrs) realBufs.add(at.buf);
         if (step.index) realBufs.add(step.index.buf);
@@ -2194,6 +2212,7 @@ export function rebuildPipeline(
       stats.standIns?.push(info);
       info.sharedBuffer = meshDraws.filter((m) => m.pos.buf === pos.buf).length;
       info.buf = pos.buf;
+      info.draw = dk;
       // a coarse stand-in of the shape instead of the box: triangle lists, strips and fans, instanced or not (the runner keeps
       // the instance attributes and count, so every instance still draws)
       if (!tris) {
@@ -2232,7 +2251,8 @@ export function rebuildPipeline(
         });
       info.kept = extra.map((e) => e.name);
       info.dropped = info.dropped.filter((n) => !info.kept.includes(n));
-      const g = opts.gridScale?.buf === pos.buf ? Math.max(2, Math.round(PROXY_GRID * opts.gridScale.scale)) : PROXY_GRID;
+      const gs = opts.gridScale;
+      const g = gs && (gs.buf === pos.buf || gs.draws?.includes(dk)) ? Math.max(2, Math.round(PROXY_GRID * gs.scale)) : PROXY_GRID;
       if (g !== PROXY_GRID) info.grid = g;
       const px = (opts.standInCells === 'adaptive' ? proxyMeshAdaptive : proxyMesh)(
         tris,
@@ -2269,11 +2289,11 @@ export function rebuildPipeline(
       if (!step.placeholder) continue;
       for (const at of step.attrs) {
         const B = doc.snap.buffers.find((b) => b.id === at.buf);
-        if (B && !bufUse.get(at.buf)?.other && !realBufs.has(at.buf)) bin.fill(0, B.o, B.o + B.l);
+        if (B && !bufUse.get(at.buf)?.other && !realBufs.has(at.buf) && !keepBufs.has(at.buf)) bin.fill(0, B.o, B.o + B.l);
       }
       if (step.index) {
         const B = doc.snap.buffers.find((b) => b.id === step.index?.buf);
-        if (B && !bufUse.get(step.index.buf)?.other && !realBufs.has(step.index.buf)) bin.fill(0, B.o, B.o + B.l);
+        if (B && !bufUse.get(step.index.buf)?.other && !realBufs.has(step.index.buf) && !keepBufs.has(step.index.buf)) bin.fill(0, B.o, B.o + B.l);
       }
     }
   }
