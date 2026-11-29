@@ -197,6 +197,32 @@ export function nextjsFiles(o: {
     2,
   )}\n`;
 
+  files['tsconfig.json'] = `${JSON.stringify(
+    {
+      compilerOptions: {
+        target: 'ES2022',
+        lib: ['dom', 'dom.iterable', 'esnext'],
+        allowJs: true,
+        skipLibCheck: true,
+        strict: true,
+        noEmit: true,
+        esModuleInterop: true,
+        module: 'esnext',
+        moduleResolution: 'bundler',
+        resolveJsonModule: true,
+        isolatedModules: true,
+        jsx: 'preserve',
+        incremental: true,
+        plugins: [{ name: 'next' }],
+        paths: { '@/*': ['./*'] },
+      },
+      include: ['next-env.d.ts', '**/*.ts', '**/*.tsx', '.next/types/**/*.ts'],
+      exclude: ['node_modules'],
+    },
+    null,
+    2,
+  )}\n`;
+
   files['next.config.mjs'] = `/** @type {import('next').NextConfig} */
 const nextConfig = {
   images: { unoptimized: true },
@@ -332,6 +358,13 @@ interface LayoutItem {
   src?: string;
   kind: 'text' | 'img' | 'video' | 'svg' | 'shape';
   kf?: [number, number, number, number, number, number][];
+  win?: [number, number];
+  fixed?: boolean;
+  xPct?: number;
+  wPct?: number;
+  y?: number;
+  h?: number;
+  fontSizeClamp?: string;
   style: Record<string, string>;
 }
 
@@ -339,6 +372,8 @@ interface LayoutSection {
   id: string;
   role: 'header' | 'section';
   columns: number;
+  yStart?: number;
+  yEnd?: number;
   items: LayoutItem[];
 }
 

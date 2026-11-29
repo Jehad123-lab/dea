@@ -20,6 +20,7 @@ import {
   riveSummary,
 } from './files.ts';
 import { ASSET_INIT_SCRIPT } from './hooks.ts';
+import { inspectAndRecoverAssets, type RecoveryReport, recoveryLine, renderRecoveryMd } from './recover.ts';
 import { programName, samplerRole, samplerUse } from './roles.ts';
 
 export interface TextureInfo {
@@ -81,6 +82,8 @@ export interface AssetsDoc {
   }>;
   /** one frame of draw calls grouped into passes, in order */
   pipeline: { captured: boolean; draws: number; passes: Array<Pass & { targetText: string; programNames: string[]; inputTexts: string[] }> };
+  /** the file check: what was verified, fetched from the network, repaired or lost */
+  recovery?: RecoveryReport;
 }
 
 export interface AssetsResult extends InspectResult {
@@ -96,6 +99,12 @@ export interface AssetsOptions extends InspectOptions {
   maxFileBytes?: number;
   /** scroll steps while watching (default 16) */
   scrollSteps?: number;
+  /** check the saved files and put back what is missing or corrupt (default true) */
+  recover?: boolean;
+  /** at most this many network fetches while recovering (default 12) */
+  recoverMaxFetch?: number;
+  /** per-request timeout while recovering (default 8 s) */
+  recoverTimeoutMs?: number;
 }
 
 const safe = (u: string, i: number) => {
@@ -249,6 +258,35 @@ export async function decodeAssets(url: string, opts: AssetsOptions = {}): Promi
     net.push(a);
   }
   delete w.files.x;
+
+  // ---------- what was saved is checked by its own bytes, and what is missing or corrupt is put back from its URL
+  let recovery: RecoveryReport | null = null;
+  if (opts.recover !== false && net.length) {
+    await progress('checking every saved file and fetching back what is missing or corrupt');
+    recovery = await inspectAndRecoverAssets({
+      dir: w.dir,
+      assets: net.map((a) => ({ url: a.url, file: a.file, bytes: a.bytes, kind: a.kind })),
+      maxFetch: opts.recoverMaxFetch ?? 12,
+      timeoutMs: opts.recoverTimeoutMs ?? 8000,
+    }).catch((e) => {
+      say(`asset check skipped: ${String((e as Error).message).split('\n')[0]}`);
+      return null;
+    });
+    if (recovery) {
+      for (const f of recovery.files) {
+        if (f.status !== 'fetched_from_network' && f.status !== 'recovered') continue;
+        const a = net.find((x) => x.url === f.url);
+        if (a) {
+          if (f.file) a.file = f.file;
+          a.bytes = f.bytes;
+          a.note = `${a.note ? `${a.note} ` : ''}${f.status === 'recovered' ? 'Repaired' : 'Fetched'}: the saved copy was ${f.detail ?? 'bad'}.`;
+        }
+      }
+      await w.json('assets/recovery.json', recovery, 'assetsRecovery');
+      await w.text('assets/recovery.md', renderRecoveryMd(recovery), 'assetsRecoveryMd');
+      if (recovery.fetched || recovery.recovered || recovery.unrecoverable) say(`asset check: ${recoveryLine(recovery)}`);
+    }
+  }
 
   // ---------- textures
   await progress('writing texture previews and what each texture drives');
@@ -436,6 +474,7 @@ export async function decodeAssets(url: string, opts: AssetsOptions = {}): Promi
     counts,
     chains,
     pipeline,
+    ...(recovery ? { recovery } : {}),
   };
   await w.json('assets/manifest.json', doc, 'assetsManifest');
   // shader sources per program, with the texture file each sampler reads: what `dea extract` rebuilds from
@@ -632,6 +671,12 @@ export function renderAssetsMd(d: AssetsDoc, run: RunDoc, gaps: Gap[]): string {
     '',
     'Third-party assets belong to their owners: use them to learn and as reference, and swap in your own before you ship.',
     '',
+    ...(d.recovery
+      ? [
+          `- **File check**: ${recoveryLine(d.recovery)}${d.recovery.bytesFetched ? ` · ${(d.recovery.bytesFetched / 1024).toFixed(0)} KB fetched` : ''}${d.recovery.unrecoverable ? ' — see `assets/recovery.md` for what could not be put back' : ''}`,
+          '',
+        ]
+      : []),
   ];
   if (d.chains?.length) {
     L.push(

@@ -13,6 +13,7 @@ import { CODE_INIT_SCRIPT } from './hooks.ts';
 import { apiGaps, type CdpInitiator, describeInitiator, endpointNeedles, findInScripts, flattenInitiator, type Initiator } from './initiator.ts';
 import { type ListenerInfo, parseStack, type Runtime, readListeners, readRuntime } from './runtime.ts';
 import { detectBundler, isLibraryPath, type LoadedMap, loadSourceMap, readScripts, type ScriptRecord, safeSourcePath, watchScripts } from './scripts.ts';
+import { teardownBundle, teardownSummary, writeTeardown } from './teardown.ts';
 import { explainPrograms } from './uniforms.ts';
 import { unpack } from './unpack.ts';
 import { checkScripts, loadRetireRepo, type VulnHit } from './vulns.ts';
@@ -38,6 +39,12 @@ export interface CodeOptions extends InspectOptions {
   unpack?: boolean;
   /** skip bundles bigger than this for unpacking (default 1.5 MB) */
   maxUnpackBytes?: number;
+  /** the AST bundle teardown: library boundaries, numbered modules, class inventory and GLSL (default true) */
+  teardown?: boolean;
+  /** skip bundles bigger than this for the teardown (default 4 MB) */
+  maxTeardownBytes?: number;
+  /** how many app bundles to tear down (default 2) */
+  maxTeardownScripts?: number;
   /** check libraries against the retire.js vulnerability data (default true; downloads it once a day) */
   vulns?: boolean;
   /** scroll the whole page first so lazy chunks, ScrollTriggers and API calls show up (default true) */
@@ -59,6 +66,23 @@ export interface CodeDoc {
   sourceMaps: Array<{ script: string; map: string; found: string; sources: number; withContent: number; appSources: string[] }>;
   originals: { saved: number; library: number; files: string[] };
   unpacked: Array<{ script: string; file: string; bundle: string | null; modules: number; ms: number } | { script: string; error: string }>;
+  /** the static teardown of each app bundle: modules, libraries, classes and the GLSL it carries */
+  teardown: Array<
+    | {
+        script: string;
+        dir: string;
+        modules: number;
+        appModules: number;
+        libraries: Array<{ name: string; bytes: number }>;
+        classes: number;
+        thirdPartyClasses: number;
+        methods: number;
+        shaders: number;
+        summary: string;
+        ms: number;
+      }
+    | { script: string; error: string }
+  >;
   vulns: { source: string; hits: VulnHit[] } | { error: string };
   runtime: Omit<Runtime, 'requests' | 'sockets'> & { requests: number; sockets: Runtime['sockets'] };
   listeners: Array<ListenerInfo & { where: string | null }>;
@@ -308,6 +332,52 @@ export async function decodeCode(url: string, opts: CodeOptions = {}, kind: 'cod
     }
   }
 
+  // ---------- static teardown: library boundaries, modules, class inventory, GLSL
+  const teardown: CodeDoc['teardown'] = [];
+  if (opts.teardown !== false) {
+    const todo = scripts
+      .filter((s) => (s.role === 'app' || s.role === 'mixed') && s.source.length > 2000 && s.source.length <= (opts.maxTeardownBytes ?? 4_000_000))
+      .sort((a, b) => b.source.length - a.source.length)
+      .slice(0, opts.maxTeardownScripts ?? 2);
+    if (todo.length) {
+      await progress(`tearing down ${todo.length} bundle(s) with an AST: library boundaries, modules, classes, GLSL`);
+      for (const s of todo) {
+        const base = safeSourcePath(new URL(s.url).pathname)
+          .replace(/\//g, '_')
+          .replace(/\.m?js$/, '');
+        try {
+          const td = teardownBundle(s.source, { label: s.url, maxBytes: opts.maxTeardownBytes ?? 4_000_000 });
+          const written = await writeTeardown(w.path(`code/teardown/${base}`), td);
+          w.files['teardown'] = `code/teardown/${base}/teardown.md`;
+          const appClasses = td.classes.filter((c) => !c.library);
+          teardown.push({
+            script: s.url,
+            dir: `code/teardown/${base}`,
+            modules: td.modules.length,
+            appModules: td.modules.filter((m) => m.kind === 'app').length,
+            libraries: td.libraries.map((l) => ({ name: l.name, bytes: l.bytes })),
+            classes: appClasses.length,
+            thirdPartyClasses: td.classes.length - appClasses.length,
+            methods: appClasses.reduce((n, c) => n + c.methods.length, 0),
+            shaders: td.shaders.length,
+            summary: teardownSummary(td),
+            ms: td.ms,
+          });
+          say(
+            `teardown ${s.url.split('/').pop()}: ${td.modules.filter((m) => m.kind === 'app').length} app modules, ${appClasses.length} classes (${appClasses.reduce((n, c) => n + c.methods.length, 0)} methods), ${td.shaders.length} GLSL sources${td.libraries.length ? `; libraries: ${td.libraries.map((l) => l.name).join(', ')}` : ''} (${written.files.length} files, ${td.ms} ms)`,
+          );
+          for (const warn of td.warnings.slice(0, 2)) result.run.meta.warnings.push(`teardown ${s.url.split('/').pop()}: ${warn}`);
+        } catch (e) {
+          const error = String((e as Error).message)
+            .split('\n')[0]
+            .slice(0, 200);
+          teardown.push({ script: s.url, error });
+          say(`teardown of ${s.url.split('/').pop()} failed: ${error}`);
+        }
+      }
+    }
+  }
+
   // ---------- code index: positions → readable code
   const index = new CodeIndex(scripts, maps);
   const label = (f: { url: string; line: number; col: number }, e: Excerpt) =>
@@ -474,6 +544,7 @@ export async function decodeCode(url: string, opts: CodeOptions = {}, kind: 'cod
     })),
     originals: { saved: originalsSaved.length, library: libraryOriginals, files: originalsSaved.slice(0, 500) },
     unpacked,
+    teardown,
     vulns,
     runtime: rt ? { ...rt, requests: rt.requests.length, sockets: rt.sockets } : (null as unknown as CodeDoc['runtime']),
     listeners: lst,
@@ -595,6 +666,13 @@ function codeSummary(run: RunDoc, code: CodeDoc, programs: number): string {
     `Scripts: ${code.scripts.length} (${app.length} app, ${code.scripts.filter((s) => s.role === 'vendor').length} library, ${code.scripts.filter((s) => s.role === 'inline').length} inline)`,
     `Source maps: ${code.sourceMaps.length ? `${code.sourceMaps.length} public, ${code.originals.saved} original files recovered` : 'none public'}`,
     `Unpacked: ${code.unpacked.filter((u) => !('error' in u)).length} bundle(s)`,
+    `Teardown: ${
+      code.teardown
+        .filter((t) => !('error' in t))
+        .map((t) => (`modules` in t ? `${t.appModules ?? t.modules} modules, ${t.classes} classes, ${t.shaders} GLSL` : ''))
+        .filter(Boolean)
+        .join('; ') || 'not run'
+    }`,
     `GSAP: ${code.runtime?.tweens?.filter((t) => t.kind === 'tween').length ?? 0} tweens, ${code.runtime?.tweens?.filter((t) => t.kind === 'timeline').length ?? 0} timelines, ${code.runtime?.tweens?.filter((t) => t.scrollTrigger).length ?? 0} with ScrollTrigger`,
     `Shaders explained: ${programs}`,
     `Listeners mapped to code: ${code.listeners.filter((l) => l.where).length}`,
