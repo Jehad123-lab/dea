@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   analyzeArchitecture,
@@ -279,9 +279,10 @@ describe('asset validation', () => {
   });
 
   it('keeps a fetched file name inside the run folder', () => {
-    const root = '/tmp/dea-run';
-    expect(safeJoin(root, 'assets/network/001-a.png')).toBe('/tmp/dea-run/assets/network/001-a.png');
-    expect(safeJoin(root, '../../etc/passwd')).toBe('/tmp/dea-run/etc/passwd');
+    const root = resolve(join(tmpdir(), 'dea-run'));
+    expect(safeJoin(root, 'assets/network/001-a.png')).toBe(join(root, 'assets', 'network', '001-a.png'));
+    // `..` segments are dropped, so a hostile asset name cannot climb out of the run folder
+    expect(safeJoin(root, '../../etc/passwd')).toBe(join(root, 'etc', 'passwd'));
   });
 
   it('fetches what is missing and repairs what is corrupt, then says a rebuild is needed', async () => {
