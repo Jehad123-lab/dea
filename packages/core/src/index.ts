@@ -205,10 +205,15 @@ export {
   analyzeArchitecture,
   classifyPass,
   classifyPassRole,
+  type DomSyncEvidence,
+  detectDomSync,
+  glslTokens,
   matchPassOwnerHits,
   matchPassOwners,
+  matchProgramShaders,
   type OrderedPass,
   type OwnerHit,
+  ownerOfShaderMatch,
   type PassClassification,
   type PassEvidence,
   type PassRole,
@@ -217,6 +222,7 @@ export {
   researchArchitecture,
   type ScrollArchitecture,
   type ShaderGroup,
+  type ShaderMatch,
   type TeardownHint,
   type TechniqueSignal,
 } from './extract/architecture.ts';
@@ -290,8 +296,24 @@ export {
   libraryUse,
   scoreEntry,
 } from './extract/library.ts';
+export {
+  type CaptureOptions,
+  captureFrames,
+  captureKitFrames,
+  captureSiteFrames,
+  decodeFrames,
+  type PlaybackFrame,
+  type PlaybackOptions,
+  type PlaybackPair,
+  type PlaybackReport,
+  type PlaybackVerdict,
+  playbackLine,
+  renderPlaybackMd,
+  scorePlayback,
+} from './extract/motion.ts';
 export { fluidClamp, groupLayoutSections, type LayoutSection, nextjsFiles, type ResponsiveItem } from './extract/nextjs.ts';
 export { mergeStops, type PageLayer, pageIsWorthKeeping } from './extract/pagelayer.ts';
+export { type DecodedPng, decodePng, encodePng } from './extract/png.ts';
 export {
   analyse,
   detectTechniques,
@@ -410,5 +432,6 @@ export {
   withTimings,
 } from './timings.ts';
 export type { DeaEvent, EventSink, Evidence, Fact, Label, RunMeta } from './types.ts';
+export { type MotionKernel, motionKernel, motionWasmBytes, resetMotionKernel } from './wasm/motion.ts';
 export * as web from './web/index.ts';
 export { read as readUrl, research as researchWeb, search as webSearch } from './web/index.ts';

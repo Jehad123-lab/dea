@@ -167,10 +167,19 @@ export function nextjsFiles(o: {
   shaderImportFile?: string;
   layout?: HeroLayout | null;
   sceneClientSource: string;
+  /** what the render graph and the scroll read found: the DOM quads and the scroll mechanism the rebuild reproduces */
+  architecture?: {
+    domSync?: { detected: boolean; signals: string[]; quads?: number } | null;
+    scroll?: { mechanism: 'native' | 'wheel' | 'unknown'; wheelRatio?: number | null; documentHeight?: number | null } | null;
+    /** the site's own fragment shader of a DOM quad, when one was extracted (a GLSL file under public/rebuild/shaders) */
+    ufxFragment?: string | null;
+  } | null;
 }): Record<string, string> {
   const files: Record<string, string> = {};
   const grouped = o.layout ? groupLayoutSections(o.layout) : null;
-  const wheelRatio = grouped?.wheelRatio ?? 1;
+  const wheelRatio = grouped?.wheelRatio ?? o.architecture?.scroll?.wheelRatio ?? 1;
+  const virtualScroll = o.architecture?.scroll?.mechanism === 'wheel';
+  const domSync = Boolean(o.architecture?.domSync?.detected);
 
   files['package.json'] = `${JSON.stringify(
     {
@@ -298,6 +307,354 @@ export default function SmoothScroll({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 `;
+
+  // ---- Round 74: the scroll and DOM-to-WebGL code the site actually runs, as code the rebuild can run too --------
+  // Rule of DEA's kit: nothing here is presented as the site's own code. What the run measured (the scroll mechanism, the px
+  // of page a wheel px moves, the page height, the rectangle uniforms) is passed in from the kit; the way DEA implements the
+  // behaviour around those numbers is DEA's own, and each file says so.
+  const ratio = o.architecture?.scroll?.wheelRatio ?? grouped?.wheelRatio ?? null;
+  // a virtual-scroll page's document is the viewport tall (the content is one fixed block), so a height read there says
+  // nothing about how far the kit can scroll: the kit measures its own content instead
+  const measuredHeight = o.architecture?.scroll?.documentHeight ?? null;
+  const viewportHeight = o.layout?.viewport?.height ?? null;
+  const docHeight = measuredHeight != null && (!viewportHeight || measuredHeight > viewportHeight * 1.2) ? measuredHeight : null;
+  if (virtualScroll) {
+    files['components/ScrollPane.tsx'] = `'use client';
+
+import { createContext, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+
+/**
+ * A virtual scroll, as DEA measured one on the site: the window does not scroll; a wheel step moves the content instead.
+ * Measured: ${ratio != null ? `a wheel step of 400 px moved the content ${Math.round(400 * ratio)} px (${ratio} px of page per px of wheel)` : 'a wheel step moved an element rather than the window'}${docHeight ? `, the page is ${docHeight} px tall` : ''}.
+ *
+ * The implementation below is DEA's own, not the site's: the site's scroll class was read, not copied. DEA moves the content
+ * by one translate3d a frame, easing towards a target with a time-based curve (the same feel at 30, 60 or 144 fps), clamps one
+ * wheel event and decays a released drag. The only numbers from the site are the ratio and the height, passed as props.
+ */
+/** DEA's own smoothing and input limits — not read from the site */
+const EASE = 12;
+const WHEEL_LIMIT = 200;
+const MIN_STEP = 0.1;
+
+let scrollPx = 0;
+const listeners = new Set<() => void>();
+const publish = (v: number) => {
+  scrollPx = v;
+  for (const l of listeners) l();
+};
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
+};
+
+/** the virtual scroll position in px, shared by every component that needs it (motion/react reads it too) */
+export function useScrollPx(): number {
+  return useSyncExternalStore(subscribe, () => scrollPx, () => 0);
+}
+
+const ScrollContext = createContext<{ moveBy: (px: number) => void }>({ moveBy: () => {} });
+export const useVirtualScroll = () => useContext(ScrollContext);
+
+export default function ScrollPane({ children, ratio = 1, height }: { children: ReactNode; /** px of page per px of wheel, measured on the site */ ratio?: number; /** the page's full height in px, measured on the site */ height?: number | null }) {
+  const content = useRef<HTMLDivElement>(null);
+  const state = useRef({ current: 0, target: 0, max: 0, velocity: 0, drag: null as null | { y: number }, samples: [] as Array<{ t: number; y: number }> });
+  // the measured props, read inside the one effect that runs for the life of the component
+  const measured = useRef({ ratio, height });
+  measured.current = { ratio, height };
+
+  useEffect(() => {
+    const measure = () => {
+      const documented = measured.current.height;
+      const h = documented ?? (content.current ? content.current.scrollHeight : 0);
+      state.current.max = Math.max(0, h - window.innerHeight);
+      state.current.target = Math.min(state.current.target, state.current.max);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (content.current) ro.observe(content.current);
+    const onWheel = (e: WheelEvent) => {
+      // the measured ratio: a wheel event of this many px moves this much page
+      const d = Math.max(-WHEEL_LIMIT, Math.min(WHEEL_LIMIT, e.deltaY)) * measured.current.ratio;
+      state.current.target = Math.max(0, Math.min(state.current.max, state.current.target + d));
+    };
+    const down = (e: PointerEvent) => {
+      state.current.drag = { y: e.clientY };
+      state.current.samples = [{ t: performance.now(), y: e.clientY }];
+      state.current.velocity = 0;
+    };
+    const move = (e: PointerEvent) => {
+      const d = state.current.drag;
+      if (!d) return;
+      const dy = d.y - e.clientY;
+      d.y = e.clientY;
+      state.current.target = Math.max(0, Math.min(state.current.max, state.current.target + dy));
+      const now = performance.now();
+      state.current.samples = [...state.current.samples.filter((s) => now - s.t < 100), { t: now, y: e.clientY }];
+    };
+    const up = () => {
+      if (!state.current.drag) return;
+      state.current.drag = null;
+      const s = state.current.samples;
+      if (s.length >= 2) {
+        const a = s[0] as { t: number; y: number };
+        const b = s[s.length - 1] as { t: number; y: number };
+        const dt = Math.max(1, b.t - a.t) / 1000;
+        state.current.velocity = (a.y - b.y) / dt;
+      }
+    };
+    window.addEventListener('wheel', onWheel, { passive: true });
+    window.addEventListener('pointerdown', down);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('resize', measure);
+    let raf = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const st = state.current;
+      if (Math.abs(st.velocity) > 1) {
+        // released drag: DEA's own friction, the faster the fling the lower it is
+        const speed = Math.min(1, Math.abs(st.velocity) / 5);
+        const friction = 2.1 + (1.9 - 2.1) * speed;
+        st.velocity += -friction * st.velocity * dt;
+        st.target = Math.max(0, Math.min(st.max, st.target + st.velocity * dt));
+      }
+      const d = st.target - st.current;
+      st.current += Math.abs(d) < MIN_STEP ? d : d * (1 - Math.exp(-EASE * dt));
+      if (content.current) content.current.style.transform = 'translate3d(0px, ' + -st.current + 'px, 0px)';
+      publish(st.current);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('pointerdown', down);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('resize', measure);
+    };
+  }, []);
+
+  const moveBy = (px: number) => {
+    state.current.target = Math.max(0, Math.min(state.current.max, state.current.target + px));
+  };
+
+  return (
+    <ScrollContext.Provider value={{ moveBy }}>
+      <div ref={content} style={{ position: 'fixed', top: 0, left: 0, width: '100%', willChange: 'transform' }}>
+        {children}
+      </div>
+    </ScrollContext.Provider>
+  );
+}
+`;
+
+    files['components/DomRange.tsx'] = `'use client';
+
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useScrollPx } from './ScrollPane';
+
+/** Lusion's ScrollDomRange: where an element is on screen, as numbers, not as a scroll event. */
+export interface DomRangeValues {
+  /** -1 while the element enters from below, 0 while it covers its range, +1 as it leaves at the top */
+  ratio: number;
+  /** one linear -1 to 1 across the whole time it is visible */
+  screenRatio: number;
+  isActive: boolean;
+}
+
+/**
+ * Measure an element once (on mount and on resize), then offset the cached page position by the scroll each frame: no
+ * layout read while scrolling, which is what keeps a page of tracked elements smooth. Scope it to a component that
+ * needs the value (a section that fades, a shader that reads it), not to the whole page.
+ */
+export function useDomRange(ref: RefObject<HTMLElement | null>): DomRangeValues {
+  const scroll = useScrollPx();
+  const base = useRef<{ top: number; height: number } | null>(null);
+  const [, bump] = useState(0);
+  useEffect(() => {
+    const measure = () => {
+      const el = ref.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      base.current = { top: r.top + window.scrollY + (window.scrollY === 0 ? scroll : 0), height: r.height };
+      bump((n) => n + 1);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (ref.current) ro.observe(ref.current);
+    window.addEventListener('resize', measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [ref]);
+  const vh = typeof window === 'undefined' ? 900 : window.innerHeight;
+  const b = base.current;
+  if (!b) return { ratio: 0, screenRatio: 0, isActive: true };
+  const screenY = b.top - scroll;
+  const ratio = Math.max(-1, Math.min(1, (vh - screenY) / (vh + b.height) * 2 - 1));
+  return { ratio, screenRatio: ratio, isActive: screenY < vh && screenY + b.height > 0 };
+}
+`;
+  }
+
+  if (domSync) {
+    files['components/UfxOverlay.tsx'] = `'use client';
+
+import { useEffect, useRef } from 'react';
+
+/**
+ * The DOM-to-WebGL sync the site runs (Lusion's Ufx): every watched DOM element gets a WebGL twin, a quad placed on the
+ * element's own rectangle. The rect is read every frame (getBoundingClientRect, in CSS px from the viewport's top-left),
+ * converted to clip space with the DOM's Y measured downwards, and the element is skipped when it is off screen
+ * (testViewport). It runs on its own canvas over the page, so the twin never reflows the HTML and the text stays
+ * real, selectable and readable by a search engine.
+ */
+const VERT = \`#version 300 es
+in vec2 position;
+uniform vec2 u_domXY;      // the element's left, top (CSS px)
+uniform vec2 u_domWH;      // its width, height (CSS px)
+uniform vec2 u_resolution; // the viewport (CSS px)
+out vec2 v_uv;
+void main() {
+  v_uv = position;                          // 0..1 across the quad
+  vec2 px = u_domXY + v_uv * u_domWH;       // the DOM rectangle, in px from the top-left
+  gl_Position = vec4(px.x / u_resolution.x * 2.0 - 1.0, 1.0 - px.y / u_resolution.y * 2.0, 0.0, 1.0);
+}\`;
+
+const FRAG = \`#version 300 es
+precision highp float;
+in vec2 v_uv;
+uniform vec3 u_color;
+uniform float u_opacity;
+out vec4 outColor;
+void main() {
+  // DEA's own marker shader: a soft inner edge, so the twin can be seen against the page without hiding the text under it
+  float edge = smoothstep(0.0, 0.06, v_uv.x) * smoothstep(1.0, 0.94, v_uv.x) * smoothstep(0.0, 0.06, v_uv.y) * smoothstep(1.0, 0.94, v_uv.y);
+  outColor = vec4(u_color, u_opacity * (0.2 + 0.8 * edge));
+}\`;
+
+function compile(gl: WebGL2RenderingContext, type: number, src: string): WebGLShader | null {
+  const s = gl.createShader(type);
+  if (!s) return null;
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+    gl.deleteShader(s);
+    return null;
+  }
+  return s;
+}
+
+export default function UfxOverlay({
+  targets = ['.dea-section'],
+  color = [0.35, 0.55, 1],
+  opacity = 0.05,
+  fragment,
+}: {
+  /** the DOM elements that get a WebGL twin (a CSS selector each) */
+  targets?: string[];
+  color?: [number, number, number];
+  opacity?: number;
+  /** the site's own fragment shader, when one was extracted (it must read v_uv and write outColor) */
+  fragment?: string;
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const opts = useRef({ targets, color, opacity, fragment });
+  opts.current = { targets, color, opacity, fragment };
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const gl = canvas.getContext('webgl2', { alpha: true, antialias: false });
+    if (!gl) return;
+    const vs = compile(gl, gl.VERTEX_SHADER, VERT);
+    const fs = compile(gl, gl.FRAGMENT_SHADER, opts.current.fragment && opts.current.fragment.includes('outColor') ? opts.current.fragment : FRAG);
+    if (!vs || !fs) return;
+    const program = gl.createProgram();
+    if (!program) return;
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return;
+    gl.useProgram(program);
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    // two triangles, each vertex 0..1 across the quad: the unit quad the site's Ufx chunk scales to the DOM rect
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(program, 'position');
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    const uXY = gl.getUniformLocation(program, 'u_domXY');
+    const uWH = gl.getUniformLocation(program, 'u_domWH');
+    const uRes = gl.getUniformLocation(program, 'u_resolution');
+    const uColor = gl.getUniformLocation(program, 'u_color');
+    const uOpacity = gl.getUniformLocation(program, 'u_opacity');
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+    let watched: HTMLElement[] = [];
+    const collect = () => {
+      watched = [...new Set(opts.current.targets.flatMap((t) => [...document.querySelectorAll<HTMLElement>(t)]))];
+    };
+    collect();
+    const mo = new MutationObserver(collect);
+    mo.observe(document.body, { childList: true, subtree: true });
+
+    let raf = 0;
+    const draw = () => {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.uniform2f(uRes, w, h);
+      gl.uniform3f(uColor, opts.current.color[0], opts.current.color[1], opts.current.color[2]);
+      gl.uniform1f(uOpacity, opts.current.opacity);
+      for (const el of watched) {
+        const r = el.getBoundingClientRect();
+        // testViewport: an off-screen twin is not drawn
+        if (r.bottom < 0 || r.top > h || r.width < 2 || r.height < 2) continue;
+        gl.uniform2f(uXY, r.left, r.top);
+        gl.uniform2f(uWH, r.width, r.height);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+      }
+      raf = requestAnimationFrame(draw);
+    };
+    raf = requestAnimationFrame(draw);
+    return () => {
+      cancelAnimationFrame(raf);
+      mo.disconnect();
+      gl.deleteProgram(program);
+      gl.deleteBuffer(buffer);
+    };
+  }, []);
+
+  return (
+    <canvas
+      ref={ref}
+      aria-hidden
+      style={{
+        position: 'fixed',
+        inset: 0,
+        width: '100%',
+        height: '100%',
+        pointerEvents: 'none',
+        zIndex: 30,
+      }}
+    />
+  );
+}
+`;
+  }
 
   files['components/MotionSection.tsx'] = `'use client';
 
@@ -439,9 +796,8 @@ export default function PageContent() {
 
   files['app/layout.tsx'] = `import type { Metadata } from 'next';
 import './globals.css';
-import SmoothScroll from '../components/SmoothScroll';
-
-export const metadata: Metadata = {
+${virtualScroll ? "import ScrollPane from '../components/ScrollPane';" : "import SmoothScroll from '../components/SmoothScroll';"}
+${domSync ? "import UfxOverlay from '../components/UfxOverlay';\n" : ''}\nexport const metadata: Metadata = {
   title: ${JSON.stringify(`${o.title} (rebuilt with DEA)`)},
 };
 
@@ -449,7 +805,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <body>
-        <SmoothScroll>{children}</SmoothScroll>
+        ${virtualScroll ? `<ScrollPane ratio={${ratio ?? 1}}${docHeight ? ` height={${Math.round(docHeight)}}` : ''}>{children}</ScrollPane>` : '<SmoothScroll>{children}</SmoothScroll>'}${
+          domSync
+            ? `
+        {/* the DOM-to-WebGL twins the site runs: every section box is drawn again as a WebGL quad on its own rect (Ufx) */}
+        <UfxOverlay targets={['.dea-section', '.dea-header']} />`
+            : ''
+        }
       </body>
     </html>
   );

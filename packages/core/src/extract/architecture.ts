@@ -24,6 +24,8 @@ export interface OrderedPass {
   role: PassRole;
   /** the app class that owns the pass, when the bundle teardown matched one (Bloom, FinalGrade, ScreenPaint, ...) */
   owner?: string | null;
+  /** the teardown GLSL source the pass's program runs, when the fingerprint matched one (ScreenPaint's fragSn, Smaa's smaaWeightsFrag) */
+  shader?: string;
   /** why this role, in words a reader can check */
   reason?: string;
   /** verified: a recorded pass signal or the owning class says so; inferred: a name or a shape suggests it */
@@ -48,6 +50,8 @@ export interface ScrollArchitecture {
   movingCount: number;
   staticCount: number;
   hasBackgroundTransitions: boolean;
+  /** how it was read: the page layer (every stop) or a scroll probe (one wheel step, in a quick run) */
+  evidence?: string[];
 }
 
 export interface TechniqueSignal {
@@ -69,7 +73,18 @@ export interface PassSignals {
 export interface TeardownHint {
   classes?: Array<{ name: string; extends?: string | null; library?: boolean; methods?: string[]; fields?: string[]; start?: number }>;
   /** GLSL sources by owner (HomeBalloons__fragSp, Bloom__highPassFrag, ScreenPaintDistortion__fragS1, ...), with the samplers each declares */
-  shaders?: Array<{ name: string; owner?: string | null; kind?: string; uniforms?: string[] }>;
+  shaders?: Array<{
+    name: string;
+    owner?: string | null;
+    kind?: string;
+    uniforms?: string[];
+    /** the file the source was written to under `shaders/` */
+    file?: string;
+    /** the app classes whose code names this shader's variable (see shaderUsers in the teardown) */
+    usedBy?: string[];
+    /** the identifiers the shader's own source carries, for matching a recorded program against it */
+    tokens?: string[];
+  }>;
   /** the library boundaries the teardown found (three.js spans), so a class inside one is never taken for the site's own */
   libraries?: Array<{ name: string; start: number; bytes: number }>;
 }
@@ -258,6 +273,8 @@ export interface ArchitectureReport {
   postChain: OrderedPass[];
   shaderGroups: ShaderGroup[];
   domSyncDetected: boolean;
+  /** why the DOM-to-WebGL answer is what it is: the rectangle uniforms, the Ufx classes, the shared shader chunk */
+  domSync: DomSyncEvidence;
   scroll: ScrollArchitecture;
   network: {
     requests: number;
@@ -267,6 +284,212 @@ export interface ArchitectureReport {
   } | null;
   techniques: TechniqueSignal[];
   synthesisNotes: string[];
+}
+
+/**
+ * three.js's prefix lines and GLSL's own vocabulary: words every program carries, which say nothing about which shader
+ * a program is, so they never count as a shader's fingerprint.
+ */
+const GLSL_NOISE = new Set(
+  `
+  uniform varying attribute precision highp mediump lowp const struct return if else for while break continue in out inout
+  float int bool void vec2 vec3 vec4 ivec2 ivec3 ivec4 bvec2 bvec3 bvec4 mat2 mat3 mat4 sampler2D samplerCube sampler3D
+  sampler2DArray texture texture2D textureCube texture2DLodEXT texture2DProj textureCubeLodEXT texture2DGradEXT
+  texture2DLod texture2DProjLodEXT texture2DProjGradEXT textureCubeGradEXT gl_FragColor gl_FragCoord gl_FragDepthEXT
+  gl_Position gl_PointSize gl_PointCoord main discard define defineBool include endif ifdef ifndef pragma precision
+  pc_fragColor is_webgl2 IS_WEBGL2 GLSLIFY SHADER_TYPE SHADER_NAME RAW_SHADER precisionMatrix modelViewMatrix
+  projectionMatrix normalMatrix viewMatrix cameraPosition isOrthographic toneMappingExposure
+  `
+    .trim()
+    .split(/\s+/),
+);
+
+/**
+ * The identifiers a GLSL source carries that belong to it: long enough to be a name of its own, and not one of the words
+ * every shader has (three.js's prefix, GLSL's vocabulary). Two sources that fingerprint alike are the same shader.
+ */
+export function glslTokens(source: string): string[] {
+  const out = new Set<string>();
+  for (const m of source.matchAll(/[A-Za-z_][A-Za-z0-9_]{3,}/g)) {
+    const word = m[0];
+    if (word.length < 4 || GLSL_NOISE.has(word) || GLSL_NOISE.has(word.toLowerCase())) continue;
+    out.add(word);
+  }
+  return [...out];
+}
+
+/** A recorded program paired with the teardown shader it runs, and the class the teardown says uses that shader. */
+export interface ShaderMatch {
+  /** the shader's file under the teardown's `shaders/` (fragSn.frag.glsl) */
+  file: string;
+  /** the class (or classes) whose code names this shader's variable */
+  usedBy: string[];
+  /** the class the literal itself sat in, when it sat inside one */
+  owner: string | null;
+  /** share of the smaller identifier set that the two sources share (0..1) */
+  score: number;
+  /** how many of the recorded programs fingerprint this shader: more than one means it is an include, not an owner */
+  shared: number;
+  /** the identifiers both sources carry, for a reason a reader can check */
+  common: string[];
+}
+
+/**
+ * Pair each recorded program with the teardown GLSL it runs, by fingerprint: the identifiers the pass's compiled source
+ * carries that belong to it, against the ones each GLSL source the teardown found carries. A source shared by several
+ * programs is an include (`FboHelper.fragmentPrefix` is in almost every shader here), so it never names an owner; the
+ * one that only this program runs is the shader, and the teardown's `usedBy` (or `owner`) then names the class.
+ */
+export function matchProgramShaders(programs: Array<{ id: string; source: string }>, hint?: TeardownHint | null): Map<string, ShaderMatch> {
+  const out = new Map<string, ShaderMatch>();
+  const shaders = (hint?.shaders ?? []).filter((s) => (s.tokens ?? []).length >= 2 && s.kind !== 'chunk');
+  if (!programs.length || !shaders.length) return out;
+  const sets = new Map(programs.map((p) => [p.id, new Set(glslTokens(p.source))]));
+  const shared = new Map<string, number>();
+  for (const s of shaders) {
+    const need = s.tokens as string[];
+    let n = 0;
+    for (const set of sets.values()) if (need.filter((t) => set.has(t)).length / need.length >= 0.9) n++;
+    shared.set(s.file ?? s.name, n);
+  }
+  for (const [id, set] of sets) {
+    let best: ShaderMatch | null = null;
+    for (const s of shaders) {
+      const tokens = s.tokens as string[];
+      const key = s.file ?? s.name;
+      // an include is in several programs: it cannot name the one that owns a pass
+      if ((shared.get(key) ?? 0) > 1) continue;
+      const common = tokens.filter((t) => set.has(t));
+      if (common.length < 2) continue;
+      const score = common.length / Math.min(tokens.length, set.size);
+      if (score < 0.6) continue;
+      const cand: ShaderMatch = {
+        file: key,
+        usedBy: s.usedBy ?? [],
+        owner: s.owner ?? null,
+        score,
+        shared: shared.get(key) ?? 0,
+        common,
+      };
+      // the closest fingerprint wins; then the more identifiers it proves, then the one a class is known to use
+      if (
+        !best ||
+        cand.score > best.score + 1e-9 ||
+        (Math.abs(cand.score - best.score) < 1e-9 &&
+          (cand.common.length > best.common.length || (cand.common.length === best.common.length && cand.usedBy.length > best.usedBy.length)))
+      )
+        best = cand;
+    }
+    if (best) out.set(id, best);
+  }
+  return out;
+}
+
+/** The class that owns a matched shader: the class that names it, else the class its literal sat in. */
+export function ownerOfShaderMatch(m: ShaderMatch | null | undefined, hint?: TeardownHint | null): { name: string; why: string } | null {
+  if (!m) return null;
+  const known = new Set((hint?.classes ?? []).filter((c) => !c.library).map((c) => c.name));
+  const users = m.usedBy.filter((u) => !known.size || known.has(u));
+  const name = users[0] ?? (m.owner && (!known.size || known.has(m.owner)) ? m.owner : null);
+  if (!name) return null;
+  return {
+    name,
+    why: users.length
+      ? `runs \`${m.file}\`, the GLSL the teardown found in its code (${m.common.slice(0, 3).join(', ')})`
+      : `runs \`${m.file}\`, the shader the teardown found in ${name} (${m.common.slice(0, 3).join(', ')})`,
+  };
+}
+
+export interface DomSyncEvidence {
+  detected: boolean;
+  /** the facts that decided it, in words a reader can check */
+  signals: string[];
+  /** the passes that place a quad from a DOM rectangle */
+  quads: number;
+}
+
+/** the uniforms that carry a DOM element's rectangle into GLSL (Lusion's Ufx chunk: u_domXY, u_domWH, u_domPivot, u_domPadding) */
+const RECT_UNIFORMS = new Set([
+  'u_domxy',
+  'u_domwh',
+  'u_dompivot',
+  'u_dompadding',
+  'u_ufxrect',
+  'u_ufxxy',
+  'u_ufxwh',
+  'u_domrect',
+  'u_ufxrectxy',
+  'u_ufxrectwh',
+]);
+/**
+ * Is this sampler a page texture (the HTML drawn into GLSL before the quad shows it)? The word `ufx` in a sampler name is
+ * Lusion's own, so it decides on its own; `dom` must be a word of the name (`u_domTexture`, not `u_dominoes`). `u_texture`
+ * and `u_texture0` carry neither word — the old `/dom|text|ufx/` test called every site with a plain texture a DOM-sync
+ * site, because `u_texture` contains `text`.
+ */
+function isPageSampler(name: string): boolean {
+  const words = wordsOf(name);
+  return words.includes('ufx') || words.includes('dom');
+}
+
+/**
+ * Is the page's HTML really mirrored by WebGL quads? A sampler named like text or DOM is not evidence: every second site
+ * has `u_texture`. The evidence is the rectangle a quad is placed from (`u_domXY` and `u_domWH` together, `u_ufxRect`),
+ * the class that does it (`Ufx`, `UfxMesh`, `ScrollDomRange`, `PreUfx`, `PostUfx`), and the shader chunk those classes share.
+ */
+export function detectDomSync(input: {
+  passes: Array<{ index: number; programs: string[]; draws: number; role?: PassRole }>;
+  /** each recorded program's compiled GLSL */
+  glslOf: Map<string, string>;
+  hint?: TeardownHint | null;
+  /** sampler names the extracted shader modules declare */
+  samplers?: string[];
+}): DomSyncEvidence {
+  const signals: string[] = [];
+  const quadPasses: number[] = [];
+  for (const p of input.passes) {
+    const src = p.programs.map((id) => input.glslOf.get(id) ?? '').join('\n');
+    if (!src) {
+      // no GLSL was recorded for this pass, so its own name is all there is; the role reader has already had its say below
+      if (p.role === 'dom-sync') {
+        quadPasses.push(p.index);
+        if (signals.length < 4) signals.push(`pass ${p.index + 1} is a DOM quad by what it is called (${p.programs.join(', ') || 'its program'})`);
+      }
+      continue;
+    }
+    const uniformNames = new Set([...src.matchAll(/uniform\s+(?:(?:highp|mediump|lowp)\s+)?\w+\s+([A-Za-z_][\w]*)/g)].map((m) => m[1].toLowerCase()));
+    const rect = [...uniformNames].filter((u) => RECT_UNIFORMS.has(u));
+    const places =
+      (uniformNames.has('u_domxy') && uniformNames.has('u_domwh')) ||
+      uniformNames.has('u_ufxrect') ||
+      (uniformNames.has('u_ufxxy') && uniformNames.has('u_ufxwh'));
+    if (places) {
+      quadPasses.push(p.index);
+      if (signals.length < 4)
+        signals.push(`pass ${p.index + 1} places its quad from a DOM rectangle (${rect.slice(0, 4).join(', ') || 'the u_dom/uniform set'})`);
+    } else if (p.role === 'dom-sync' && !quadPasses.includes(p.index)) {
+      // the pass was already read as a DOM quad from its own name or owner (`UfxQuad`, `PreUfx`): the same fact, said once
+      quadPasses.push(p.index);
+      if (signals.length < 4) signals.push(`pass ${p.index + 1} is a DOM quad by what it is called (${p.programs.join(', ') || 'its program'})`);
+    }
+  }
+  const classes = (input.hint?.classes ?? []).filter((c) => !c.library).map((c) => c.name);
+  const ufxClasses = classes.filter((c) => /^(Ufx|UfxMesh|UfxTextMesh|PreUfx|PostUfx|ScrollDomRange|DomQuad|DomRange)$/i.test(c));
+  if (ufxClasses.length) signals.push(`the bundle has ${ufxClasses.slice(0, 5).join(', ')}`);
+  const ufxShader = (input.hint?.shaders ?? []).find(
+    (s) => s.kind !== 'chunk' && (s.uniforms ?? []).some((u) => u.toLowerCase() === 'u_domxy') && (s.uniforms ?? []).some((u) => u.toLowerCase() === 'u_domwh'),
+  );
+  const chunk = (input.hint?.shaders ?? []).find(
+    (s) => s.kind === 'chunk' && (s.uniforms ?? []).some((u) => u.toLowerCase() === 'u_domxy') && (s.uniforms ?? []).some((u) => u.toLowerCase() === 'u_domwh'),
+  );
+  if (ufxShader)
+    signals.push(`the shader ${ufxShader.file ?? ufxShader.name} carries u_domXY / u_domWH${chunk ? ` (from the chunk ${chunk.file ?? chunk.name})` : ''}`);
+  const domSamplers = (input.samplers ?? []).filter(isPageSampler);
+  if (domSamplers.length) signals.push(`a shader samples a page texture (${[...new Set(domSamplers)].slice(0, 3).join(', ')})`);
+  // a rectangle a quad is placed from, the Ufx classes plus the shader they share, or a sampler the site named for the page
+  // it draws: never a generic texture name, and never a class name on its own
+  const detected = quadPasses.length > 0 || (ufxClasses.length > 0 && Boolean(ufxShader || chunk)) || domSamplers.length > 0;
+  return { detected, signals, quads: quadPasses.length };
 }
 
 /** The role a name suggests, or null: shared by passes, shader owners and teardown class names. */
@@ -525,6 +748,8 @@ export function analyzeArchitecture(input: {
   network?: NetworkSummary | null;
   /** static class/shader inventory from the bundle teardown, so a pass is named after the code that builds it */
   teardown?: TeardownHint | null;
+  /** a scroll reading taken when the page layer is absent (a --quick run probes the scroll instead of reading every stop) */
+  scroll?: (ScrollArchitecture & { evidence?: string[] }) | null;
 }): ArchitectureReport {
   const passes = input.passes ?? [];
   const mods = input.mods ?? [];
@@ -534,23 +759,42 @@ export function analyzeArchitecture(input: {
   for (const c of hint?.classes ?? []) ownerInfo[c.name] = { extends: c.extends ?? null };
   // each pass's own GLSL, so a sampler or uniform name it declares is evidence of what it does
   const glslOf = new Map<string, string>((input.programs ?? []).map((p) => [p.id, p.shaders.join('\n')]));
+  // which of the teardown's GLSL sources each recorded program runs: the strongest fact a pass carries about its owner
+  const shaderOf = matchProgramShaders(
+    (input.programs ?? []).map((p) => ({ id: p.id, source: p.shaders.join('\n') })),
+    hint,
+  );
 
   const postChain: OrderedPass[] = passes.map((p) => {
     // a pass that reads a target it also wrote is a simulation (ping-pong), and that is a recorded fact
     const feedback = p.inputs.includes(p.target);
     const evidence = passEvidenceOf(p, glslOf);
     const hits = matchPassOwnerHits(evidence, hint, p.draws);
+    // the shader a program runs, and the class that uses it: named first, because a GLSL fingerprint is not a guess
+    const shaderHits: OwnerHit[] = [];
+    let shaderFile: string | undefined;
+    for (const id of p.programs) {
+      const m = shaderOf.get(id);
+      const who = ownerOfShaderMatch(m, hint);
+      if (m && !shaderFile) shaderFile = m.file;
+      if (!who) continue;
+      if (hits.some((h) => h.name === who.name)) continue;
+      // a pass that draws a scene is the scene's: a post-effect class is not its owner, whatever its program runs
+      if (p.draws > 3 && roleFromWords(who.name) && !extendsPostBase(ownerInfo[who.name]?.extends)) continue;
+      shaderHits.push({ name: who.name, strength: 5, why: who.why });
+    }
+    const all = [...shaderHits, ...hits];
     const cls = classifyPass({
       names: p.programNames,
       target: p.target,
       draws: p.draws,
       signals: { feedback, post: p.target !== 'screen' },
-      owners: hits.map((h) => h.name),
-      ownerReasons: Object.fromEntries(hits.map((h) => [h.name, h.why])),
+      owners: all.map((h) => h.name),
+      ownerReasons: Object.fromEntries(all.map((h) => [h.name, h.why])),
       ownerInfo,
       evidence,
     });
-    return { ...p, role: cls.role, owner: cls.owner, reason: cls.reason, confidence: cls.confidence };
+    return { ...p, role: cls.role, owner: cls.owner, reason: cls.reason, confidence: cls.confidence, ...(shaderFile ? { shader: shaderFile } : {}) };
   });
 
   markDownscaleChains(postChain);
@@ -574,19 +818,26 @@ export function analyzeArchitecture(input: {
     };
   });
 
-  const domSyncDetected =
-    postChain.some((p) => p.role === 'dom-sync') || shaderGroups.some((g) => g.role === 'dom-sync' || g.samplers.some((s) => /dom|text|ufx/i.test(s)));
+  const domSync = detectDomSync({
+    passes: postChain,
+    glslOf,
+    hint,
+    samplers: shaderGroups.flatMap((g) => g.samplers),
+  });
+  const domSyncDetected = domSync.detected;
 
   const pl = input.pageLayer ?? null;
-  const scroll: ScrollArchitecture = {
-    mechanism: pl ? pl.mechanism : 'unknown',
-    wheelRatio: pl?.wheelRatio ?? null,
-    documentHeight: pl?.documentHeight ?? null,
-    fixedCount: pl?.counts.fixed ?? 0,
-    movingCount: pl?.counts.moving ?? 0,
-    staticCount: pl?.counts.static ?? 0,
-    hasBackgroundTransitions: (pl?.backgrounds.length ?? 0) > 1,
-  };
+  const scroll: ScrollArchitecture = input.scroll
+    ? { ...input.scroll }
+    : {
+        mechanism: pl ? pl.mechanism : 'unknown',
+        wheelRatio: pl?.wheelRatio ?? null,
+        documentHeight: pl?.documentHeight ?? null,
+        fixedCount: pl?.counts.fixed ?? 0,
+        movingCount: pl?.counts.moving ?? 0,
+        staticCount: pl?.counts.static ?? 0,
+        hasBackgroundTransitions: (pl?.backgrounds.length ?? 0) > 1,
+      };
 
   const techniques: TechniqueSignal[] = [];
   if (postChain.length >= 3) {
@@ -606,7 +857,7 @@ export function analyzeArchitecture(input: {
     techniques.push({
       id: 'dom-webgl-sync',
       label: 'DOM-to-WebGL quad synchronization',
-      evidence: 'Full-screen / quad shaders sampling DOM or UFX textures',
+      evidence: domSync.signals.join('; ') || 'quads placed from DOM rectangles',
       query: 'sync DOM elements with WebGL Three.js quads scroll shader Codrops',
       passages: [],
     });
@@ -669,6 +920,7 @@ export function analyzeArchitecture(input: {
     postChain,
     shaderGroups,
     domSyncDetected,
+    domSync,
     scroll,
     network: input.network
       ? {
@@ -719,8 +971,8 @@ export function renderArchitectureMd(report: ArchitectureReport): string {
     `# Architecture & Technique Breakdown: ${report.site}`,
     '',
     `- **Stack**: ${report.stack.length ? report.stack.join(', ') : 'none detected'}`,
-    `- **DOM-to-WebGL sync**: ${report.domSyncDetected ? 'yes' : 'no'}`,
-    `- **Scroll**: ${report.scroll.mechanism}${report.scroll.wheelRatio ? ` (wheelRatio ${report.scroll.wheelRatio})` : ''} · static ${report.scroll.staticCount}, moving ${report.scroll.movingCount}, fixed ${report.scroll.fixedCount}`,
+    `- **DOM-to-WebGL sync**: ${report.domSyncDetected ? 'yes' : 'no'}${report.domSync.signals.length ? ` (${report.domSync.signals.slice(0, 2).join('; ')})` : ''}`,
+    `- **Scroll**: ${report.scroll.mechanism}${report.scroll.wheelRatio ? ` (wheelRatio ${report.scroll.wheelRatio})` : ''} · static ${report.scroll.staticCount}, moving ${report.scroll.movingCount}, fixed ${report.scroll.fixedCount}${report.scroll.evidence?.length ? ` · ${report.scroll.evidence.slice(0, 2).join('; ')}` : ''}`,
   ];
   if (report.network) {
     L.push(
@@ -733,7 +985,7 @@ export function renderArchitectureMd(report: ArchitectureReport): string {
   } else {
     for (const p of report.postChain.slice(0, 30)) {
       L.push(
-        `${p.index + 1}. **${p.role}** → \`${p.target}\` (${p.draws} draw${p.draws === 1 ? '' : 's'}): ${p.programNames.join(', ') || 'program'}${p.owner ? ` — owner \`${p.owner}\`` : ''}${p.reason ? ` (${p.reason})${p.confidence === 'inferred' ? ' ≈' : ''}` : ''}`,
+        `${p.index + 1}. **${p.role}** → \`${p.target}\` (${p.draws} draw${p.draws === 1 ? '' : 's'}): ${p.programNames.join(', ') || 'program'}${p.owner ? ` — owner \`${p.owner}\`` : ''}${p.shader ? ` running \`${p.shader}\`` : ''}${p.reason ? ` (${p.reason})${p.confidence === 'inferred' ? ' ≈' : ''}` : ''}`,
       );
     }
     L.push('');

@@ -1037,6 +1037,11 @@ export function projectFiles(
     rebuild?: boolean;
     /** the capture replay ships in the kit beside the rebuild (not with --own-assets): `?view=replay` shows it */
     bothViews?: boolean;
+    /** the scroll mechanism and the DOM quads the site runs, so the Next.js kit repeats them instead of a plain smooth scroll */
+    architecture?: {
+      domSync?: { detected: boolean; signals: string[]; quads?: number } | null;
+      scroll?: { mechanism: 'native' | 'wheel' | 'unknown'; wheelRatio?: number | null; documentHeight?: number | null } | null;
+    } | null;
   },
 ): Record<string, string> {
   const m = o.mods[0];
@@ -1101,6 +1106,7 @@ export default function Scene() {
         shaderImportFile: m?.file,
         layout: o.layout,
         sceneClientSource,
+        architecture: o.architecture ?? null,
       }),
     );
   } else if (target === 'react') {

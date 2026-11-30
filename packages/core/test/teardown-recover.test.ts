@@ -97,7 +97,7 @@ describe('bundle teardown', () => {
     expect(vert?.uniforms).toEqual(['projectionMatrix', 'modelViewMatrix']);
     expect(vert?.start).toBeGreaterThan(BUNDLE.indexOf('vertSp='));
     expect(frag?.file).toBe('HomeBalloons.fragSp.frag.glsl');
-    expect(td.shadersIndex.split('\n')[0]).toBe('file\tstart\tlength\towner\tkind\tuniforms');
+    expect(td.shadersIndex.split('\n')[0]).toBe('file\tstart\tlength\towner\tkind\tuniforms\tusedBy');
     expect(td.shadersIndex).toContain('HomeBalloons.fragSp.frag.glsl');
   });
 
@@ -313,7 +313,16 @@ describe('teardown folder resolution', () => {
     // the bundle folder itself
     const viaBundle = await loadTeardownHint(bundle, 'https://lusion.co');
     expect(viaBundle?.classes?.[0].name).toBe('Smaa');
-    expect(viaBundle?.shaders?.[0]).toEqual({ name: 'smaaBlendFrag', owner: 'smaaBlendFrag', kind: 'frag', uniforms: ['u_weightsTexture', 'u_texture'] });
+    expect(viaBundle?.shaders?.[0]).toEqual({
+      name: 'smaaBlendFrag',
+      file: 'smaaBlendFrag.frag.glsl',
+      owner: 'smaaBlendFrag',
+      kind: 'frag',
+      uniforms: ['u_weightsTexture', 'u_texture'],
+      // Round 74: the classes that name the shader's variable, and the identifiers that pair it with a recorded program
+      usedBy: [],
+      tokens: [],
+    });
     expect(viaBundle?.libraries?.[0]).toEqual({ name: 'three', start: 1, bytes: 5 });
   });
 
