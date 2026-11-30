@@ -1118,7 +1118,10 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
   else if (opts.ownAssetsGrid != null && texGrid !== opts.ownAssetsGrid) say(`--own-assets-grid ${opts.ownAssetsGrid}: using ${texGrid} (2-64)`);
   // Round 52: --own-assets-cost-only scores the cost variants alone (and implies --own-assets-cost)
   const costOnly = Boolean(opts.ownAssetsCostOnly && opts.ownAssets);
-  if (opts.ownAssetsCostOnly && !opts.ownAssets) say('--own-assets-cost-only does nothing without --own-assets: ignored');
+  // Round 74: cost-only without --own-assets used to say "ignored" and then run a full extraction (69.5 s, a real-asset kit);
+  // the user asked for the cost lines only, so stop before any work
+  if (opts.ownAssetsCostOnly && !opts.ownAssets)
+    throw new Error('--own-assets-cost-only needs --own-assets (it scores what the --own-assets stand-ins cost); nothing was run');
   if (costOnly) say('--own-assets-cost-only: scoring the cost variants from the cached recording; the other stages are skipped');
   if (opts.ownAssetsCost && !opts.ownAssets)
     say('--own-assets-cost does nothing without --own-assets (it scores what the --own-assets placeholders cost): ignored');

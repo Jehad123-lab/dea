@@ -199,6 +199,8 @@ export interface RebuildStats {
   proxies: number;
   /** Round 46: cells per side of the images' colour grids with --own-assets (--own-assets-grid; default TEX_GRID) */
   texGrid?: number;
+  /** Round 74: cells per side of the stand-in grid that was built (--stand-in-grid or the page's advised grid; default PROXY_GRID) */
+  proxyGrid?: number;
   /** why each of the rest is still a box (e.g. "mode 0", "index buffer unreadable", "too few triangles left after clustering") */
   boxReasons: Record<string, number>;
   skipped: Record<string, number>;
@@ -1521,6 +1523,7 @@ export function rebuildPipeline(
     standIns: [],
   };
   if (opts.ownAssets) stats.texGrid = opts.texGrid ?? TEX_GRID;
+  if (opts.ownAssets) stats.proxyGrid = opts.proxyGrid ?? PROXY_GRID;
 
   const skip = (n: string) => {
     stats.skipped[n] = (stats.skipped[n] ?? 0) + 1;
@@ -2437,7 +2440,7 @@ export function rebuildMd(p: PipelineDoc, stats: RebuildStats, score: { canvas: 
   L.push(`- recorded: ${stats.recordedTextures} textures, ${mb(stats.recordedTextureBytes)} (image pixels and the starting state of simulation targets)`);
   if (ownAssets)
     L.push(
-      `- --own-assets: the site's images are an ${stats.texGrid ?? TEX_GRID}×${stats.texGrid ?? TEX_GRID} grid of their own average colours (lookup tables stay as recorded) and ${stats.placeholders} large mesh(es) are stand-ins: ${stats.proxies} coarse shape(s) of at most ${PROXY_GRID} cells per side, ${stats.placeholders - stats.proxies} box(es); their bytes are not in the kit`,
+      `- --own-assets: the site's images are an ${stats.texGrid ?? TEX_GRID}×${stats.texGrid ?? TEX_GRID} grid of their own average colours (lookup tables stay as recorded) and ${stats.placeholders} large mesh(es) are stand-ins: ${stats.proxies} coarse shape(s) of at most ${stats.proxyGrid ?? PROXY_GRID} cells per side, ${stats.placeholders - stats.proxies} box(es); their bytes are not in the kit`,
     );
   // why a mesh is still a box, so the next fix is visible (lusion.co: 50 boxes before strips, fans and instanced draws counted)
   const why = Object.entries(stats.boxReasons ?? {}).sort((a, b) => b[1] - a[1]);
