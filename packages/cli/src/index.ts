@@ -316,6 +316,7 @@ common(
       '--own-assets-cost-only',
       'with --own-assets: score only the cost variants, from the recording an earlier run with the same flags cached (skips the other stages)',
     )
+    .option('--stand-in-grid <cells>', '--own-assets: stand-in grid cells per axis (default 16; the cost run says which pays)')
     .option(
       '--own-assets-cost-budget <s>',
       'with --own-assets-cost: seconds to spend scoring the variants (default 240, 30-3600); the rest are listed as not scored',
@@ -368,6 +369,7 @@ common(
       ownAssetsCost?: boolean;
       ownAssetsGrid?: string;
       ownAssetsCostBudget?: string;
+      standInGrid?: string;
       ownAssetsCostOnly?: boolean;
       frames?: string;
       from?: string;
@@ -450,6 +452,7 @@ common(
                 ownAssetsCost: flags.ownAssetsCost,
                 ownAssetsGrid: flags.ownAssetsGrid != null ? Number(flags.ownAssetsGrid) : undefined,
                 ownAssetsCostBudget: flags.ownAssetsCostBudget != null ? Number(flags.ownAssetsCostBudget) : undefined,
+                standInGrid: flags.standInGrid != null ? Number(flags.standInGrid) : undefined,
                 ownAssetsCostOnly: flags.ownAssetsCostOnly,
                 frames: flags.frames != null ? Number(flags.frames) : undefined,
                 from: urls.length === 1 ? from : undefined,

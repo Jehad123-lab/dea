@@ -28,6 +28,7 @@ import {
   postImageTextures,
   renderGraphMd,
   TEX_GRID,
+  textAtlasTextures,
 } from '../replay/graph.ts';
 import { fitInputs, type InputMap, inferInputs, inputsSummary, type ProbeData, type ProbeReport } from '../replay/inputs.ts';
 import { REPLAY_PLAYER } from '../replay/player.ts';
@@ -302,9 +303,40 @@ export interface RampSummary {
   ended?: string[];
 }
 
+/**
+ * Round 70: which stand-in grid pays on this site, from the cost run's grid lines. A finer grid is worth it at +0.5 canvas or
+ * more; between two that are within 0.2 of each other the smaller kit wins (lusion.co: 24 cells +1.5 for 227 KB against 32
+ * cells +1.3 for 288 KB). Advice only: --stand-in-grid N ships it.
+ */
+export function gridAdvice(shipped: number | null, cost: Array<{ what: string; canvas: number | null; skipped?: string }>, current: number): string | null {
+  if (shipped == null) return null;
+  const lines = cost
+    .map((c) => {
+      const g = /on a (\d+)-cell grid/.exec(c.what);
+      const kb = /kit ([+-]\d+) KB/.exec(c.what);
+      return g && c.canvas != null && !c.skipped ? { grid: Number(g[1]), gain: (c.canvas - shipped) * 100, kb: kb ? Number(kb[1]) : null } : null;
+    })
+    .filter((x): x is { grid: number; gain: number; kb: number | null } => x != null);
+  if (!lines.length) return null;
+  const top = Math.max(...lines.map((l) => l.gain));
+  const near = lines.filter((l) => l.gain >= top - 0.2).sort((a, b) => (a.kb ?? a.grid) - (b.kb ?? b.grid) || a.grid - b.grid)[0];
+  const f = (l: { grid: number; gain: number; kb: number | null }) =>
+    `${l.grid} cells ${l.gain >= 0 ? '+' : ''}${l.gain.toFixed(1)}${l.kb != null ? ` (${l.kb >= 0 ? '+' : ''}${l.kb} KB)` : ''}`;
+  const all = lines.map(f).join(', ');
+  return near.gain >= 0.5
+    ? `stand-in grid: ${all}; ${near.grid} cells pays on this site: --stand-in-grid ${near.grid} ships it (now ${current})`
+    : `stand-in grid: ${all}; none gains 0.5, keep ${current} cells`;
+}
+
+/** Round 70: the --trace-ms hint names a longer trace than the one that ran (it said 180000 after a 180000 run) */
+export function traceHint(ranS: number): string {
+  const next = ranS < 150 ? 180 : Math.ceil((ranS + 60) / 30) * 30;
+  return `try --trace-ms ${next * 1000}`;
+}
+
 /** Round 67: the extract.md line for the ramps */
 export function rampsText(r: RampSummary): string {
-  const out = `${r.leftOut.length ? `; left out: ${r.leftOut.join(', ')}${r.leftOutPrograms ? ` on ${r.leftOutPrograms} programs` : ''} (try --trace-ms 180000)` : ''}${r.ended?.length ? `; the trace ended at the recorded moment for ${r.ended.join(', ')}` : ''}`;
+  const out = `${r.leftOut.length ? `; left out: ${r.leftOut.join(', ')}${r.leftOutPrograms ? ` on ${r.leftOutPrograms} programs` : ''} (${traceHint(r.traceS)})` : ''}${r.ended?.length ? `; the trace ended at the recorded moment for ${r.ended.join(', ')}` : ''}`;
   return r.played
     ? `timeline: ${r.played} uniform ramps on ${r.programs} programs play ${r.forS} s from the recorded moment (${r.fromS} s on a ${r.traceS} s trace), then hold${out}`
     : `timeline: none, the kit holds the recorded frame (trace ${r.traceS} s)${out}`;
@@ -445,6 +477,8 @@ export interface ExtractOptions extends InspectOptions {
    * out are listed as not scored, so the line still says what was measured.
    */
   ownAssetsCostBudget?: number;
+  /** Round 70: stand-in grid cells per axis under --own-assets (default 16); the cost run's grid lines say which one pays */
+  standInGrid?: number;
   /**
    * Round 52: score only the --own-assets-cost variants, from the recording an earlier run with the same flags left in the
    * cache: no new watch of the site, no text-layout judging, whole-page read, sweep, research, interaction or build check.
@@ -1526,13 +1560,20 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
           if (opts.ownAssets) {
             rbDoc = structuredClone(recDoc);
             rbBin = new Uint8Array(binU8);
-            placeholders = placeholderTextures(rbDoc, rbBin, lookupInfo, texGrid);
+            // Round 70: glyph and digit atlases stay as recorded (a colour grid made igloo.inc's numbers solid white quads)
+            const atlas = textAtlasTextures(recDoc as CaptureDoc, binU8);
+            placeholders = placeholderTextures(rbDoc, rbBin, lookupInfo, texGrid, new Set(atlas.textures));
+            if (atlas.textures.length)
+              say(
+                `text atlases kept as recorded: ${atlas.textures.length} image${atlas.textures.length === 1 ? '' : 's'} (${atlas.textures.join(', ')}) sampled by ${atlas.programs.length} text program${atlas.programs.length === 1 ? '' : 's'} (${atlas.programs.join(', ')})`,
+              );
           }
           const rb = rebuildPipeline(rbDoc, rbBin, {
             data: opts.ownAssets ? 'data.bin' : '../replay/capture.bin',
             ownAssets: opts.ownAssets,
             sceneNodes,
             texGrid,
+            ...(opts.standInGrid ? { proxyGrid: opts.standInGrid } : {}),
           });
           // Round 66: tweened uniforms from the live trace, played from the recorded moment (replay/ramps.ts)
           if (trace) {
@@ -1578,11 +1619,11 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
               );
             if (rr.endedNames.length)
               say(
-                `uniform ramps: ${rr.endedNames.join(', ')} dropped: the trace ended at the recorded moment, so there was nothing after it to play (try --trace-ms 180000)`,
+                `uniform ramps: ${rr.endedNames.join(', ')} dropped: the trace ended at the recorded moment, so there was nothing after it to play (${traceHint(ran / 1000)})`,
               );
             if (rr.missed)
               say(
-                `uniform ramps: ${rr.missedNames.join(', ')} left out on ${rr.missedPrograms} program${rr.missedPrograms === 1 ? '' : 's'}: the trace never reached the recorded value (it ended first; try --trace-ms 180000)`,
+                `uniform ramps: ${rr.missedNames.join(', ')} left out on ${rr.missedPrograms} program${rr.missedPrograms === 1 ? '' : 's'}: the trace never reached the recorded value (it ended first; ${traceHint(ran / 1000)})`,
               );
           }
           // Round 64: with --own-assets the stand-ins' arrays go to data.bin, not pipeline.json (packProxies)
@@ -1654,6 +1695,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                   realMaterials,
                   sceneNodes,
                   texGrid: grid,
+                  ...(opts.standInGrid ? { proxyGrid: opts.standInGrid } : {}),
                   standInPlace,
                   shellsFromBody,
                   ...rest,
@@ -2097,6 +2139,8 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
               replay.rebuild.ownCost = cost;
               const line = ownCostLine(cB?.score ?? null, cost);
               say(line);
+              const advice = gridAdvice(cB?.score ?? null, cost, opts.standInGrid ?? PROXY_GRID);
+              if (advice) say(advice);
               currentTimings()?.note(line);
               ownCostVariants = [];
             }
