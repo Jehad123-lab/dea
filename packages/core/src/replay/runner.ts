@@ -74,7 +74,30 @@ export function createRebuild(canvas, data, options = {}) {
     return (base + x.o) % 4 === 0 ? new T(ab, base + x.o, x.n) : new T(ab.slice(base + x.o, base + x.o + x.n * 4));
   };
   const errors = [];
-  const fail = (m) => { if (errors.length < 50) errors.push(m); };
+  // Round 75: an error is said out loud once, not only collected (the plan's chapter 3.5: fail() only pushed into a list).
+  // console.warn once per distinct message, so the console stays readable, and the whole list on window.__deaKit when the kit
+  // runs on a dev server. No backslashes here: this file is a String.raw template (see the note at the top of runner.ts).
+  const dev =
+    options.dev != null
+      ? Boolean(options.dev)
+      : typeof location !== 'undefined' &&
+        (location.hostname === 'localhost' || location.hostname === '0.0.0.0' || location.hostname === '[::1]' ||
+          location.hostname.indexOf('127.') === 0 || (location.search || '').indexOf('deadev') >= 0);
+  const said = new Set();
+  let kitApi = null;
+  const publish = () => {
+    if (dev && typeof window !== 'undefined' && kitApi) {
+      try { window.__deaKit = kitApi; } catch (e) {}
+    }
+  };
+  const fail = (m) => {
+    if (errors.length < 50) errors.push(m);
+    if (!said.has(m)) {
+      said.add(m);
+      try { console.warn('[dea kit] ' + m); } catch (e) {}
+    }
+    publish();
+  };
   const at = p.attrs || {};
   canvas.width = p.canvas.w;
   canvas.height = p.canvas.h;
@@ -948,6 +971,23 @@ export function createRebuild(canvas, data, options = {}) {
   let lastAbs = -1;
   let raf = 0;
   let unlisten = null;
+  // Round 75: the loop's own state. 30 bad frames in a row is a broken kit, not a hiccup: it stops and says so (the plan's
+  // chapter 10: one bad frame is skipped and counted, the loop never stops on its own until the run of errors is real).
+  let running = false;
+  let bad = 0;
+  let fatal = null;
+  let contextLost = false;
+  const MAX_BAD = 30;
+  /** the loop is over for good: stop it, hide the canvas (the kit's poster shows behind it) and tell the page */
+  const fatalStop = (message) => {
+    fatal = message;
+    api.stop();
+    try { canvas.style.visibility = 'hidden'; } catch (e) {}
+    try {
+      if (typeof window !== 'undefined' && typeof CustomEvent === 'function')
+        window.dispatchEvent(new CustomEvent('dea-kit-fatal', { detail: { message: message, errors: errors.slice(0, 50) } }));
+    } catch (e) {}
+  };
   const api = {
     renderer,
     gl,
@@ -1003,7 +1043,23 @@ export function createRebuild(canvas, data, options = {}) {
     tape,
     scrollTape,
     start() {
-      const loop = () => { api.renderFrames(1); raf = requestAnimationFrame(loop); };
+      if (running) return api;
+      running = true;
+      bad = 0;
+      fatal = null;
+      const loop = () => {
+        if (!running) return;
+        // the next frame is booked before this one runs: a throw below costs this frame, never the loop (Round 75)
+        raf = requestAnimationFrame(loop);
+        try {
+          api.renderFrames(1);
+          bad = 0;
+        } catch (e) {
+          bad++;
+          fail('frame skipped (' + bad + ' in a row): ' + ((e && e.message) || String(e)));
+          if (bad >= MAX_BAD) fatalStop('stopped after ' + bad + ' bad frames in a row: ' + ((e && e.message) || String(e)));
+        }
+      };
       raf = requestAnimationFrame(loop);
       if (options.listen !== false && typeof window !== 'undefined') {
         // real pointer, touch, scroll and window size drive the measured uniforms
@@ -1021,7 +1077,26 @@ export function createRebuild(canvas, data, options = {}) {
         unlisten = () => { for (const [n, f] of [['pointermove', onMove], ['touchmove', onMove], ['wheel', onWheel], ['scroll', onScroll], ['resize', onResize]]) removeEventListener(n, f); };
       }
     },
-    stop() { cancelAnimationFrame(raf); if (unlisten) unlisten(); unlisten = null; },
+    stop() {
+      running = false;
+      bad = 0;
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      if (unlisten) unlisten();
+      unlisten = null;
+    },
+    /** what the loop is doing, for a caller that has to know before it starts it again */
+    get running() { return running; },
+    /** set when the loop gave up (30 bad frames in a row); the message is on screen through the page's error boundary */
+    get fatal() { return fatal; },
+    /** true between webglcontextlost and webglcontextrestored */
+    get contextLost() { return contextLost; },
+    /** the live inputs as they are now, so a rebuild after a context restore carries on where the page was */
+    getInput() {
+      const o = { x: live.x, y: live.y, scroll: live.scroll, width: live.width, height: live.height };
+      if (live.wheelSeen) o.wheel = live.wheel;
+      return o;
+    },
     /** drive the input yourself: x, y (0..1 of the window), scroll (px), width, height (CSS px) */
     setInput,
     /** resize the drawing buffer, the screen-sized render targets and the cameras' aspect */
@@ -1031,6 +1106,46 @@ export function createRebuild(canvas, data, options = {}) {
     get size() { return { w: size.w, h: size.h }; },
     setPassEnabled(i, on) { if (on) passOff.delete(i); else passOff.add(i); },
     setUniform(materialIndex, name, v) { setUniform(uniformSets[materialIndex], name, v); p.materials[materialIndex].uniforms[name] = v; },
+  };
+  kitApi = api;
+  publish();
+
+  // ---- WebGL context loss (Round 75) -----------------------------------------------------------------------------------
+  // The browser takes the GPU back on its own: a driver reset, too many contexts, a laptop waking. The site's own three.js
+  // renderer does this, so the kit does too: preventDefault asks the browser for a restore event, the loop stops, and on the
+  // restore the caller rebuilds the render graph from pipeline.json (mountRebuild does it) and carries on with the inputs the
+  // page had. Nothing is guessed: the graph, its bytes and its passes all come from the recording.
+  const onLost = (e) => {
+    try { e.preventDefault(); } catch (x) {}
+    contextLost = true;
+    api.stop();
+    fail('WebGL context lost: the render loop is stopped until the browser restores it');
+    try {
+      if (typeof window !== 'undefined' && typeof CustomEvent === 'function') window.dispatchEvent(new CustomEvent('dea-kit-contextlost'));
+    } catch (x) {}
+    if (options.onContextLost) { try { options.onContextLost(); } catch (x) {} }
+  };
+  const onRestored = () => {
+    contextLost = false;
+    if (options.onContextRestored) {
+      try { options.onContextRestored(api.getInput()); return; } catch (e) { fail('context restored, but rebuilding failed: ' + ((e && e.message) || String(e))); }
+    }
+    fail('WebGL context restored: the canvas is empty; mount it again to rebuild the render graph');
+  };
+  if (canvas && typeof canvas.addEventListener === 'function') {
+    canvas.addEventListener('webglcontextlost', onLost, false);
+    canvas.addEventListener('webglcontextrestored', onRestored, false);
+  }
+  api.removeContextListeners = () => {
+    if (!canvas || typeof canvas.removeEventListener !== 'function') return;
+    canvas.removeEventListener('webglcontextlost', onLost, false);
+    canvas.removeEventListener('webglcontextrestored', onRestored, false);
+  };
+  /** stop the loop for good and let go of the canvas listeners (a React unmount, a page change) */
+  api.dispose = () => {
+    api.stop();
+    api.removeContextListeners();
+    try { renderer.dispose(); } catch (e) {}
   };
   return api;
 }
@@ -1047,10 +1162,65 @@ export async function mountRebuild(el = document.body, options = {}) {
     : 'position:absolute;pointer-events:none;left:' + b.x + 'px;top:' + b.y + 'px;width:' + b.cssW + 'px;height:' + b.cssH + 'px';
   if (!full) options = Object.assign({ resize: false }, options);
   el.appendChild(c);
-  const rb = createRebuild(c, data, options);
-  if (full && !options.once) rb.fit();
-  if (options.once) rb.renderFrames();
-  else rb.start();
-  return rb;
+
+  // Round 75: the canvas can lose its context and get it back, and the GL objects are gone with it. So the mount owns the
+  // rebuild and can make a new one from the same pipeline.json; the object it returns reads through to the live one, so a
+  // caller that held rb.renderer or rb.stop() keeps working after a restore.
+  let current = null;
+  let input = {};
+  let stopped = false;
+  let lost = false;
+  const make = () =>
+    Object.assign({}, options, {
+      onContextLost: () => { lost = true; if (current) { try { input = current.getInput(); } catch (e) {} } },
+      onContextRestored: () => {
+        lost = false;
+        if (stopped) return;
+        // the event fires while the browser is still putting the canvas back together: rebuild on the next task, not inside it
+        setTimeout(() => { if (!stopped) rebuild(input); }, 0);
+      },
+    });
+  const rebuild = (carry) => {
+    if (current) { try { current.stop(); } catch (e) {} try { current.dispose(); } catch (e) {} }
+    current = createRebuild(c, data, make());
+    if (carry) { try { current.setInput(carry); } catch (e) {} }
+    if (full && !options.once) current.fit();
+    if (options.once) current.renderFrames();
+    else current.start();
+    c.style.visibility = '';
+    return current;
+  };
+  rebuild(input);
+
+  const ctl = {
+    get rebuild() { return current; },
+    get renderer() { return current.renderer; },
+    get gl() { return current.gl; },
+    get pipeline() { return current.pipeline; },
+    get errors() { return current.errors; },
+    get materials() { return current.materials; },
+    get uniforms() { return current.uniforms; },
+    get cameras() { return current.cameras; },
+    get passes() { return current.passes; },
+    get tape() { return current.tape; },
+    get scrollTape() { return current.scrollTape; },
+    get size() { return current.size; },
+    get running() { return current.running; },
+    get fatal() { return current.fatal; },
+    get contextLost() { return lost || current.contextLost; },
+    /** the canvas the graph is drawn into (the same one across a context restore) */
+    canvas: c,
+    renderFrames(n) { return current.renderFrames(n); },
+    start() { stopped = false; return current.start(); },
+    stop() { stopped = true; if (current) current.stop(); },
+    dispose() { stopped = true; if (current) current.dispose(); },
+    setInput(o) { input = Object.assign(input, o); return current.setInput(o); },
+    getInput() { return current.getInput(); },
+    resize(w, h) { return current.resize(w, h); },
+    fit() { return current.fit(); },
+    setPassEnabled(i, on) { return current.setPassEnabled(i, on); },
+    setUniform(idx, name, v) { return current.setUniform(idx, name, v); },
+  };
+  return ctl;
 }
 `;

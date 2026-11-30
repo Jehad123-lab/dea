@@ -330,11 +330,18 @@ import { createContext, useContext, useEffect, useRef, useSyncExternalStore, typ
  * The implementation below is DEA's own, not the site's: the site's scroll class was read, not copied. DEA moves the content
  * by one translate3d a frame, easing towards a target with a time-based curve (the same feel at 30, 60 or 144 fps), clamps one
  * wheel event and decays a released drag. The only numbers from the site are the ratio and the height, passed as props.
+ *
+ * Round 75 (the Playback plan's chapter 10): a page that cannot be scrolled the normal way is a broken page, so the pane
+ *   - drags only with a touch or a pen: a mouse drag selects text, which is what a mouse drag is for;
+ *   - takes Space, Page Up, Page Down, the arrow keys, Home and End, like a normal scroller;
+ *   - does nothing at all when the content is not taller than the viewport: the wheel, touch and keys stay the browser's.
+ * Virtual scroll as the default, with a native page under it, is the next round (chapter 12, P1).
  */
 /** DEA's own smoothing and input limits — not read from the site */
 const EASE = 12;
 const WHEEL_LIMIT = 200;
 const MIN_STEP = 0.1;
+const KEY_STEP = 80;
 
 let scrollPx = 0;
 const listeners = new Set<() => void>();
@@ -363,21 +370,27 @@ export default function ScrollPane({ children, ratio = 1, height }: { children: 
   measured.current = { ratio, height };
 
   useEffect(() => {
+    const clamp = (v: number) => Math.max(0, Math.min(state.current.max, v));
     const measure = () => {
       const documented = measured.current.height;
       const h = documented ?? (content.current ? content.current.scrollHeight : 0);
       state.current.max = Math.max(0, h - window.innerHeight);
-      state.current.target = Math.min(state.current.target, state.current.max);
+      state.current.target = Math.max(0, Math.min(state.current.target, state.current.max));
     };
     measure();
     const ro = new ResizeObserver(measure);
     if (content.current) ro.observe(content.current);
     const onWheel = (e: WheelEvent) => {
+      // nothing below the fold: the browser keeps the wheel (and with it the page's own scrolling)
+      if (state.current.max <= 0) return;
       // the measured ratio: a wheel event of this many px moves this much page
       const d = Math.max(-WHEEL_LIMIT, Math.min(WHEEL_LIMIT, e.deltaY)) * measured.current.ratio;
-      state.current.target = Math.max(0, Math.min(state.current.max, state.current.target + d));
+      state.current.target = clamp(state.current.target + d);
     };
+    // a drag is a touch or a pen: pointerdown fires for a mouse too, and scrolling the page out from under a text selection
+    // was the wrong answer to a mouse drag (Round 75)
     const down = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' || state.current.max <= 0) return;
       state.current.drag = { y: e.clientY };
       state.current.samples = [{ t: performance.now(), y: e.clientY }];
       state.current.velocity = 0;
@@ -387,7 +400,7 @@ export default function ScrollPane({ children, ratio = 1, height }: { children: 
       if (!d) return;
       const dy = d.y - e.clientY;
       d.y = e.clientY;
-      state.current.target = Math.max(0, Math.min(state.current.max, state.current.target + dy));
+      state.current.target = clamp(state.current.target + dy);
       const now = performance.now();
       state.current.samples = [...state.current.samples.filter((s) => now - s.t < 100), { t: now, y: e.clientY }];
     };
@@ -402,10 +415,28 @@ export default function ScrollPane({ children, ratio = 1, height }: { children: 
         state.current.velocity = (a.y - b.y) / dt;
       }
     };
+    // the keys a normal scroller answers to (Round 75): a fixed page with no scrollbar had no keyboard at all
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (/^(input|textarea|select|button)$/i.test(t.tagName) || t.isContentEditable)) return;
+      if (state.current.max <= 0) return;
+      const page = window.innerHeight * 0.9;
+      const k = e.key;
+      if (k === ' ' || k === 'Spacebar' || k === 'PageDown') state.current.target = clamp(state.current.target + page);
+      else if (k === 'PageUp') state.current.target = clamp(state.current.target - page);
+      else if (k === 'ArrowDown') state.current.target = clamp(state.current.target + KEY_STEP);
+      else if (k === 'ArrowUp') state.current.target = clamp(state.current.target - KEY_STEP);
+      else if (k === 'Home') state.current.target = 0;
+      else if (k === 'End') state.current.target = state.current.max;
+      else return;
+      e.preventDefault();
+    };
     window.addEventListener('wheel', onWheel, { passive: true });
     window.addEventListener('pointerdown', down);
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    window.addEventListener('keydown', onKey);
     window.addEventListener('resize', measure);
     let raf = 0;
     let last = performance.now();
@@ -434,6 +465,8 @@ export default function ScrollPane({ children, ratio = 1, height }: { children: 
       window.removeEventListener('pointerdown', down);
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      window.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', measure);
     };
   }, []);
@@ -444,7 +477,11 @@ export default function ScrollPane({ children, ratio = 1, height }: { children: 
 
   return (
     <ScrollContext.Provider value={{ moveBy }}>
-      <div ref={content} style={{ position: 'fixed', top: 0, left: 0, width: '100%', willChange: 'transform' }}>
+      <div
+        ref={content}
+        // pan-y and pinch-zoom stay the browser's: a vertical pan has nothing to move (the pane owns it) and zoom stays possible
+        style={{ position: 'fixed', top: 0, left: 0, width: '100%', willChange: 'transform', touchAction: 'pan-y pinch-zoom' }}
+      >
         {children}
       </div>
     </ScrollContext.Provider>
@@ -509,10 +546,12 @@ import { useEffect, useRef } from 'react';
 
 /**
  * The DOM-to-WebGL sync the site runs (Lusion's Ufx): every watched DOM element gets a WebGL twin, a quad placed on the
- * element's own rectangle. The rect is read every frame (getBoundingClientRect, in CSS px from the viewport's top-left),
- * converted to clip space with the DOM's Y measured downwards, and the element is skipped when it is off screen
- * (testViewport). It runs on its own canvas over the page, so the twin never reflows the HTML and the text stays
- * real, selectable and readable by a search engine.
+ * element's own rectangle. On the site that quad is drawn inside its post chain with the program the site compiled; DEA can
+ * only repeat it with that same captured program, so this component draws nothing until one is captured.
+ *
+ * Round 75 removed the DEA-written tint that used to run here by default. It was DEA's own colour (a blue wash) over a layer
+ * the site never had, outside the post chain, and it changed the page for no captured reason. A site whose program was not
+ * captured gets no twin, and the report says: Ufx: no captured program.
  */
 const VERT = \`#version 300 es
 in vec2 position;
@@ -524,18 +563,6 @@ void main() {
   v_uv = position;                          // 0..1 across the quad
   vec2 px = u_domXY + v_uv * u_domWH;       // the DOM rectangle, in px from the top-left
   gl_Position = vec4(px.x / u_resolution.x * 2.0 - 1.0, 1.0 - px.y / u_resolution.y * 2.0, 0.0, 1.0);
-}\`;
-
-const FRAG = \`#version 300 es
-precision highp float;
-in vec2 v_uv;
-uniform vec3 u_color;
-uniform float u_opacity;
-out vec4 outColor;
-void main() {
-  // DEA's own marker shader: a soft inner edge, so the twin can be seen against the page without hiding the text under it
-  float edge = smoothstep(0.0, 0.06, v_uv.x) * smoothstep(1.0, 0.94, v_uv.x) * smoothstep(0.0, 0.06, v_uv.y) * smoothstep(1.0, 0.94, v_uv.y);
-  outColor = vec4(u_color, u_opacity * (0.2 + 0.8 * edge));
 }\`;
 
 function compile(gl: WebGL2RenderingContext, type: number, src: string): WebGLShader | null {
@@ -552,27 +579,26 @@ function compile(gl: WebGL2RenderingContext, type: number, src: string): WebGLSh
 
 export default function UfxOverlay({
   targets = ['.dea-section'],
-  color = [0.35, 0.55, 1],
-  opacity = 0.05,
   fragment,
 }: {
   /** the DOM elements that get a WebGL twin (a CSS selector each) */
   targets?: string[];
-  color?: [number, number, number];
-  opacity?: number;
-  /** the site's own fragment shader, when one was extracted (it must read v_uv and write outColor) */
-  fragment?: string;
+  /** the site's own fragment shader, captured (it must read v_uv and write outColor); without it nothing is drawn */
+  fragment?: string | null;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const opts = useRef({ targets, color, opacity, fragment });
-  opts.current = { targets, color, opacity, fragment };
+  const opts = useRef({ targets, fragment });
+  opts.current = { targets, fragment };
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
+    // no captured program, no twin: DEA does not write the site's shader for it
+    const frag = opts.current.fragment;
+    if (!frag || frag.indexOf('outColor') < 0) return;
     const gl = canvas.getContext('webgl2', { alpha: true, antialias: false });
     if (!gl) return;
     const vs = compile(gl, gl.VERTEX_SHADER, VERT);
-    const fs = compile(gl, gl.FRAGMENT_SHADER, opts.current.fragment && opts.current.fragment.includes('outColor') ? opts.current.fragment : FRAG);
+    const fs = compile(gl, gl.FRAGMENT_SHADER, frag);
     if (!vs || !fs) return;
     const program = gl.createProgram();
     if (!program) return;
@@ -588,11 +614,10 @@ export default function UfxOverlay({
     const loc = gl.getAttribLocation(program, 'position');
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    // the uniforms DEA can set from the live DOM; the site's other uniforms keep their own values (it may not have these at all)
     const uXY = gl.getUniformLocation(program, 'u_domXY');
     const uWH = gl.getUniformLocation(program, 'u_domWH');
     const uRes = gl.getUniformLocation(program, 'u_resolution');
-    const uColor = gl.getUniformLocation(program, 'u_color');
-    const uOpacity = gl.getUniformLocation(program, 'u_opacity');
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
@@ -604,8 +629,19 @@ export default function UfxOverlay({
     const mo = new MutationObserver(collect);
     mo.observe(document.body, { childList: true, subtree: true });
 
+    // a lost context is prevented and said, never silently drawn over (Round 75, same rule as the runner)
+    let alive = true;
+    const onLost = (e: Event) => {
+      e.preventDefault();
+      alive = false;
+      cancelAnimationFrame(raf);
+      console.warn('[dea kit] Ufx overlay: WebGL context lost');
+    };
+    canvas.addEventListener('webglcontextlost', onLost);
+
     let raf = 0;
     const draw = () => {
+      if (!alive) return;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const w = window.innerWidth;
       const h = window.innerHeight;
@@ -617,8 +653,6 @@ export default function UfxOverlay({
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniform2f(uRes, w, h);
-      gl.uniform3f(uColor, opts.current.color[0], opts.current.color[1], opts.current.color[2]);
-      gl.uniform1f(uOpacity, opts.current.opacity);
       for (const el of watched) {
         const r = el.getBoundingClientRect();
         // testViewport: an off-screen twin is not drawn
@@ -631,12 +665,17 @@ export default function UfxOverlay({
     };
     raf = requestAnimationFrame(draw);
     return () => {
+      alive = false;
       cancelAnimationFrame(raf);
+      canvas.removeEventListener('webglcontextlost', onLost);
       mo.disconnect();
       gl.deleteProgram(program);
       gl.deleteBuffer(buffer);
     };
   }, []);
+
+  // nothing captured for this layer: no canvas, no colour DEA made up
+  if (!fragment || fragment.indexOf('outColor') < 0) return null;
 
   return (
     <canvas
@@ -794,6 +833,98 @@ export default function PageContent() {
 }
 `;
 
+  files['components/KitErrorBoundary.tsx'] = `'use client';
+
+import { Component, type ReactNode } from 'react';
+
+/**
+ * DEA glue, not the site's code (Round 75, the Playback plan's chapter 10: never break the page).
+ *
+ * The scene is one layer of this kit; the text, the links, the wheel and the keyboard are the page. Before this boundary a
+ * WebGL or runtime failure inside the scene took the whole page down with it. Now it takes the scene: the page keeps its
+ * HTML, and this box shows the kit's own still when one was written (public/rebuild/poster.png), or the reason when not.
+ *
+ * Two things land here: an error thrown while the scene renders (React's own error boundary) and a kit that stopped its
+ * render loop because every frame was failing (the runner dispatches \`dea-kit-fatal\`, which no error boundary sees).
+ */
+const POSTER = (process.env.NEXT_PUBLIC_BASE_PATH ?? '') + '/rebuild/poster.png';
+
+interface Props {
+  children: ReactNode;
+  /** the still to show instead of the scene; a URL under public/ */
+  poster?: string;
+}
+
+interface State {
+  error: string | null;
+}
+
+export default class KitErrorBoundary extends Component<Props, State> {
+  state: State = { error: null };
+
+  static getDerivedStateFromError(e: unknown): State {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+
+  componentDidMount() {
+    window.addEventListener('dea-kit-fatal', this.onFatal as EventListener);
+    window.addEventListener('dea-kit-contextlost', this.onLost as EventListener);
+  }
+
+  componentWillUnmount() {
+    window.removeEventListener('dea-kit-fatal', this.onFatal as EventListener);
+    window.removeEventListener('dea-kit-contextlost', this.onLost as EventListener);
+  }
+
+  onFatal = (e: Event) => {
+    const d = (e as CustomEvent<{ message?: string }>).detail;
+    this.setState({ error: (d && d.message) || 'the render loop stopped' });
+  };
+
+  onLost = () => {
+    // a lost context is not fatal (the runner rebuilds the graph when the browser gives it back): say it, keep the page
+    this.setState({ error: 'WebGL context lost: waiting for the browser to restore it' });
+  };
+
+  componentDidCatch(e: unknown) {
+    this.setState({ error: e instanceof Error ? e.message : String(e) });
+  }
+
+  render() {
+    if (!this.state.error) return this.props.children;
+    const poster = this.props.poster ?? POSTER;
+    return (
+      <div
+        role="alert"
+        style={{ position: 'fixed', inset: 0, zIndex: 0, background: '#0b0b0c', display: 'grid', placeItems: 'center', overflow: 'hidden' }}
+      >
+        <img
+          src={poster}
+          alt=""
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
+          onError={(e) => {
+            (e.currentTarget as HTMLImageElement).style.display = 'none';
+          }}
+        />
+        <p
+          style={{
+            position: 'relative',
+            margin: 0,
+            padding: '12px 16px',
+            maxWidth: '60ch',
+            textAlign: 'center',
+            font: '13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace',
+            color: '#9aa0a6',
+          }}
+        >
+          The 3D scene stopped ({this.state.error}). The page still works.
+        </p>
+      </div>
+    );
+  }
+}
+`;
+
   files['app/layout.tsx'] = `import type { Metadata } from 'next';
 import './globals.css';
 ${virtualScroll ? "import ScrollPane from '../components/ScrollPane';" : "import SmoothScroll from '../components/SmoothScroll';"}
@@ -808,7 +939,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         ${virtualScroll ? `<ScrollPane ratio={${ratio ?? 1}}${docHeight ? ` height={${Math.round(docHeight)}}` : ''}>{children}</ScrollPane>` : '<SmoothScroll>{children}</SmoothScroll>'}${
           domSync
             ? `
-        {/* the DOM-to-WebGL twins the site runs: every section box is drawn again as a WebGL quad on its own rect (Ufx) */}
+        {/* the DOM-to-WebGL twins the site runs: every section box is drawn again as a WebGL quad on its own rect (Ufx).
+            Without the site's captured program this draws nothing and says so in the report: Ufx: no captured program. */}
         <UfxOverlay targets={['.dea-section', '.dea-header']} />`
             : ''
         }
@@ -820,11 +952,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
   files['app/page.tsx'] = `import Scene from '../components/Scene';
 import PageContent from '../components/PageContent';
+import KitErrorBoundary from '../components/KitErrorBoundary';
 
 export default function HomePage() {
   return (
     <>
-      <Scene />
+      {/* the scene can fail; the page cannot (Round 75): a WebGL or runtime error lands in the boundary, not on the H1 */}
+      <KitErrorBoundary>
+        <Scene />
+      </KitErrorBoundary>
       <PageContent />
     </>
   );

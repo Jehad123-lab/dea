@@ -46,7 +46,22 @@ export function createReplay(canvas, data, options = {}) {
   const gl = canvas.getContext(doc.version === 2 ? 'webgl2' : 'webgl', attrs);
   if (!gl) throw new Error('WebGL' + (doc.version === 2 ? '2' : '') + ' is not available in this browser');
   const errors = [];
-  const fail = (m) => { if (errors.length < 50) errors.push(m); };
+  // Round 75: same rule as the editable rebuild (runner.ts): say each distinct error once, and expose the list on a dev server.
+  // No backslashes in here: the file is a String.raw template.
+  const dev =
+    options.dev != null
+      ? Boolean(options.dev)
+      : typeof location !== 'undefined' &&
+        (location.hostname === 'localhost' || location.hostname === '0.0.0.0' || location.hostname === '[::1]' ||
+          location.hostname.indexOf('127.') === 0 || (location.search || '').indexOf('deadev') >= 0);
+  const said = new Set();
+  let playerApi = null;
+  const publish = () => { if (dev && typeof window !== 'undefined' && playerApi) { try { window.__deaKit = playerApi; } catch (e) {} } };
+  const fail = (m) => {
+    if (errors.length < 50) errors.push(m);
+    if (!said.has(m)) { said.add(m); try { console.warn('[dea kit] ' + m); } catch (e) {} }
+    publish();
+  };
   const ext = {};
   for (const n of doc.extensions.concat(['EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'WEBGL_color_buffer_float', 'OES_texture_float_linear'])) ext[n] = ext[n] || gl.getExtension(n);
   const objs = new Map();
@@ -443,6 +458,11 @@ export function createReplay(canvas, data, options = {}) {
   let frame = holdLast ? R - 1 : 0;
   let raf = 0;
   let unlisten = null;
+  let running = false;
+  let bad = 0;
+  let fatal = null;
+  let contextLost = false;
+  const MAX_BAD = 30;
   let lastAbs = -1; // the frame played last (ping-pong render targets need the frames to alternate)
   const step = () => {
     if (!t0) t0 = performance.now();
@@ -464,7 +484,7 @@ export function createReplay(canvas, data, options = {}) {
     lastAbs = f;
     frame = holdLast ? R - 1 : f >= SB ? frame : (f + 1) % R;
   };
-  return {
+  const api = {
     gl,
     doc,
     errors,
@@ -473,7 +493,31 @@ export function createReplay(canvas, data, options = {}) {
     tape,
     scrollTape,
     start() {
-      const tick = () => { step(); raf = requestAnimationFrame(tick); };
+      if (running) return api;
+      running = true;
+      bad = 0;
+      fatal = null;
+      const tick = () => {
+        if (!running) return;
+        // the next frame is booked first: a throw costs this frame, never the loop (Round 75)
+        raf = requestAnimationFrame(tick);
+        try {
+          step();
+          bad = 0;
+        } catch (e) {
+          bad++;
+          fail('frame skipped (' + bad + ' in a row): ' + ((e && e.message) || String(e)));
+          if (bad >= MAX_BAD) {
+            fatal = (e && e.message) || String(e);
+            api.stop();
+            try { canvas.style.visibility = 'hidden'; } catch (x) {}
+            try {
+              if (typeof window !== 'undefined' && typeof CustomEvent === 'function')
+                window.dispatchEvent(new CustomEvent('dea-kit-fatal', { detail: { message: fatal, errors: errors.slice(0, 50) } }));
+            } catch (x) {}
+          }
+        }
+      };
       raf = requestAnimationFrame(tick);
       if (options.listen !== false && typeof window !== 'undefined' && (inputs.length || tape || scrollTape)) {
         // real pointer, touch and scroll drive the measured uniforms; the drawing buffer keeps the recorded size
@@ -489,7 +533,23 @@ export function createReplay(canvas, data, options = {}) {
         unlisten = () => { for (const [n, f] of L) removeEventListener(n, f); };
       }
     },
-    stop() { cancelAnimationFrame(raf); if (unlisten) unlisten(); unlisten = null; },
+    stop() {
+      running = false;
+      bad = 0;
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      if (unlisten) unlisten();
+      unlisten = null;
+    },
+    get running() { return running; },
+    get fatal() { return fatal; },
+    get contextLost() { return contextLost; },
+    /** the live inputs as they are now */
+    getInput() {
+      const o = { x: live.x, y: live.y, scroll: live.scroll, width: live.width, height: live.height };
+      if (live.wheelSeen) o.wheel = live.wheel;
+      return o;
+    },
     /** uniforms that follow live input, and a way to drive them: x, y (0..1 of the window), scroll (px), width, height */
     inputs,
     setInput,
@@ -507,6 +567,24 @@ export function createReplay(canvas, data, options = {}) {
       for (const d of P.draws) { const k = d.frame + ':' + d.cmd; if (on) skipDraw.delete(k); else skipDraw.add(k); }
     },
   };
+  playerApi = api;
+  publish();
+  // Round 75: a lost context is prevented and said, so the browser can give it back; a replay is a recording, so the honest
+  // next step is a remount (the cached capture.json is still there), not a guessed rebuild
+  try {
+    canvas.addEventListener('webglcontextlost', (e) => {
+      try { e.preventDefault(); } catch (x) {}
+      contextLost = true;
+      api.stop();
+      fail('WebGL context lost: the replay is stopped until the browser restores it');
+      try { if (typeof window !== 'undefined' && typeof CustomEvent === 'function') window.dispatchEvent(new CustomEvent('dea-kit-contextlost')); } catch (x) {}
+    }, false);
+    canvas.addEventListener('webglcontextrestored', () => {
+      contextLost = false;
+      fail('WebGL context restored: the replay canvas is empty; mount it again to replay the capture');
+    }, false);
+  } catch (x) {}
+  return api;
 }
 
 /** Mount the replay into an element: a canvas sized and placed like the site's own canvas. Returns a stop function. */

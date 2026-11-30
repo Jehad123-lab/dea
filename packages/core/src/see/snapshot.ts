@@ -96,6 +96,28 @@ export async function takeSnapshot(page: Page): Promise<PageSnapshot> {
 
     const probes: Record<string, unknown> = {
       three: safe(() => w.__THREE__),
+      // Round 75: is this three.js scene drawn through React Three Fiber? R3F marks every object it creates with __r3f, and
+      // three's own devtools hook hands DEA the scene objects, so the mark is read on the real objects, not guessed from a
+      // string. The R3F renderer also names itself on React's devtools hook.
+      r3f: safe(() => {
+        const scenes = D.three?.scenes ?? [];
+        const seen = new Set<unknown>();
+        const marked = (o: any, depth: number): boolean => {
+          if (!o || depth > 4 || seen.has(o) || seen.size > 600) return false;
+          seen.add(o);
+          if (o.__r3f) return true;
+          const ch = o.children;
+          if (Array.isArray(ch)) for (const c of ch) if (marked(c, depth + 1)) return true;
+          return false;
+        };
+        for (const sc of scenes) if (marked(sc, 0)) return true;
+        const rs = D.react?.renderers ?? [];
+        return rs.some((r: any) => /fiber|three/i.test(String(r?.packageName ?? ''))) ? true : null;
+      }),
+      // Svelte's own global (it sets __svelte only in some builds), and the scope class a compiled component puts on its
+      // elements (`svelte-1abc2de`), which production builds ship too
+      svelte: safe(() => Object.keys(w).some((k) => k.startsWith('__svelte'))),
+      svelteClasses: q('[class*="svelte-"]'),
       gsap: safe(() => w.gsap?.version),
       gsapVersions: safe(() => (Array.isArray(w.gsapVersions) ? w.gsapVersions.slice(0, 5) : null)),
       tweenMax: safe(() => w.TweenMax?.version),
