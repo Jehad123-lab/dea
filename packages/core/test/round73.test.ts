@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { gridAdvice, gridFlagLine, gridVariantOpts } from '../src/extract/index.ts';
+import { shaderNames, TEXT_SHADER } from '../src/replay/graph.ts';
 
 describe('Round 73: grid lines build the whole kit at the finer grid', () => {
   it('16 x 1.5 = 24 and 16 x 2 = 32, for every stand-in (proxyGrid), no per-key gridScale', () => {
@@ -26,5 +27,15 @@ describe('Round 73: the --stand-in-grid override is logged', () => {
     expect(gridFlagLine(16, { grid: 24, made: '2026-11-30' })).toBe("stand-in grid: 16 cells (--stand-in-grid); this page's cost run of 2026-11-30 advised 24");
     expect(gridFlagLine(24, { grid: 24, made: '2026-11-30' })).toContain('advised the same');
     expect(gridFlagLine(32, null)).toBe('stand-in grid: 32 cells (--stand-in-grid)');
+  });
+});
+
+describe('Round 73: shaderNames reads whole sampler and varying names', () => {
+  it('igloo.inc program 290: tNumbers, not "s"; TEXT_SHADER now sees it', () => {
+    const fs =
+      'precision highp float;\nuniform sampler2D tNumbers;\nuniform highp sampler2D uGlyphAtlas;\nvarying vec2 vUv;\nin highp vec3 vNormal;\nuniform sampler2D tMap;';
+    expect(shaderNames(fs)).toEqual(['tNumbers', 'uGlyphAtlas', 'vUv', 'vNormal', 'tMap']);
+    expect(TEXT_SHADER.test(shaderNames(fs).join(' '))).toBe(true);
+    expect(TEXT_SHADER.test(shaderNames('uniform sampler2D tMap;\nvarying vec2 vUv;').join(' '))).toBe(false);
   });
 });
