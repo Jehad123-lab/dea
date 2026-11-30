@@ -445,6 +445,21 @@ export function gridVariantOpts(base: number, scale: number): { proxyGrid: numbe
   return { proxyGrid: Math.max(2, Math.round(base * scale)) };
 }
 
+/**
+ * Round 76: the self-check name of a rendered frame. __replay, __rebuild and __scene are the kit's own views (a cost variant
+ * also names its folder); any other program parameter is a shader module drawn alone (a module preview). Round 73 labelled
+ * every program parameter a module preview, so the (a) and (b) frames were exempt from the black/white/flat errors
+ */
+export function frameName(p: { program?: unknown; rebuildBase?: unknown }): string {
+  if (p.program == null) return 'kit';
+  const prog = String(p.program);
+  if (prog.startsWith('__')) {
+    const base = typeof p.rebuildBase === 'string' ? p.rebuildBase.replace(/^\.\.\//, '').replace(/\/$/, '') : '';
+    return base ? `${prog.slice(2)} (${base})` : prog.slice(2);
+  }
+  return `${prog}${MODULE_PREVIEW}`;
+}
+
 /** Round 73: the log line when --stand-in-grid is given, naming the grid this page's cost run advised, if any */
 export function gridFlagLine(flag: number, cached: { grid: number; made: string } | null): string {
   const advice = cached
@@ -1139,7 +1154,10 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
   else if (opts.ownAssetsGrid != null && texGrid !== opts.ownAssetsGrid) say(`--own-assets-grid ${opts.ownAssetsGrid}: using ${texGrid} (2-64)`);
   // Round 52: --own-assets-cost-only scores the cost variants alone (and implies --own-assets-cost)
   const costOnly = Boolean(opts.ownAssetsCostOnly && opts.ownAssets);
-  if (opts.ownAssetsCostOnly && !opts.ownAssets) say('--own-assets-cost-only does nothing without --own-assets: ignored');
+  // Round 76: cost-only without --own-assets used to say "ignored" and then run a full extraction (69.5 s, a real-asset kit);
+  // the user asked for the cost lines only, so stop before any work
+  if (opts.ownAssetsCostOnly && !opts.ownAssets)
+    throw new Error('--own-assets-cost-only needs --own-assets (it scores what the --own-assets stand-ins cost); nothing was run');
   if (costOnly) say('--own-assets-cost-only: scoring the cost variants from the cached recording; the other stages are skipped');
   if (opts.ownAssetsCost && !opts.ownAssets)
     say('--own-assets-cost does nothing without --own-assets (it scores what the --own-assets placeholders cost): ignored');
@@ -2098,7 +2116,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
         lastErr = r.error;
         lastPng = r.png;
         // Round 73: a program parameter is a shader module drawn alone (helper: not a graph pass), and its frame says so
-        renderedFrames.push({ name: p.program != null ? `${String(p.program)}${MODULE_PREVIEW}` : 'kit', png: r.png, ...(r.error ? { error: r.error } : {}) });
+        renderedFrames.push({ name: frameName(p), png: r.png, ...(r.error ? { error: r.error } : {}) });
         lastCmp = await compareImages(cmp, original, r.png, uiMask);
         return lastCmp.similarity;
       };
