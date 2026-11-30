@@ -869,11 +869,13 @@ export default class KitErrorBoundary extends Component<Props, State> {
   componentDidMount() {
     window.addEventListener('dea-kit-fatal', this.onFatal as EventListener);
     window.addEventListener('dea-kit-contextlost', this.onLost as EventListener);
+    window.addEventListener('dea-kit-contextrestored', this.onRestored as EventListener);
   }
 
   componentWillUnmount() {
     window.removeEventListener('dea-kit-fatal', this.onFatal as EventListener);
     window.removeEventListener('dea-kit-contextlost', this.onLost as EventListener);
+    window.removeEventListener('dea-kit-contextrestored', this.onRestored as EventListener);
   }
 
   onFatal = (e: Event) => {
@@ -882,8 +884,13 @@ export default class KitErrorBoundary extends Component<Props, State> {
   };
 
   onLost = () => {
-    // a lost context is not fatal (the runner rebuilds the graph when the browser gives it back): say it, keep the page
+    // a lost context is not the end (the runner rebuilds the graph when the browser gives it back): show the still, and
+    // clear it again on dea-kit-contextrestored
     this.setState({ error: 'WebGL context lost: waiting for the browser to restore it' });
+  };
+
+  onRestored = () => {
+    this.setState((s) => (s.error && s.error.indexOf('context lost') >= 0 ? { error: null } : s));
   };
 
   componentDidCatch(e: unknown) {

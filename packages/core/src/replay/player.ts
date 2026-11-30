@@ -506,7 +506,7 @@ export function createReplay(canvas, data, options = {}) {
           bad = 0;
         } catch (e) {
           bad++;
-          fail('frame skipped (' + bad + ' in a row): ' + ((e && e.message) || String(e)));
+          fail('frame skipped: ' + ((e && e.message) || String(e)));
           if (bad >= MAX_BAD) {
             fatal = (e && e.message) || String(e);
             api.stop();

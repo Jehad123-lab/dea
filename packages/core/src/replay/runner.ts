@@ -1056,7 +1056,8 @@ export function createRebuild(canvas, data, options = {}) {
           bad = 0;
         } catch (e) {
           bad++;
-          fail('frame skipped (' + bad + ' in a row): ' + ((e && e.message) || String(e)));
+          // the same failure said once, however many frames it lasts (the count is on the fatal line)
+          fail('frame skipped: ' + ((e && e.message) || String(e)));
           if (bad >= MAX_BAD) fatalStop('stopped after ' + bad + ' bad frames in a row: ' + ((e && e.message) || String(e)));
         }
       };
@@ -1127,6 +1128,10 @@ export function createRebuild(canvas, data, options = {}) {
   };
   const onRestored = () => {
     contextLost = false;
+    // the page can stop showing its "waiting for the context" state: the loop is about to run again
+    try {
+      if (typeof window !== 'undefined' && typeof CustomEvent === 'function') window.dispatchEvent(new CustomEvent('dea-kit-contextrestored'));
+    } catch (x) {}
     if (options.onContextRestored) {
       try { options.onContextRestored(api.getInput()); return; } catch (e) { fail('context restored, but rebuilding failed: ' + ((e && e.message) || String(e))); }
     }
