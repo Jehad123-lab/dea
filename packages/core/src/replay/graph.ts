@@ -1009,13 +1009,16 @@ export function postImageTextures(doc: CaptureDoc, bin: Uint8Array): { passes: n
 }
 
 /** Round 70: a shader that draws text from a glyph atlas (MSDF/SDF fonts, digit and character sheets) */
-export const TEXT_SHADER = /(msdf|sdf|glyph|font|digit|char|letter|atlas)/i;
+export const TEXT_SHADER = /(msdf|sdf|glyph|font|digit|char|letter|atlas|num|score)/i;
 
 /**
  * Round 70: images that text programs sample (glyph and digit atlases). Under --own-assets a 32x32 colour grid turns them into
  * solid quads (igloo.inc's numbers sections ended the intro on white blocks), so they stay as recorded, like lookup tables.
  */
-export function textAtlasTextures(doc: CaptureDoc, bin: Uint8Array): { textures: number[]; programs: number[] } {
+export function textAtlasTextures(
+  doc: CaptureDoc,
+  bin: Uint8Array,
+): { textures: number[]; programs: number[]; skipped: Array<{ program: number; uniform: string; tex: number; why: string }> } {
   const written = new Set<number>();
   for (const f of doc.snap.framebuffers) for (const a of f.atts) if (a.tex) written.add(a.tex);
   const textProg = new Set<number>();
@@ -1026,8 +1029,23 @@ export function textAtlasTextures(doc: CaptureDoc, bin: Uint8Array): { textures:
     if (TEXT_SHADER.test(names) || /median\s*\(/.test(fs)) textProg.add(p.id);
   }
   const tex = new Set<number>();
-  for (const d of listDraws(doc, bin)) if (textProg.has(d.program)) for (const i of d.inputs) if (!written.has(i.tex)) tex.add(i.tex);
-  return { textures: [...tex].sort((a, b) => a - b), programs: [...textProg].sort((a, b) => a - b) };
+  // Round 72: a text-looking sampler whose texture holds no uploaded bytes (igloo.inc's tNumbers on program 403: a cleared
+  // 32x1024 data texture) is not an atlas; it is named in the log instead of silently left out
+  const uploaded = new Set<number>();
+  for (const T of doc.snap.textures) if ((T.levels ?? []).some((L) => (L as { o?: number }).o != null)) uploaded.add(T.id);
+  const skipped: Array<{ program: number; uniform: string; tex: number; why: string }> = [];
+  for (const d of listDraws(doc, bin))
+    if (textProg.has(d.program))
+      for (const i of d.inputs) {
+        if (written.has(i.tex)) continue;
+        if (!uploaded.has(i.tex)) {
+          if (!skipped.some((s) => s.program === d.program && s.tex === i.tex))
+            skipped.push({ program: d.program, uniform: i.uniform, tex: i.tex, why: 'no uploaded bytes (a cleared or rendered data texture)' });
+          continue;
+        }
+        tex.add(i.tex);
+      }
+  return { textures: [...tex].sort((a, b) => a - b), programs: [...textProg].sort((a, b) => a - b), skipped };
 }
 
 export function placeholderTextures(doc: CaptureDoc, bin: Uint8Array, info?: { lookups: number }, grid = TEX_GRID, keep?: ReadonlySet<number>): number {

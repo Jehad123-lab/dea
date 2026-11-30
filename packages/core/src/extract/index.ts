@@ -322,10 +322,29 @@ export function gridAdvice(shipped: number | null, cost: Array<{ what: string; c
   const near = lines.filter((l) => l.gain >= top - 0.2).sort((a, b) => (a.kb ?? a.grid) - (b.kb ?? b.grid) || a.grid - b.grid)[0];
   const f = (l: { grid: number; gain: number; kb: number | null }) =>
     `${l.grid} cells ${l.gain >= 0 ? '+' : ''}${l.gain.toFixed(1)}${l.kb != null ? ` (${l.kb >= 0 ? '+' : ''}${l.kb} KB)` : ''}`;
-  const all = lines.map(f).join(', ');
+  // Round 72: a grid line the budget dropped is named, so "pays" is never claimed over an unmeasured grid without saying so
+  const unmeasured = cost
+    .filter((c) => c.skipped)
+    .map((c) => /on a (\d+)-cell grid/.exec(c.what)?.[1])
+    .filter((g): g is string => g != null)
+    .map((g) => `${g} cells: not measured (budget)`);
+  const all = [...lines.map(f), ...unmeasured].join(', ');
   return near.gain >= 0.5
     ? `stand-in grid: ${all}; ${near.grid} cells pays on this site: --stand-in-grid ${near.grid} ships it (now ${current})`
     : `stand-in grid: ${all}; none gains 0.5, keep ${current} cells`;
+}
+
+/** Round 72: the extract.md line for the text atlases */
+export function atlasText(a: {
+  textures: number[];
+  programs: number[];
+  skipped: Array<{ program: number; uniform: string; tex: number; why: string }>;
+}): string {
+  const kept = a.textures.length
+    ? `text atlases kept as recorded: ${a.textures.length} image${a.textures.length === 1 ? '' : 's'} (${a.textures.join(', ')}) sampled by ${a.programs.length} text program${a.programs.length === 1 ? '' : 's'} (${a.programs.join(', ')})`
+    : 'text atlases kept as recorded: none';
+  const sk = a.skipped.map((s) => `${s.uniform} on program ${s.program} (image ${s.tex}): ${s.why}`).join('; ');
+  return sk ? `${kept}; skipped ${sk}` : kept;
 }
 
 /** Round 71: the cache key of a page's advised stand-in grid (one per page, viewport and section; the latest cost run wins) */
@@ -618,6 +637,8 @@ export interface ReplayInfo {
     ownCost?: Array<{ what: string; canvas: number | null; page: number; skipped?: string }>;
     /** Round 67: the uniform ramps the kit plays (its timeline), or why there are none */
     ramps?: RampSummary;
+    /** Round 72: images kept as recorded because text programs sample them (glyph/digit atlases), and the ones left out */
+    textAtlases?: { textures: number[]; programs: number[]; skipped: Array<{ program: number; uniform: string; tex: number; why: string }> };
   };
 }
 
@@ -1479,6 +1500,8 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
       let ownCostVariants: Array<{ what: string; build: () => RbFiles; note?: (f: RbFiles) => string }> = [];
       // Round 67: the kit's uniform-ramp timeline, written to extract.json and extract.md (they never mentioned ramps)
       let rampSummary: RampSummary | null = null;
+      // Round 72: the text atlases kept as recorded, for extract.json and extract.md (Round 70 only logged them)
+      let atlasInfo: ReturnType<typeof textAtlasTextures> | null = null;
       // Round 71: --stand-in-grid, or the grid this page's cost run advised (read before the rebuild)
       let standInGrid: number | undefined = opts.standInGrid;
       if (recording) {
@@ -1602,6 +1625,8 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
             // Round 70: glyph and digit atlases stay as recorded (a colour grid made igloo.inc's numbers solid white quads)
             const atlas = textAtlasTextures(recDoc as CaptureDoc, binU8);
             placeholders = placeholderTextures(rbDoc, rbBin, lookupInfo, texGrid, new Set(atlas.textures));
+            atlasInfo = atlas.textures.length || atlas.skipped.length ? atlas : null;
+            for (const sk of atlas.skipped) say(`text atlas skipped: ${sk.uniform} on program ${sk.program} (image ${sk.tex}): ${sk.why}`);
             if (atlas.textures.length)
               say(
                 `text atlases kept as recorded: ${atlas.textures.length} image${atlas.textures.length === 1 ? '' : 's'} (${atlas.textures.join(', ')}) sampled by ${atlas.programs.length} text program${atlas.programs.length === 1 ? '' : 's'} (${atlas.programs.join(', ')})`,
@@ -1766,14 +1791,22 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
             // Round 65: lusion.co's real-meshes line holds +1.5 but all 100 stand-ins read one buffer: which objects hold it
             // Round 67: each key goes by the draws it owns (44, 44, 4, 4, 4 on lusion.co): "object 1" was 44 draws, not one
             const split = costDrawSplit(rb.stats.standIns ?? []);
-            const shippedCost = {
-              standIns: rb.stats.standIns ?? [],
-              bytes: JSON.stringify(compactFrames(packed.pipeline)).length + packed.bin.byteLength,
+            // Round 72: the byte baseline is a variant built the same way with no finer grid (built once, never scored). Against the
+            // shipped kit's bytes the 24-cell line quoted +227 KB where the real kit grew 139 KB
+            let baseline: { standIns: StandInInfo[]; bytes: number } | null = null;
+            const baselineCost = () => {
+              if (!baseline) {
+                const f = variant(false, false, undefined, texGrid, undefined, true)();
+                baseline = { standIns: f.standIns ?? [], bytes: f.pipeline.length + f.data.byteLength };
+              }
+              return baseline;
             };
+            // Round 72: the label uses the grid the variants scale from (--stand-in-grid or this page's advised grid), not 16
+            const gridBase = standInGrid ?? PROXY_GRID;
             const gridLine = (keys: string[], scale: number, label: string) => ({
-              what: `${label} on a ${Math.round(PROXY_GRID * scale)}-cell grid (${scale}x finer)`,
+              what: `${label} on a ${Math.round(gridBase * scale)}-cell grid (${scale}x finer)`,
               build: variant(false, false, undefined, texGrid, undefined, true, { gridScale: { draws: keys, scale } }),
-              note: (f: RbFiles) => gridCost(keys, shippedCost, { standIns: f.standIns ?? [], bytes: f.pipeline.length + f.data.byteLength }).line,
+              note: (f: RbFiles) => gridCost(keys, baselineCost(), { standIns: f.standIns ?? [], bytes: f.pipeline.length + f.data.byteLength }).line,
             });
             const drawLines = split
               ? [
@@ -1799,6 +1832,11 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                         },
                       ]
                     : []),
+                ]
+              : [];
+            // Round 72: the grid lines go first (about 30 s each): at a 100 s budget the 32-cell line was the first one dropped
+            const gridLines = split
+              ? [
                   // Round 67: 24 and 32 cells side by side, each with the vertices and bytes it adds, so the grid can be chosen
                   gridLine(
                     split.top.map((t) => t.draw),
@@ -1813,6 +1851,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                 ]
               : [];
             ownCostVariants = [
+              ...gridLines,
               { what: "the site's real images, stand-in meshes", build: variant(true, false) },
               // Round 65: scored right after the real-images line, so the budget reaches them
               ...drawLines,
@@ -1835,7 +1874,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
               },
               // Round 62: the biggest mesh's stand-in on a 1.5x finer grid, a measurement for the grid-size decision (not shipped)
               ...costMeshSplit(rb.stats.standIns ?? [], 1).map((m) => ({
-                what: `the ${m.vertices}-vertex mesh's stand-in on a ${Math.round(PROXY_GRID * 1.5)}-cell grid (1.5x finer, measurement only; ${m.program})`,
+                what: `the ${m.vertices}-vertex mesh's stand-in on a ${Math.round((standInGrid ?? PROXY_GRID) * 1.5)}-cell grid (1.5x finer, measurement only; ${m.program})`,
                 build: variant(false, false, undefined, texGrid, undefined, true, { gridScale: { buf: m.buf, scale: 1.5 } }),
               })),
               // Round 40: which material's stand-ins cost the points: the site's meshes for one material at a time
@@ -1896,7 +1935,15 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
             clocks: new Set((recDoc.animate ?? []).map((a) => `${a.frame}|${a.cmd}`)).size
               ? new Set(rb.pipeline.clocks.map((x) => `${x.program}|${x.uniform}`)).size || 1
               : 0,
-            rebuild: { canvas: null, page: null, kept: false, stats: rb.stats, errors: [], ...(rampSummary ? { ramps: rampSummary } : {}) },
+            rebuild: {
+              canvas: null,
+              page: null,
+              kept: false,
+              stats: rb.stats,
+              errors: [],
+              ...(rampSummary ? { ramps: rampSummary } : {}),
+              ...(atlasInfo ? { textAtlases: atlasInfo } : {}),
+            },
             boot: bootInfo(recDoc.boot),
             ...(scrollFit && recDoc.scroll
               ? {
@@ -2776,6 +2823,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                   ...(replay.rebuild.ownCost?.length ? { ownCost: replay.rebuild.ownCost } : {}),
                   // Round 68: Round 67 computed this and never wrote it (the projection lists fields one by one)
                   ...(replay.rebuild.ramps ? { ramps: replay.rebuild.ramps } : {}),
+                  ...(replay.rebuild.textAtlases ? { textAtlases: replay.rebuild.textAtlases } : {}),
                 }
               : null,
           }
@@ -3138,6 +3186,7 @@ function renderExtractMd(o: {
             ...(r.rebuild.ownCost?.length ? [`- ${ownCostLine(r.rebuild.canvas ?? null, r.rebuild.ownCost)}`] : []),
             // Round 68: the kit's timeline in extract.md itself (Round 67 put it in the CLI summary only)
             ...(r.rebuild.ramps ? [`- ${rampsText(r.rebuild.ramps)}`] : []),
+            ...(r.rebuild.textAtlases ? [`- ${atlasText(r.rebuild.textAtlases)}`] : []),
           ]
         : []),
       '',
