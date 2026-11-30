@@ -1015,6 +1015,14 @@ export const TEXT_SHADER = /(msdf|sdf|glyph|font|digit|char|letter|atlas|num|sco
  * Round 70: images that text programs sample (glyph and digit atlases). Under --own-assets a 32x32 colour grid turns them into
  * solid quads (igloo.inc's numbers sections ended the intro on white blocks), so they stay as recorded, like lookup tables.
  */
+/**
+ * Round 73: the sampler and varying names a shader declares. The name is the last word before ';'. Round 70's regex let a
+ * greedy \w* eat the name, so the group took its last letter (tNumbers -> s)
+ */
+export function shaderNames(src: string): string[] {
+  return [...src.matchAll(/\b(?:uniform\s+(?:\w+\s+)?sampler2D|(?:flat\s+)?(?:varying|in)\s+(?:\w+\s+)?\w+)\s+(\w+)\s*;/g)].map((m) => m[1]);
+}
+
 export function textAtlasTextures(
   doc: CaptureDoc,
   bin: Uint8Array,
@@ -1025,7 +1033,9 @@ export function textAtlasTextures(
   for (const p of doc.snap.programs) {
     const fs = p.shaders.map((s) => s.src).join('\n');
     // the uniform and varying names are the evidence: a sampler or varying named like a glyph/font/digit atlas
-    const names = [...fs.matchAll(/\b(?:uniform\s+sampler2D|varying|in)\s+\w*\s*(\w+)\s*;/g)].map((m) => m[1]).join(' ');
+    // Round 73: the name is the last word before ';'. The old /...\s+\w*\s*(\w+)/ let \w* eat the name, so the group took
+    // its last letter (tNumbers -> s) and TEXT_SHADER never saw a sampler name; only median( found text programs
+    const names = shaderNames(fs).join(' ');
     if (TEXT_SHADER.test(names) || /median\s*\(/.test(fs)) textProg.add(p.id);
   }
   const tex = new Set<number>();

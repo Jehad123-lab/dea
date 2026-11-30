@@ -52,7 +52,7 @@ import type { InspectOptions } from '../see/inspect.ts';
 import type { NetworkSummary } from '../see/network.ts';
 import { currentTimings, overBudget, type StageTiming, Timings, type TimingsDoc, timed, withTimings } from '../timings.ts';
 import { analyzeArchitecture, renderArchitectureMd, researchArchitecture, type TeardownHint } from './architecture.ts';
-import { checkFrames, type FrameCheckReport, frameStats, type RebuildDecision, renderFrameCheckMd, shouldRebuild } from './framecheck.ts';
+import { checkFrames, type FrameCheckReport, frameStats, MODULE_PREVIEW, type RebuildDecision, renderFrameCheckMd, shouldRebuild } from './framecheck.ts';
 import { type FullPageResult, type PageStopsResult, pageStopsMd, readFullPage, scorePageStops, stopsSheet } from './fullpage.ts';
 import {
   type HeroLayout,
@@ -432,6 +432,25 @@ export function gridCost(
     bytes,
     line: `stand-in vertices ${before} -> ${after} (${after >= before ? '+' : ''}${after - before}), kit ${bytes >= 0 ? '+' : '-'}${kb} KB`,
   };
+}
+
+/**
+ * Round 73: the cost run's grid lines build the whole kit at the finer grid, exactly what --stand-in-grid N ships, so the
+ * score and the bytes they quote are the shipped kit's. Building only some keys finer (Round 67) made a mixed kit that packs
+ * less well (lusion.co: +227 KB quoted, +139.4 KB shipped)
+ */
+export function gridVariantOpts(base: number, scale: number): { proxyGrid: number } {
+  return { proxyGrid: Math.max(2, Math.round(base * scale)) };
+}
+
+/** Round 73: the log line when --stand-in-grid is given, naming the grid this page's cost run advised, if any */
+export function gridFlagLine(flag: number, cached: { grid: number; made: string } | null): string {
+  const advice = cached
+    ? cached.grid === flag
+      ? `; this page's cost run of ${cached.made} advised the same`
+      : `; this page's cost run of ${cached.made} advised ${cached.grid}`
+    : '';
+  return `stand-in grid: ${flag} cells (--stand-in-grid)${advice}`;
 }
 
 /** Round 63: the cache key of a page's tuning (one per page, viewport and section; the latest full run wins) */
@@ -1633,6 +1652,12 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
               );
           }
           // Round 71: the stand-in grid: --stand-in-grid, else the grid this page's last cost run advised, else 16
+          const flagGrid = standInGrid;
+          if (opts.ownAssets && flagGrid != null) {
+            // Round 73: say when the flag wins, and what this page's cost run advised (helper: the override was silent)
+            const cached = cache ? await readGrid(cache, gridKey(url, vp, opts.section ?? null)).catch(() => null) : null;
+            say(gridFlagLine(flagGrid, cached));
+          }
           if (opts.ownAssets && standInGrid == null && cache) {
             const cached = await readGrid(cache, gridKey(url, vp, opts.section ?? null)).catch(() => null);
             if (cached) {
@@ -1753,6 +1778,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                   folds?: 'flip' | 'drop';
                   standInCells?: 'grid' | 'adaptive';
                   gridScale?: { buf?: number; draws?: string[]; scale: number };
+                  proxyGrid?: number;
                   keepTex?: ReadonlySet<number>;
                   realDraws?: string[];
                 } = {},
@@ -1805,7 +1831,9 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
             const gridBase = standInGrid ?? PROXY_GRID;
             const gridLine = (keys: string[], scale: number, label: string) => ({
               what: `${label} on a ${Math.round(gridBase * scale)}-cell grid (${scale}x finer)`,
-              build: variant(false, false, undefined, texGrid, undefined, true, { gridScale: { draws: keys, scale } }),
+              // Round 73: the whole kit at the finer grid, as --stand-in-grid ships it. A mixed kit (3 keys finer, 2 at the base)
+              // packs less well: lusion.co's 24-cell line quoted +227 KB where the shipped 24-cell kit grew 139.4 KB
+              build: variant(false, false, undefined, texGrid, undefined, true, gridVariantOpts(gridBase, scale)),
               note: (f: RbFiles) => gridCost(keys, baselineCost(), { standIns: f.standIns ?? [], bytes: f.pipeline.length + f.data.byteLength }).line,
             });
             const drawLines = split
@@ -2023,7 +2051,8 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
         renderError ??= r.error;
         lastErr = r.error;
         lastPng = r.png;
-        renderedFrames.push({ name: String(p.program ?? 'kit'), png: r.png, ...(r.error ? { error: r.error } : {}) });
+        // Round 73: a program parameter is a shader module drawn alone (helper: not a graph pass), and its frame says so
+        renderedFrames.push({ name: p.program != null ? `${String(p.program)}${MODULE_PREVIEW}` : 'kit', png: r.png, ...(r.error ? { error: r.error } : {}) });
         lastCmp = await compareImages(cmp, original, r.png, uiMask);
         return lastCmp.similarity;
       };
