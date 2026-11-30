@@ -288,15 +288,15 @@ export function createMaterial(overrides = {}) {
     transparent: true,
     uniforms: {
       morphTexture: { value: null }, // no texture was bound when DEA watched
-      uProgress: { value: 1 }, // float: not seen: a guess
-      uProgress2: { value: 1 }, // float: not seen: a guess
-      uColor1: { value: new THREE.Vector3(0, 0, 0) }, // vec3: not seen: a guess
-      uColor2: { value: new THREE.Vector3(0, 0, 0) }, // vec3: not seen: a guess
+      uProgress: { value: 0.9236 }, // float: ✔ last value seen on the site (live trace), set by App3D-d68cb154.js:6376:368 (assigns .value); uploaded by App3D-d68cb154.js:3701:8613 ($b.fb [as setValue])
+      uProgress2: { value: 0.9371 }, // float: ✔ last value seen on the site (live trace), set by App3D-d68cb154.js:3701:8613 ($b.fb [as setValue])
+      uColor1: { value: new THREE.Vector3(0.6376, 0.6724, 0.7682) }, // vec3: ✔ last value seen on the site (live trace), set by App3D-d68cb154.js:3701:9047 ($b.mb [as setValue])
+      uColor2: { value: new THREE.Vector3(0.4287, 0.4678, 0.5711) }, // vec3: ✔ last value seen on the site (live trace), set by App3D-d68cb154.js:3701:9047 ($b.mb [as setValue])
       tMap: { value: null }, // no texture was bound when DEA watched
       tTriangles: { value: null }, // no texture was bound when DEA watched
       tNoise: { value: null }, // no texture was bound when DEA watched
       uTriangleAlpha: { value: 1 }, // float: not seen: a guess
-      uAlpha: { value: 1 }, // float: not seen: a guess
+      uAlpha: { value: 1 }, // float: ✔ last value seen on the site (live trace), set by App3D-d68cb154.js:3701:8613 ($b.fb [as setValue])
       ...overrides,
     },
   });
@@ -304,7 +304,8 @@ export function createMaterial(overrides = {}) {
 
 /** What moves each uniform on the site. Apply every frame with update(material, state). */
 export const drivers = {
-
+  uProgress: {"kind":"clock","perSecond":0.0022,"r2":0.9942}, // ≈ inferred from the live trace (values against clock, scroll, pointer)
+  uProgress2: {"kind":"clock","perSecond":0.0018,"r2":0.9937}, // ≈ inferred from the live trace (values against clock, scroll, pointer)
 };
 
 /** state: { time (s), scrollY (px), pointer: { x, y } (px), width, height } */

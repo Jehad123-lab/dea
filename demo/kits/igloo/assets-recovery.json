@@ -1,0 +1,567 @@
+{
+  "checked": 69,
+  "verified": 66,
+  "missing": 0,
+  "corrupt": 0,
+  "fetched": 0,
+  "recovered": 3,
+  "unrecoverable": 0,
+  "skipped": 0,
+  "bytesFetched": 32770,
+  "ms": 474,
+  "changed": true,
+  "files": [
+    {
+      "file": "assets/network/001-mountain.drc",
+      "url": "https://www.igloo.inc/assets/geometries/mountain.drc",
+      "kind": "model-bin",
+      "status": "verified",
+      "bytes": 11846,
+      "expected": 11846
+    },
+    {
+      "file": "assets/network/002-igloo_outline.drc",
+      "url": "https://www.igloo.inc/assets/geometries/igloo/igloo_outline.drc",
+      "kind": "model-bin",
+      "status": "verified",
+      "bytes": 20334,
+      "expected": 20334
+    },
+    {
+      "file": "assets/network/003-ground.drc",
+      "url": "https://www.igloo.inc/assets/geometries/ground.drc",
+      "kind": "model-bin",
+      "status": "verified",
+      "bytes": 18861,
+      "expected": 18861
+    },
+    {
+      "file": "assets/network/004-igloo.drc",
+      "url": "https://www.igloo.inc/assets/geometries/igloo.drc",
+      "kind": "model-bin",
+      "status": "verified",
+      "bytes": 222834,
+      "expected": 222834
+    },
+    {
+      "file": "assets/network/005-blurrytext.drc",
+      "url": "https://www.igloo.inc/assets/geometries/blurrytext.drc",
+      "kind": "model-bin",
+      "status": "verified",
+      "bytes": 1187,
+      "expected": 1187
+    },
+    {
+      "file": "assets/network/006-patch.drc",
+      "url": "https://www.igloo.inc/assets/geometries/igloo/patch.drc",
+      "kind": "model-bin",
+      "status": "verified",
+      "bytes": 240,
+      "expected": 240
+    },
+    {
+      "file": "assets/network/007-igloo_cage.drc",
+      "url": "https://www.igloo.inc/assets/geometries/igloo/igloo_cage.drc",
+      "kind": "model-bin",
+      "status": "verified",
+      "bytes": 5732,
+      "expected": 5732
+    },
+    {
+      "file": "assets/network/008-floor.drc",
+      "url": "https://www.igloo.inc/assets/geometries/floor.drc",
+      "kind": "model-bin",
+      "status": "verified",
+      "bytes": 40738,
+      "expected": 40738
+    },
+    {
+      "file": "assets/network/009-background_shapes.drc",
+      "url": "https://www.igloo.inc/assets/geometries/cubes/background_shapes.drc",
+      "kind": "model-bin",
+      "status": "verified",
+      "bytes": 669,
+      "expected": 669
+    },
+    {
+      "file": "assets/network/010-shattered_ring2.drc",
+      "url": "https://www.igloo.inc/assets/geometries/shattered_ring2.drc",
+      "kind": "model-bin",
+      "status": "verified",
+      "bytes": 43550,
+      "expected": 43550
+    },
+    {
+      "file": "assets/network/011-smoke_trail.drc",
+      "url": "https://www.igloo.inc/assets/geometries/smoke_trail.drc",
+      "kind": "model-bin",
+      "status": "verified",
+      "bytes": 4126,
+      "expected": 4126
+    },
+    {
+      "file": "assets/network/012-blurrytext_cylinder.drc",
+      "url": "https://www.igloo.inc/assets/geometries/blurrytext_cylinder.drc",
+      "kind": "model-bin",
+      "status": "verified",
+      "bytes": 5571,
+      "expected": 5571
+    },
+    {
+      "file": "assets/network/013-shattered_ring_smoke.drc",
+      "url": "https://www.igloo.inc/assets/geometries/shattered_ring_smoke.drc",
+      "kind": "model-bin",
+      "status": "verified",
+      "bytes": 10263,
+      "expected": 10263
+    },
+    {
+      "file": "assets/network/014-intro_particles.drc",
+      "url": "https://www.igloo.inc/assets/geometries/intro_particles.drc",
+      "kind": "model-bin",
+      "status": "verified",
+      "bytes": 2069,
+      "expected": 2069
+    },
+    {
+      "file": "assets/network/015-ceilingsmoke.drc",
+      "url": "https://www.igloo.inc/assets/geometries/ceilingsmoke.drc",
+      "kind": "model-bin",
+      "status": "verified",
+      "bytes": 13717,
+      "expected": 13717
+    },
+    {
+      "file": "assets/network/016-pudgy.drc",
+      "url": "https://www.igloo.inc/assets/geometries/pudgy.drc",
+      "kind": "model-bin",
+      "status": "verified",
+      "bytes": 30606,
+      "expected": 30606
+    },
+    {
+      "file": "assets/network/017-overpass_logo.drc",
+      "url": "https://www.igloo.inc/assets/geometries/overpass_logo.drc",
+      "kind": "model-bin",
+      "status": "verified",
+      "bytes": 14534,
+      "expected": 14534
+    },
+    {
+      "file": "assets/network/018-frost-datatexture.ktx2",
+      "url": "https://www.igloo.inc/assets/images/frost-datatexture.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 134781,
+      "expected": 134781
+    },
+    {
+      "file": "assets/network/019-blue-8-128-rgb.ktx2",
+      "url": "https://www.igloo.inc/assets/images/noises/blue-8-128-rgb.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 50420,
+      "expected": 50420
+    },
+    {
+      "file": "assets/network/020-IBMPlexMono-Medium-datatexture.ktx2",
+      "url": "https://www.igloo.inc/assets/fonts/IBMPlexMono-Medium-datatexture.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 110330,
+      "expected": 110330
+    },
+    {
+      "file": "assets/network/021-close-datatexture.ktx2",
+      "url": "https://www.igloo.inc/assets/images/ui/close-datatexture.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 826,
+      "expected": 826
+    },
+    {
+      "file": "assets/network/022-logo-datatexture.ktx2",
+      "url": "https://www.igloo.inc/assets/images/ui/logo-datatexture.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 2130,
+      "expected": 2130
+    },
+    {
+      "file": "assets/network/023-sound-datatexture.ktx2",
+      "url": "https://www.igloo.inc/assets/images/ui/sound-datatexture.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 4405,
+      "expected": 4405
+    },
+    {
+      "file": "assets/network/024-arrow-datatexture.ktx2",
+      "url": "https://www.igloo.inc/assets/images/ui/arrow-datatexture.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 1574,
+      "expected": 1574
+    },
+    {
+      "file": "assets/network/025-perlin-datatexture.ktx2",
+      "url": "https://www.igloo.inc/assets/images/perlin-datatexture.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 3789,
+      "expected": 3789
+    },
+    {
+      "file": "assets/network/026-wind_noise.ktx2",
+      "url": "https://www.igloo.inc/assets/images/wind_noise.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 18158,
+      "expected": 18158
+    },
+    {
+      "file": "assets/network/027-cube_scene.ktx2",
+      "url": "https://www.igloo.inc/assets/images/cubes/cube_scene.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 41384,
+      "expected": 41384
+    },
+    {
+      "file": "assets/network/028-triangles_tiling.ktx2",
+      "url": "https://www.igloo.inc/assets/images/igloo/triangles_tiling.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 47616,
+      "expected": 47616
+    },
+    {
+      "file": "assets/network/029-bokeh.ktx2",
+      "url": "https://www.igloo.inc/assets/images/bokeh.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 21582,
+      "expected": 21582
+    },
+    {
+      "file": "assets/network/030-dot_pattern.ktx2",
+      "url": "https://www.igloo.inc/assets/images/cubes/dot_pattern.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 725,
+      "expected": 725
+    },
+    {
+      "file": "assets/network/031-scroll-datatexture.ktx2",
+      "url": "https://www.igloo.inc/assets/images/scroll-datatexture.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 1286436,
+      "expected": 1286436
+    },
+    {
+      "file": "assets/network/032-igloo_scene.ktx2",
+      "url": "https://www.igloo.inc/assets/images/igloo/igloo_scene.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 14484,
+      "expected": 14484
+    },
+    {
+      "file": "assets/network/033-clouds_noise.ktx2",
+      "url": "https://www.igloo.inc/assets/images/clouds_noise.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 25373,
+      "expected": 25373
+    },
+    {
+      "file": "assets/network/034-medium_32.ktx2",
+      "url": "https://www.igloo.inc/assets/images/volumes/medium_32.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 45330,
+      "expected": 45330
+    },
+    {
+      "file": "assets/network/035-x_64.ktx2",
+      "url": "https://www.igloo.inc/assets/images/volumes/x_64.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 318476,
+      "expected": 318476
+    },
+    {
+      "file": "assets/network/036-peachesbody_64.ktx2",
+      "url": "https://www.igloo.inc/assets/images/volumes/peachesbody_64.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 836620,
+      "expected": 836620
+    },
+    {
+      "file": "assets/network/037-visit-datatexture.ktx2",
+      "url": "https://www.igloo.inc/assets/images/ui/visit-datatexture.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 844,
+      "expected": 844
+    },
+    {
+      "file": "assets/network/038-mosaic.ktx2",
+      "url": "https://www.igloo.inc/assets/images/mosaic.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 1089,
+      "expected": 1089
+    },
+    {
+      "file": "assets/network/039-ground_color.ktx2",
+      "url": "https://www.igloo.inc/assets/images/igloo/ground_color.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 625325,
+      "expected": 625325
+    },
+    {
+      "file": "assets/network/040-ground_sansigloo_color.ktx2",
+      "url": "https://www.igloo.inc/assets/images/igloo/ground_sansigloo_color.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 628793,
+      "expected": 628793
+    },
+    {
+      "file": "assets/network/041-mountain_color.ktx2",
+      "url": "https://www.igloo.inc/assets/images/igloo/mountain_color.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 591988,
+      "expected": 591988
+    },
+    {
+      "file": "assets/network/042-ground_glow.ktx2",
+      "url": "https://www.igloo.inc/assets/images/igloo/ground_glow.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 213732,
+      "expected": 213732
+    },
+    {
+      "file": "assets/network/043-igloo_exploded_color.ktx2",
+      "url": "https://www.igloo.inc/assets/images/igloo/igloo_exploded_color.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 842242,
+      "expected": 842242
+    },
+    {
+      "file": "assets/network/044-igloo_color.ktx2",
+      "url": "https://www.igloo.inc/assets/images/igloo/igloo_color.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 533374,
+      "expected": 533374
+    },
+    {
+      "file": "assets/network/045-numbers-datatexture.ktx2",
+      "url": "https://www.igloo.inc/assets/images/numbers-datatexture.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 13540,
+      "expected": 13540
+    },
+    {
+      "file": "assets/network/046-blurrytext_atlas.ktx2",
+      "url": "https://www.igloo.inc/assets/images/cubes/blurrytext_atlas.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 7781,
+      "expected": 7781
+    },
+    {
+      "file": "assets/network/047-shapes_blurred.ktx2",
+      "url": "https://www.igloo.inc/assets/images/shapes_blurred.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 38936,
+      "expected": 38936
+    },
+    {
+      "file": "assets/network/048-bg.png",
+      "url": "https://www.igloo.inc/assets/images/cubes/bg.png",
+      "kind": "image",
+      "status": "recovered",
+      "bytes": 1803,
+      "detail": "0 bytes; fetched again without cache (1803 bytes, image)"
+    },
+    {
+      "file": "assets/network/049-cubes_env.exr",
+      "url": "https://www.igloo.inc/assets/images/cubes_env.exr",
+      "kind": "exr",
+      "status": "verified",
+      "bytes": 259130,
+      "expected": 259130
+    },
+    {
+      "file": "assets/network/050-floor_color.ktx2",
+      "url": "https://www.igloo.inc/assets/images/floor_color.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 629652,
+      "expected": 629652
+    },
+    {
+      "file": "assets/network/051-shattered_ring.drc",
+      "url": "https://www.igloo.inc/assets/geometries/shattered_ring.drc",
+      "kind": "model-bin",
+      "status": "verified",
+      "bytes": 40703,
+      "expected": 40703
+    },
+    {
+      "file": "assets/network/052-numbers.ktx2",
+      "url": "https://www.igloo.inc/assets/images/igloo/numbers.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 4862,
+      "expected": 4862
+    },
+    {
+      "file": "assets/network/053-advect.png",
+      "url": "https://www.igloo.inc/assets/images/cubes/advect.png",
+      "kind": "image",
+      "status": "recovered",
+      "bytes": 27467,
+      "detail": "0 bytes; fetched again without cache (27467 bytes, image)"
+    },
+    {
+      "file": "assets/network/054-perlin-datatexture.png",
+      "url": "https://www.igloo.inc/assets/images/perlin-datatexture.png",
+      "kind": "image",
+      "status": "recovered",
+      "bytes": 3500,
+      "detail": "0 bytes; fetched again without cache (3500 bytes, image)"
+    },
+    {
+      "file": "assets/network/055-pudgy_dark_color.ktx2",
+      "url": "https://www.igloo.inc/assets/images/pudgy_dark_color.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 128889,
+      "expected": 128889
+    },
+    {
+      "file": "assets/network/056-caustics.ktx2",
+      "url": "https://www.igloo.inc/assets/images/caustics.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 2419,
+      "expected": 2419
+    },
+    {
+      "file": "assets/network/057-cube1.drc",
+      "url": "https://www.igloo.inc/assets/geometries/cubes/cube1.drc",
+      "kind": "model-bin",
+      "status": "verified",
+      "bytes": 28025,
+      "expected": 28025
+    },
+    {
+      "file": "assets/network/058-cube3.drc",
+      "url": "https://www.igloo.inc/assets/geometries/cubes/cube3.drc",
+      "kind": "model-bin",
+      "status": "verified",
+      "bytes": 40339,
+      "expected": 40339
+    },
+    {
+      "file": "assets/network/059-overpass_logo_dark_color.ktx2",
+      "url": "https://www.igloo.inc/assets/images/overpass_logo_dark_color.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 182030,
+      "expected": 182030
+    },
+    {
+      "file": "assets/network/060-shattered_ring2_color.ktx2",
+      "url": "https://www.igloo.inc/assets/images/shattered_ring2_color.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 228809,
+      "expected": 228809
+    },
+    {
+      "file": "assets/network/061-shattered_ring_color.ktx2",
+      "url": "https://www.igloo.inc/assets/images/shattered_ring_color.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 218729,
+      "expected": 218729
+    },
+    {
+      "file": "assets/network/062-shattered_ring_ao.ktx2",
+      "url": "https://www.igloo.inc/assets/images/shattered_ring_ao.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 17010,
+      "expected": 17010
+    },
+    {
+      "file": "assets/network/063-shattered_ring2_ao.ktx2",
+      "url": "https://www.igloo.inc/assets/images/shattered_ring2_ao.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 17943,
+      "expected": 17943
+    },
+    {
+      "file": "assets/network/064-cube1_roughness.ktx2",
+      "url": "https://www.igloo.inc/assets/images/cubes/cube1_roughness.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 236683,
+      "expected": 236683
+    },
+    {
+      "file": "assets/network/065-overpass_logo_color.ktx2",
+      "url": "https://www.igloo.inc/assets/images/cubes/overpass_logo_color.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 233248,
+      "expected": 233248
+    },
+    {
+      "file": "assets/network/066-cube3_roughness.ktx2",
+      "url": "https://www.igloo.inc/assets/images/cubes/cube3_roughness.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 240240,
+      "expected": 240240
+    },
+    {
+      "file": "assets/network/067-pudgy_color.ktx2",
+      "url": "https://www.igloo.inc/assets/images/cubes/pudgy_color.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 183042,
+      "expected": 183042
+    },
+    {
+      "file": "assets/network/068-cube3_normal.ktx2",
+      "url": "https://www.igloo.inc/assets/images/cubes/cube3_normal.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 1134430,
+      "expected": 1134430
+    },
+    {
+      "file": "assets/network/069-cube1_normal.ktx2",
+      "url": "https://www.igloo.inc/assets/images/cubes/cube1_normal.ktx2",
+      "kind": "ktx2",
+      "status": "verified",
+      "bytes": 1077177,
+      "expected": 1077177
+    }
+  ]
+}

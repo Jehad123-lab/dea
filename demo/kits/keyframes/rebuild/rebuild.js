@@ -149,6 +149,7 @@ function createScrollTape(info) {
 export async function loadPipeline(base = './rebuild/') {
   const root = new URL(base, location.href);
   const fetchGz = async (name) => {
+    // the demo build serves data.bin and pipeline.json gzipped (demo/build.mjs); fall back to the plain file
     if (typeof DecompressionStream !== 'undefined') {
       const gz = await fetch(new URL(`${name}.gz`, root)).catch(() => null);
       if (gz && gz.ok && gz.body) return new Response(gz.body.pipeThrough(new DecompressionStream('gzip')));
@@ -191,6 +192,14 @@ export function createRebuild(canvas, data, options = {}) {
     delete p.framesCompact;
   }
   const bin = data.bin;
+  // Round 64: a stand-in array, either JSON numbers or an { o, n } run in data.bin
+  const proxyArr = (x, T) => {
+    if (Array.isArray(x)) return new T(x);
+    const ab = bin instanceof ArrayBuffer ? bin : bin.buffer;
+    const base = bin instanceof ArrayBuffer ? 0 : bin.byteOffset;
+    // a view when aligned (data.bin is 4-byte aligned by packProxies), a copy otherwise
+    return (base + x.o) % 4 === 0 ? new T(ab, base + x.o, x.n) : new T(ab.slice(base + x.o, base + x.o + x.n * 4));
+  };
   const errors = [];
   const fail = (m) => { if (errors.length < 50) errors.push(m); };
   const at = p.attrs || {};
@@ -574,11 +583,14 @@ export function createRebuild(canvas, data, options = {}) {
       // its other vertex attributes averaged per cluster; normals from the faces and zero UVs only where the site had none
       geo = new THREE.BufferGeometry();
       const posName = (step.attrs.find((a) => !a.div && a.type === 0x1406 && a.size >= 3) || { name: 'position' }).name;
-      geo.setAttribute(posName, new THREE.BufferAttribute(new Float32Array(step.proxy.pos), 3));
+      // Round 64: the arrays are { o, n } runs in data.bin (rebuild.ts packProxies); kits made before Round 64 have JSON arrays
+      const pos = proxyArr(step.proxy.pos, Float32Array);
+      geo.setAttribute(posName, new THREE.BufferAttribute(pos, 3));
       if (posName !== 'position') geo.setAttribute('position', geo.getAttribute(posName));
-      const nv = step.proxy.pos.length / 3;
-      geo.setIndex(new THREE.BufferAttribute(nv > 65535 ? new Uint32Array(step.proxy.idx) : new Uint16Array(step.proxy.idx), 1));
-      for (const [name, A] of Object.entries(step.proxy.attrs || {})) geo.setAttribute(name, new THREE.BufferAttribute(new Float32Array(A.data), A.size));
+      const nv = pos.length / 3;
+      const idx = proxyArr(step.proxy.idx, Uint32Array);
+      geo.setIndex(new THREE.BufferAttribute(nv > 65535 ? idx : Uint16Array.from(idx), 1));
+      for (const [name, A] of Object.entries(step.proxy.attrs || {})) geo.setAttribute(name, new THREE.BufferAttribute(proxyArr(A.data, Float32Array), A.size));
       if (!geo.getAttribute('normal')) geo.computeVertexNormals();
       if (!geo.getAttribute('uv')) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(nv * 2), 2));
       mode = 4;

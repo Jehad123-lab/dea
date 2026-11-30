@@ -1,8 +1,8 @@
 {
   "schema": "dea.evidence/1",
   "url": "https://threejs.org/examples/webgl_animation_keyframes.html",
-  "runId": "20261127-153353-threejs-org-4c5df8d6",
-  "madeAt": "2026-11-27T15:35:58.230Z",
+  "runId": "20261129-203007-threejs-org-6ec03d79",
+  "madeAt": "2026-11-29T20:30:58.688Z",
   "mode": "quick",
   "machine": "linux · 2 CPUs · 3 GB",
   "counts": {
@@ -17,7 +17,7 @@
       "area": "run",
       "claim": "The reference screenshot is the settled site (no loader visible).",
       "label": "Verified",
-      "measurement": "no loader element was visible at the reference (81 s after load)",
+      "measurement": "no loader element was visible at the reference (62 s after load)",
       "coverage": "complete",
       "limitations": [
         "a loader that does not use a recognisable element would not be seen"
@@ -28,18 +28,18 @@
       "area": "scene",
       "claim": "The capture replay draws the recorded frame the site drew.",
       "label": "Verified",
-      "measurement": "canvas 100%, page 98.8% against the reference; 10 recorded frame(s), 10 passes, 790 draws, 14 programs, 47.2 MB",
+      "measurement": "canvas 100%, page 99.9% against the reference; 2 recorded frame(s), 2 passes, 158 draws, 14 programs, 47.2 MB",
       "coverage": "partial",
       "limitations": [
         "a replay of one held frame scores near 100% by construction: it shows the recording plays back, not that motion or input is understood",
         "scored, but the recorded bytes are not in the kit (--own-assets)"
       ],
       "data": {
-        "canvas": 0.9999550323853736,
-        "page": 0.9882210500910851,
-        "frames": 10,
-        "passes": 10,
-        "draws": 790,
+        "canvas": 0.9999517051338921,
+        "page": 0.99878712330844,
+        "frames": 2,
+        "passes": 2,
+        "draws": 158,
         "programs": 14
       }
     },
@@ -48,16 +48,16 @@
       "area": "scene",
       "claim": "The editable three.js rebuild draws the same picture as the capture replay.",
       "label": "Verified",
-      "measurement": "canvas 79.9%, page 87.4% against the reference; 79.9% against the replay",
+      "measurement": "canvas 89.1%, page 94.2% against the reference; 89.1% against the replay",
       "coverage": "partial",
       "limitations": [
         "one frame: the same caveat as the replay",
         "--own-assets: images are placeholders and big meshes are coarse stand-ins (or boxes), so this score is lower by design"
       ],
       "data": {
-        "canvas": 0.7990479434386032,
-        "page": 0.8740040149207219,
-        "vsReplay": 0.7990199652330267
+        "canvas": 0.891109559661172,
+        "page": 0.9418323639176809,
+        "vsReplay": 0.8910960515981388
       }
     },
     {
@@ -75,15 +75,15 @@
       "area": "boot",
       "claim": "No shader was being linked just before the reference.",
       "label": "Verified",
-      "measurement": "first canvas 413 ms, first draw 446 ms, last link 2810 ms, 17 programs",
+      "measurement": "first canvas 1138 ms, first draw 1167 ms, last link 3517 ms, 17 programs",
       "coverage": "complete",
       "limitations": [
         "timings are from a machine with a software renderer; their order is real, their size is not a desktop's"
       ],
       "data": {
-        "firstCanvasMs": 413,
-        "firstDrawMs": 446,
-        "lastLinkMs": 2810,
+        "firstCanvasMs": 1138,
+        "firstDrawMs": 1167,
+        "lastLinkMs": 3517,
         "programs": 17,
         "linkingNearReference": 0
       }
@@ -92,22 +92,6 @@
   "unknowns": [
     {
       "id": "unknown.1",
-      "topic": "The first screen of the rebuild is 24.4% similar",
-      "missing": "Layout, meshes or images outside the shader are not rebuilt.",
-      "follows": [],
-      "next": [
-        {
-          "why": "wait longer for the intro before the reference screenshot",
-          "command": "dea extract https://threejs.org/examples/webgl_animation_keyframes.html --reference-ms 120000"
-        },
-        {
-          "why": "read the values and drivers of every uniform",
-          "command": "dea trace https://threejs.org/examples/webgl_animation_keyframes.html --ms 30000"
-        }
-      ]
-    },
-    {
-      "id": "unknown.2",
       "topic": "No live GSAP timelines were captured",
       "missing": "Either the site animates without GSAP, or its intro tweens had finished before DEA read the GSAP instance.",
       "follows": [
@@ -183,18 +167,18 @@
     },
     {
       "path": "pipeline.js",
-      "bytes": 1786,
-      "sha256": "253f8094fad5cc5afd220c2d5effb8125486c9e9078101b1f4b78f16e40b815b"
+      "bytes": 1784,
+      "sha256": "ba8f5b3c9341e49e72655bf5c5db25150b655b4add5ce7eb7be0848f532e3acc"
     },
     {
       "path": "render-graph.md",
-      "bytes": 20390,
-      "sha256": "914acc825e1be58fec1084697166d6278e6d7e8eb567f3b568768eb71da7d5dd"
+      "bytes": 7655,
+      "sha256": "d4431976db2c373f3b19b0faf938ac9a305eefb523ac25edf18748c1bc1ba67f"
     },
     {
       "path": "public/rebuild/pipeline.json",
-      "bytes": 30929902,
-      "sha256": "6e9ffe1d3be0af17e9682aad05272c000afcb69efdee2993167e1dcb82896353"
+      "bytes": 147016,
+      "sha256": "77e22e2ad53cebb7170aeb5e82838e2865acd51b6cc90d9d9dc121196d55bfa2"
     },
     {
       "path": "public/rebuild/shaders/SkyShader-378.vert",
@@ -338,18 +322,18 @@
     },
     {
       "path": "public/rebuild/data.bin",
-      "bytes": 47239012,
-      "sha256": "ee67249329ad45d769c0f6d2da3278f63f8083c058b6b26333257bb1ca340da5"
+      "bytes": 49743992,
+      "sha256": "6af69613dfa7ad78e4e387322d3a3bc0153eb5335e65496a79d1a2928b4eeb4a"
     },
     {
       "path": "rebuild/rebuild.js",
-      "bytes": 60029,
-      "sha256": "a398a552ec59d9f2dd7b75d313696621a9d0a3c556f52fcb13c1d739c8d13caa"
+      "bytes": 64732,
+      "sha256": "3f01bd4337003d761e68be93810909098a2ef3a19ac66042e57d0f1c35e65973"
     },
     {
       "path": "public/scene/scene.glb",
-      "bytes": 65516,
-      "sha256": "79fb09e86129e7aa095a5acb0a1c8e09bba1d9d1041589bdea2db297731a0993"
+      "bytes": 65512,
+      "sha256": "7a619baabb9221811e8656e66ee66fd996dcfce2a958d87feefc58bdb26459aa"
     },
     {
       "path": "scene/scene.js",
@@ -359,12 +343,12 @@
     {
       "path": "scene/scene.md",
       "bytes": 8077,
-      "sha256": "6116f7cd5cef4a15a7b9de389c42804810a7ebe1b5a5f926b51573a81fc76a0a"
+      "sha256": "71833c67daa0ea987f51012cfca8b0c5dbf7f52577e2869b14f1980365754ed2"
     },
     {
       "path": "layout.json",
-      "bytes": 1066,
-      "sha256": "7684d64fdb5a6d8e16cd40588aefc88e476ba1119b74e25a2d8c8d63ce71fd56"
+      "bytes": 1215,
+      "sha256": "d800d242fbfd20f596b57678e26a8ee7cf2d0a173744599ae902303bb518b606"
     },
     {
       "path": "src/Hero.jsx",
@@ -373,8 +357,18 @@
     },
     {
       "path": "rebuild.md",
-      "bytes": 6354,
-      "sha256": "b89d5c401c8aed5ad12a3c4356c0dadcafcf774dda5bc192b92aff848c493d1e"
+      "bytes": 4720,
+      "sha256": "cc8a1bd3bed1a37fc5577e2aedc3c10ac079feb9f6f2a9ac07db6189f1c7591d"
+    },
+    {
+      "path": "architecture.json",
+      "bytes": 1631,
+      "sha256": "7c0e4a86f3a28fdcb31b4bae1bc42fb8d388948238dffcd4498c489bfc0be159"
+    },
+    {
+      "path": "architecture.md",
+      "bytes": 686,
+      "sha256": "c4dd9eeb081cb64e0b886a78e95f224b377bbdbf658eb1ea98129f403d76b024"
     }
   ]
 }

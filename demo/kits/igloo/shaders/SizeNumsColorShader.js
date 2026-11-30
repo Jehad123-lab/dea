@@ -226,7 +226,7 @@ vec4 linearToOutputTexel( vec4 value ) { return ( LinearTransferOETF( value ) );
 
 /** Textures this program samples, with the wrap and filter the site used. */
 export const textures = {
-  tNums: { file: '/textures/5-t33.png', wrap: 'ClampToEdgeWrapping', minFilter: 'LinearFilter', magFilter: 'LinearFilter' }, // placeholder: your own image
+  tNums: { file: '/textures/5-t39.png', wrap: 'ClampToEdgeWrapping', minFilter: 'LinearFilter', magFilter: 'LinearFilter' }, // placeholder: your own image
 };
 
 export function createMaterial(overrides = {}) {
@@ -244,9 +244,9 @@ export function createMaterial(overrides = {}) {
     transparent: true,
     uniforms: {
       morphTexture: { value: null }, // no texture was bound when DEA watched
-      uSize: { value: 1 }, // float: not seen: a guess
+      uSize: { value: 0.1 }, // float: ✔ last value seen on the site (live trace), set by App3D-d68cb154.js:5979:960 (assigns .value); uploaded by App3D-d68cb154.js:3701:8613 ($b.fb [as setValue])
       tNums: { value: tex(textures.tNums) }, // placeholder 280×36: put your own image here
-      uColor: { value: new THREE.Vector3(0, 0, 0) }, // vec3: not seen: a guess
+      uColor: { value: new THREE.Vector3(1, 1, 1) }, // vec3: ✔ last value seen on the site (live trace), set by App3D-d68cb154.js:3701:9047 ($b.mb [as setValue])
       ...overrides,
     },
   });

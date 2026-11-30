@@ -1,0 +1,72 @@
+{
+  "frames": [
+    {
+      "name": "__replay (module preview)"
+    },
+    {
+      "name": "__replay (module preview)"
+    },
+    {
+      "name": "ShaderMaterial (module preview)"
+    },
+    {
+      "name": "__replay (module preview)"
+    },
+    {
+      "name": "__scene (module preview)"
+    },
+    {
+      "name": "__rebuild (module preview)"
+    },
+    {
+      "name": "__rebuild (module preview)"
+    },
+    {
+      "name": "__rebuild (module preview)"
+    }
+  ],
+  "check": {
+    "checked": 8,
+    "ok": false,
+    "findings": [
+      {
+        "name": "ShaderMaterial (module preview)",
+        "code": "white",
+        "severity": "error",
+        "detail": "the frame is white (mean luma 252.9)"
+      },
+      {
+        "name": "__rebuild (module preview)",
+        "code": "stuck",
+        "severity": "warn",
+        "detail": "the same picture as __rebuild (module preview) (0 of 64 bits differ): a frozen clock, a still scene or a frame that did not advance"
+      },
+      {
+        "name": "__rebuild (module preview)",
+        "code": "stuck",
+        "severity": "warn",
+        "detail": "the same picture as __rebuild (module preview) (0 of 64 bits differ): a frozen clock, a still scene or a frame that did not advance"
+      }
+    ],
+    "good": 7,
+    "failed": 0,
+    "stuck": 2,
+    "blank": 1,
+    "ms": 0
+  },
+  "decision": {
+    "rebuild": false,
+    "reasons": [
+      "quick run: the self-check reports but never rebuilds"
+    ]
+  },
+  "after": null,
+  "recovery": {
+    "checked": 60,
+    "verified": 60,
+    "fetched": 0,
+    "recovered": 0,
+    "unrecoverable": 0
+  },
+  "quick": true
+}

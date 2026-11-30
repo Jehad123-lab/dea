@@ -1,10 +1,10 @@
-# Extracted from https://www.igloo.inc (react)
+# Extracted from https://www.igloo.inc/ (react)
 
-> **QUICK MODE: a rough result.** Two recorded frames, no motion decode, no live trace, no parameter sweep, no research, no build check. Run without `--quick` for the full extract and its scores.
+> **QUICK MODE: a rough result.** Two recorded frames, no motion decode, a short live trace (10 s of watching by default, `--trace-ms` for longer), no parameter sweep, no research, no build check. Run without `--quick` for the full extract and its scores.
 
 Made by DEA from what the site actually rendered. ✔ Verified = read from the live page. ≈ Inferred = DEA filled a gap.
 
-> **Provenance.** Source: https://www.igloo.inc · extracted 2026-11-27 with DEA.
+> **Provenance.** Source: https://www.igloo.inc/ · extracted 2026-11-30 with DEA.
 > The shaders, code, fonts, textures and models came from that site and belong to their owners: study them, and swap in your own before you ship anything public.
 
 ## Run it
@@ -19,19 +19,19 @@ npm run dev
 - ✔ `tokens/tokens.css` (CSS variables), `tokens/tailwind.preset.js`, `tokens/tokens.json` (W3C design tokens): colours, fonts, type sizes, durations and easing curves read from the rendered page.
 - No GSAP motion was alive on the page; `motion/keyframes.css` has the CSS motion.
 - ✔ `motion/keyframes.css`: the `@keyframes` the site ships and its transition styles as classes.
-- ✔ `shaders/MousePosProgressProgress2Shader.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for uMousePos, uProgress, uProgress2, uTriangleAlpha, uAlpha.
-- ✔ `shaders/ProgressProgress2Color1Shader.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for uProgress, uProgress2, uColor1, uColor2, uTriangleAlpha, uAlpha.
-- ✔ `shaders/ProgressProgress2NoiseShader.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for uProgress, uProgress2, uTriangleAlpha, uAlpha.
-- ✔ `shaders/ProgressProgress2NoiseShader2.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for uProgress, uProgress2, uTriangleAlpha, uAlpha.
-- ✔ `shaders/MapBlocksColorShader.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for uColor, uColor2, uShow, uRand.
-- ✔ `shaders/MapColorShowShader.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for uColor, uShow, uRand, uActive.
-- ✔ `shaders/Show1Show2MapShader.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for uShow1, uShow2, uColor, uBlink.
-- ✔ `shaders/Show1Show2MapShader2.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for uShow1, uShow2, uColor, uBlink.
-- ✔ `shaders/Show1Show2MapShader3.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for uShow1, uShow2, uColor.
-- ✔ `shaders/Color1Color2IntroColorShader.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for uColor1, uColor2, uIntroColor, uProgress.
-- ✔ `shaders/NoiseNumbersProgressShader.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (points). ≈ Starting values guessed for uProgress, uAlpha.
-- ✔ `shaders/SizeNumsColorShader.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for uSize, uColor.
-- ≈ Placeholders of the same size (your own images go here): `public/textures/1-t27.png`, `public/textures/2-t28.png`, `public/textures/3-t30.png`, `public/textures/4-t29.png`, `public/textures/5-t33.png`
+- ✔ `shaders/MousePosProgressProgress2Shader.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for uTriangleAlpha. ✔ 4 value(s) from the live trace. Drivers: ≈ uMousePos ← a clock: +0.0705 per second (wall time here); ≈ uProgress ← a clock: +0.0022 per second (wall time here); ≈ uProgress2 ← a clock: +0.0018 per second (wall time here).
+- ✔ `shaders/ProgressProgress2Color1Shader.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for uTriangleAlpha. ✔ 5 value(s) from the live trace. Drivers: ≈ uProgress ← a clock: +0.0022 per second (wall time here); ≈ uProgress2 ← a clock: +0.0018 per second (wall time here).
+- ✔ `shaders/ProgressProgress2NoiseShader.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for uTriangleAlpha. ✔ 3 value(s) from the live trace. Drivers: ≈ uProgress ← a clock: +0.0022 per second (wall time here); ≈ uProgress2 ← a clock: +0.0018 per second (wall time here).
+- ✔ `shaders/ProgressProgress2NoiseShader2.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for uTriangleAlpha. ✔ 3 value(s) from the live trace. Drivers: ≈ uProgress ← a clock: +0.0022 per second (wall time here); ≈ uProgress2 ← a clock: +0.0018 per second (wall time here).
+- ✔ `shaders/MapBlocksColorShader.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for uColor2. ✔ 3 value(s) from the live trace.
+- ✔ `shaders/MapColorShowShader.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ✔ 4 value(s) from the live trace.
+- ✔ `shaders/Show1Show2MapShader.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ✔ 4 value(s) from the live trace.
+- ✔ `shaders/Show1Show2MapShader2.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ✔ 4 value(s) from the live trace.
+- ✔ `shaders/Show1Show2MapShader3.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ✔ 3 value(s) from the live trace.
+- ✔ `shaders/Color1Color2IntroColorShader.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ✔ 4 value(s) from the live trace.
+- ✔ `shaders/NoiseNumbersProgressShader.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (points). ≈ Starting values guessed for uAlpha. ✔ 1 value(s) from the live trace. Drivers: ≈ uProgress ← a clock: +0.0072 per second (wall time here).
+- ✔ `shaders/SizeNumsColorShader.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ✔ 2 value(s) from the live trace.
+- ≈ Placeholders of the same size (your own images go here): `public/textures/1-t25.png`, `public/textures/2-t26.png`, `public/textures/3-t28.png`, `public/textures/4-t27.png`, `public/textures/5-t39.png`
 
 ## The site's own frames: (a) capture replay and (b) editable rebuild
 
@@ -40,10 +40,12 @@ Two different things, scored separately. **(a) Capture replay**: the recorded ca
 | | canvas | page | in the kit |
 |---|---|---|---|
 | (a) capture replay | 100% | 100% | no (--own-assets): scored, then removed |
-| (b) editable rebuild (99.5% against (a)) | 99.5% | 99.5% | `rebuild/rebuild.js` + `public/rebuild/` (what the project runs) |
+| (b) editable rebuild (99.6% against (a)) | 99.6% | 99.7% | `rebuild/rebuild.js` + `public/rebuild/` (what the project runs) |
 
 - ✔ (b) `public/rebuild/pipeline.json`: 234 draws in the site's order as 29 RawShaderMaterials (GLSL in `public/rebuild/shaders/`), 6 camera(s), 20 render targets, 24 raw WebGL step(s). three.js reproduces the site's matrices from the camera and model matrix on 196 draw(s).
 - recorded in (b): 0.2 MB of vertex/index buffers and 7.1 MB of texture pixels and simulation start state; --own-assets: images are coarse colour grids and large meshes are stand-ins, 158 mesh(es) are stand-ins (158 coarse shapes, 0 boxes); their bytes are not in the kit. See `rebuild.md`.
+- timeline: 23 uniform ramps on 15 programs play 107.7 s from the recorded moment (85.5 s on a 193.2 s trace), then hold; left out: uAlpha on 4 programs (try --trace-ms 270000); the trace ended at the recorded moment for uIntro
+- text atlases kept as recorded: 5 images (40, 41, 42, 43, 153) sampled by 8 text programs (85, 89, 94, 280, 282, 285, 291, 292); skipped tNumbers on program 291 (image 146): no uploaded bytes (a cleared or rendered data texture)
 
 ✔ DEA recorded 2 consecutive frames of the site's WebGL right before the reference screenshot: every call with its arguments, and every buffer, texture, shader program and render target as it was when the frames began (read back from the GPU). 45.8 MB in `public/replay/`.
 
@@ -51,18 +53,18 @@ Two different things, scored separately. **(a) Capture replay**: the recorded ca
 - ✔ `render-graph.md`: every pass in order, its target, programs, draws, the textures it reads, blend and depth.
 - ≈ Clock uniforms (a value named like time that grew between the frames) advance with real time; everything else replays as recorded, frame after frame. `replay.setUniform(program, name, value)` overrides a value, `replay.setPassEnabled(i, false)` switches a pass off.
 - (a) alone: canvas 100%, page 100%. The project does not run it: it is the reference.
-- ✔ `public/scene/scene.glb` + `scene/scene.js`: 18 mesh(es) read back from the GPU buffers with their model matrices and the camera (from the view and projection uniforms); see `scene/scene.md`. Rendered with a plain material it scores canvas 27.1%: the placement is the site's, the look is in the replay.
-- ≈ --own-assets: 6 uploaded texture(s) in the replay are an 8×8 grid of their own average colours at the same size (tones, no detail); 4 lookup table(s) (colour LUTs, ramps, tiny data textures: the site's code tables, not artwork) are kept as recorded; render targets and geometry are the frames' own.
+- ✔ `public/scene/scene.glb` + `scene/scene.js`: 18 mesh(es) read back from the GPU buffers with their model matrices and the camera (from the view and projection uniforms); see `scene/scene.md`. Rendered with a plain material it scores canvas 27.7%: the placement is the site's, the look is in the replay.
+- ≈ --own-assets: 1 uploaded texture(s) in the replay are an 32×32 grid of their own average colours at the same size (tones, no detail); 4 lookup table(s) (colour LUTs, ramps, tiny data textures: the site's code tables, not artwork) are kept as recorded; render targets and geometry are the frames' own.
 
 ## How close the rebuild is
 
 DEA rendered `preview/index.html` and compared it with the original first screen after its intro (`preview/original.png` vs `preview/final.png`, side by side in `preview/side-by-side.png`). The score is 0.3 colour + 0.35 brightness layout + 0.35 edges, at 96×60.
 
 - Start: 29.2% similar
-- After DEA's own analysis (palette, screen colour, each shader, opacity): 99.5%
-- After research and retry: 99.5% (already 99.5% similar (target 92%))
-- Final parts: colour 99.8%, brightness layout 99.4%, edges 99.4%
-- **Canvas only** (the WebGL picture alone, the site's text hidden; 0.6 × SSIM at three scales + 0.2 × edges + 0.2 × tones): 56.7% at the start → 99.5%; canvas 99.5% (SSIM 99.7%, edges 98.8%, tones 99.5%)
+- After DEA's own analysis (palette, screen colour, each shader, opacity): 99.7%
+- After research and retry: 99.7% (already 99.7% similar (target 92%))
+- Final parts: colour 99.9%, brightness layout 99.6%, edges 99.5%
+- **Canvas only** (the WebGL picture alone, the site's text hidden; 0.6 × SSIM at three scales + 0.2 × edges + 0.2 × tones): 58.1% at the start → 99.6%; canvas 99.6% (SSIM 99.8%, edges 99%, tones 99.5%)
 - Kept parameters: background #a0a5b1, text #111111, font system-ui, size 64, program __rebuild, opacity 1
 - Page environment: DEA answered 8 CPU cores and 8 GB (navigator.hardwareConcurrency, deviceMemory).
 
@@ -82,19 +84,19 @@ Recognised in the decoded pipeline (✔ the evidence), with free sources to lear
 
 What DEA could not fully decode yet, what it knows anyway, its best reconstruction (Inferred), and the next probe that would close the gap.
 
-### G1. 46 uniform starting value(s) are guesses
+### G1. 6 uniform starting value(s) are guesses
 
 **Known**
 
-- ✔ 0 uniform values were read from the live trace.
-- ≈ Guessed: MousePosProgressProgress2Shader.uMousePos, MousePosProgressProgress2Shader.uProgress, MousePosProgressProgress2Shader.uProgress2, MousePosProgressProgress2Shader.uTriangleAlpha, MousePosProgressProgress2Shader.uAlpha, ProgressProgress2Color1Shader.uProgress, ProgressProgress2Color1Shader.uProgress2, ProgressProgress2Color1Shader.uColor1, ProgressProgress2Color1Shader.uColor2, ProgressProgress2Color1Shader.uTriangleAlpha …
+- ✔ 40 uniform values were read from the live trace.
+- ≈ Guessed: MousePosProgressProgress2Shader.uTriangleAlpha, ProgressProgress2Color1Shader.uTriangleAlpha, ProgressProgress2NoiseShader.uTriangleAlpha, ProgressProgress2NoiseShader2.uTriangleAlpha, MapBlocksColorShader.uColor2, NoiseNumbersProgressShader.uAlpha
 
-**Missing:** No live trace was run.
+**Missing:** The trace never saw these set (they belong to programs that did not draw while DEA watched, or are set once before the trace hook).
 
 **Next probe**
 
-- `dea trace https://www.igloo.inc --ms 30000`: watch longer and scroll the whole page so every program draws
-- `dea trace https://www.igloo.inc --break uniform:uMousePos`: pause where one is set and read the caller variables
+- `dea trace https://www.igloo.inc/ --ms 30000`: watch longer and scroll the whole page so every program draws
+- `dea trace https://www.igloo.inc/ --break uniform:uTriangleAlpha`: pause where one is set and read the caller variables
 
 ### G2. No live GSAP timelines were captured
 
@@ -106,14 +108,15 @@ What DEA could not fully decode yet, what it knows anyway, its best reconstructi
 
 **Next probe**
 
-- `dea motion https://www.igloo.inc`: record motion from the first frame and fit curves
-- `dea code https://www.igloo.inc`: read the gsap.to/timeline calls in the code itself
+- `dea motion https://www.igloo.inc/`: record motion from the first frame and fit curves
+- `dea code https://www.igloo.inc/`: read the gsap.to/timeline calls in the code itself
 
 
 ## Where it came from
 
-- design run: 20261127-111954-igloo-inc-e89271cf
+- design run: 20261130-150724-igloo-inc-b6ca53aa
 - motion run: skipped (quick mode)
-- reused from the cache (not observed again in this run): reference + capture (2026-11-27T15:13:24.594Z), design (2026-11-27T11:21:24.029Z), assets (2026-11-27T11:22:17.196Z)
-- assets run: 20261127-112124-igloo-inc-8db37312
+- reused from the cache (not observed again in this run): reference + capture (2026-11-30T15:07:23.789Z), design (2026-11-30T15:08:51.529Z), assets (2026-11-30T15:09:45.609Z)
+- assets run: 20261130-150851-igloo-inc-47e616f7
+- live trace run: 20261130-151039-igloo-inc-d8c89885
 

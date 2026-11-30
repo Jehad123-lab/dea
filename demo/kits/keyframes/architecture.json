@@ -1,0 +1,81 @@
+{
+  "site": "https://threejs.org/examples/webgl_animation_keyframes.html",
+  "stack": [
+    "three.js 187"
+  ],
+  "postChain": [
+    {
+      "index": 1,
+      "target": "screen",
+      "programs": [
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9",
+        "p10",
+        "p11",
+        "p12",
+        "p13",
+        "p14",
+        "p15",
+        "p16",
+        "p17"
+      ],
+      "draws": 79,
+      "inputs": [
+        "t6",
+        "t7",
+        "t8",
+        "t9",
+        "t10",
+        "t11",
+        "t12"
+      ],
+      "targetText": "the screen",
+      "programNames": [
+        "SkyShader",
+        "outline",
+        "alpha_0",
+        "interiors",
+        "alpha",
+        "normal",
+        "normal",
+        "Material_5511",
+        "glass_transp",
+        "glass_transp",
+        "alpha_glass",
+        "alpha_glass",
+        "Material_5518",
+        "Material_5518"
+      ],
+      "inputTexts": [
+        "t6 (256×256 RGBA16F)",
+        "t7 (16×16 0x822f)",
+        "t8 (1024×1024 SRGB8_ALPHA8)",
+        "t9 (512×512 SRGB8_ALPHA8)",
+        "t10 (1024×1024 RGBA8)",
+        "t11 (4096×4096 SRGB8_ALPHA8)",
+        "t12 (12×12 RGBA32F)"
+      ],
+      "role": "scene"
+    }
+  ],
+  "shaderGroups": [],
+  "domSyncDetected": false,
+  "scroll": {
+    "mechanism": "unknown",
+    "wheelRatio": null,
+    "documentHeight": null,
+    "fixedCount": 0,
+    "movingCount": 0,
+    "staticCount": 0,
+    "hasBackgroundTransitions": false
+  },
+  "network": null,
+  "techniques": [],
+  "synthesisNotes": [
+    "Preserve pass order (scene) in modular R3F / Three.js render targets."
+  ]
+}

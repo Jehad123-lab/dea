@@ -2,7 +2,7 @@
 
 A three.js project made from the render graph DEA recorded: each draw is a three.js object with a RawShaderMaterial (the site's GLSL in `shaders/`), a BufferGeometry, a camera and a model matrix; each framebuffer is a WebGLRenderTarget; the passes run in the site's order from `pipeline.json`. Change a uniform, a blend mode, a shader file, the camera, or switch a pass off, and the picture follows.
 
-**Editable rebuild score: canvas 99.5%, page 99.5%** (against the original first screen).
+**Editable rebuild score: canvas 99.6%, page 99.7%** (against the original first screen).
 
 | | |
 |---|---|
@@ -18,52 +18,52 @@ A three.js project made from the render graph DEA recorded: each draw is a three
 
 - recorded: 71 vertex/index buffers, 0.2 MB (the geometry of each draw)
 - recorded: 12 textures, 7.1 MB (image pixels and the starting state of simulation targets)
-- --own-assets: the site's images are an 8×8 grid of their own average colours (lookup tables stay as recorded) and 158 large mesh(es) are stand-ins: 158 coarse shape(s) of at most 16 cells per side, 0 box(es); their bytes are not in the kit
+- --own-assets: the site's images are an 32×32 grid of their own average colours (lookup tables stay as recorded) and 158 large mesh(es) are stand-ins: 158 coarse shape(s) of at most 16 cells per side, 0 box(es); their bytes are not in the kit
 
 ### Stand-ins (158, most vertices first, first 40)
 
 | material | program | draw | instances | shares its buffer with | vertices: site → stand-in | triangles turned back / kept both sides | inputs kept | inputs lost (read as 0) |
 |---|---|---|---|---|---|---|---|---|
-| 4 | program #237 | triangles | - | 11 other draw(s) | 2780 → 495 | 38 / 6 | uv | - |
-| 4 | program #237 | triangles | - | 11 other draw(s) | 2780 → 495 | 38 / 6 | uv | - |
-| 4 | program #237 | triangles | - | 11 other draw(s) | 2780 → 495 | 38 / 6 | uv | - |
-| 6 | program #241 | triangles | - | 11 other draw(s) | 2780 → 495 | 38 / 6 | uv | - |
-| 4 | program #237 | triangles | - | 11 other draw(s) | 2780 → 495 | 38 / 6 | uv | - |
-| 4 | program #237 | triangles | - | 11 other draw(s) | 2780 → 495 | 38 / 6 | uv | - |
-| 4 | program #237 | triangles | - | 11 other draw(s) | 2780 → 495 | 38 / 6 | uv | - |
-| 4 | program #237 | triangles | - | 11 other draw(s) | 2780 → 495 | 38 / 6 | uv | - |
-| 4 | program #237 | triangles | - | 11 other draw(s) | 2780 → 495 | 38 / 6 | uv | - |
-| 6 | program #241 | triangles | - | 11 other draw(s) | 2780 → 495 | 38 / 6 | uv | - |
-| 4 | program #237 | triangles | - | 11 other draw(s) | 2780 → 495 | 38 / 6 | uv | - |
-| 4 | program #237 | triangles | - | 11 other draw(s) | 2780 → 495 | 38 / 6 | uv | - |
-| 3 | program #235 | triangles | - | 5 other draw(s) | 1703 → 412 | 14 / 2 | uv | - |
-| 3 | program #235 | triangles | - | 5 other draw(s) | 1703 → 412 | 14 / 2 | uv | - |
-| 3 | program #235 | triangles | - | 5 other draw(s) | 1703 → 412 | 14 / 2 | uv | - |
-| 3 | program #235 | triangles | - | 5 other draw(s) | 1703 → 412 | 14 / 2 | uv | - |
-| 3 | program #235 | triangles | - | 5 other draw(s) | 1703 → 412 | 14 / 2 | uv | - |
-| 3 | program #235 | triangles | - | 5 other draw(s) | 1703 → 412 | 14 / 2 | uv | - |
-| 1 | program #229 | triangles | - | 139 other draw(s) | 1507 → 324 | 86 / 22 | uv, batchId, emission | - |
-| 1 | program #229 | triangles | - | 139 other draw(s) | 1507 → 324 | 86 / 22 | uv, batchId, emission | - |
-| 1 | program #229 | triangles | - | 139 other draw(s) | 1498 → 345 | 103 / 32 | uv, batchId, emission | - |
-| 1 | program #229 | triangles | - | 139 other draw(s) | 1498 → 345 | 103 / 32 | uv, batchId, emission | - |
-| 1 | program #229 | triangles | - | 139 other draw(s) | 1469 → 332 | 111 / 20 | uv, batchId, emission | - |
-| 1 | program #229 | triangles | - | 139 other draw(s) | 1469 → 332 | 111 / 20 | uv, batchId, emission | - |
-| 1 | program #229 | triangles | - | 139 other draw(s) | 1423 → 282 | 116 / 28 | uv, batchId, emission | - |
-| 1 | program #229 | triangles | - | 139 other draw(s) | 1423 → 282 | 116 / 28 | uv, batchId, emission | - |
-| 1 | program #229 | triangles | - | 139 other draw(s) | 1231 → 143 | 44 / 14 | uv, batchId, emission | - |
-| 1 | program #229 | triangles | - | 139 other draw(s) | 1231 → 143 | 44 / 14 | uv, batchId, emission | - |
-| 1 | program #229 | triangles | - | 139 other draw(s) | 1230 → 139 | 20 / 4 | uv, batchId, emission | - |
-| 1 | program #229 | triangles | - | 139 other draw(s) | 1230 → 139 | 20 / 4 | uv, batchId, emission | - |
-| 1 | program #229 | triangles | - | 139 other draw(s) | 1097 → 210 | 79 / 12 | uv, batchId, emission | - |
-| 1 | program #229 | triangles | - | 139 other draw(s) | 1097 → 210 | 79 / 12 | uv, batchId, emission | - |
-| 1 | program #229 | triangles | - | 139 other draw(s) | 770 → 296 | 55 / 6 | uv, batchId, emission | - |
-| 1 | program #229 | triangles | - | 139 other draw(s) | 770 → 296 | 55 / 6 | uv, batchId, emission | - |
-| 1 | program #229 | triangles | - | 139 other draw(s) | 593 → 289 | 39 / 18 | uv, batchId, emission | - |
-| 1 | program #229 | triangles | - | 139 other draw(s) | 593 → 289 | 39 / 18 | uv, batchId, emission | - |
-| 1 | program #229 | triangles | - | 139 other draw(s) | 582 → 279 | 44 / 12 | uv, batchId, emission | - |
-| 1 | program #229 | triangles | - | 139 other draw(s) | 582 → 280 | 46 / 16 | uv, batchId, emission | - |
-| 1 | program #229 | triangles | - | 139 other draw(s) | 582 → 279 | 44 / 12 | uv, batchId, emission | - |
-| 1 | program #229 | triangles | - | 139 other draw(s) | 582 → 280 | 46 / 16 | uv, batchId, emission | - |
+| 4 | program #271 | triangles | - | 11 other draw(s) | 2780 → 1170 | 33 / 8 | uv | - |
+| 4 | program #271 | triangles | - | 11 other draw(s) | 2780 → 1170 | 33 / 8 | uv | - |
+| 4 | program #271 | triangles | - | 11 other draw(s) | 2780 → 1170 | 33 / 8 | uv | - |
+| 6 | program #275 | triangles | - | 11 other draw(s) | 2780 → 1170 | 33 / 8 | uv | - |
+| 4 | program #271 | triangles | - | 11 other draw(s) | 2780 → 1170 | 33 / 8 | uv | - |
+| 4 | program #271 | triangles | - | 11 other draw(s) | 2780 → 1170 | 33 / 8 | uv | - |
+| 4 | program #271 | triangles | - | 11 other draw(s) | 2780 → 1170 | 33 / 8 | uv | - |
+| 4 | program #271 | triangles | - | 11 other draw(s) | 2780 → 1170 | 33 / 8 | uv | - |
+| 4 | program #271 | triangles | - | 11 other draw(s) | 2780 → 1170 | 33 / 8 | uv | - |
+| 6 | program #275 | triangles | - | 11 other draw(s) | 2780 → 1170 | 33 / 8 | uv | - |
+| 4 | program #271 | triangles | - | 11 other draw(s) | 2780 → 1170 | 33 / 8 | uv | - |
+| 4 | program #271 | triangles | - | 11 other draw(s) | 2780 → 1170 | 33 / 8 | uv | - |
+| 3 | program #269 | triangles | - | 5 other draw(s) | 1703 → 1001 | 16 / 4 | uv | - |
+| 3 | program #269 | triangles | - | 5 other draw(s) | 1703 → 1001 | 16 / 4 | uv | - |
+| 3 | program #269 | triangles | - | 5 other draw(s) | 1703 → 1001 | 16 / 4 | uv | - |
+| 3 | program #269 | triangles | - | 5 other draw(s) | 1703 → 1001 | 16 / 4 | uv | - |
+| 3 | program #269 | triangles | - | 5 other draw(s) | 1703 → 1001 | 16 / 4 | uv | - |
+| 3 | program #269 | triangles | - | 5 other draw(s) | 1703 → 1001 | 16 / 4 | uv | - |
+| 1 | program #263 | triangles | - | 139 other draw(s) | 1507 → 349 | 85 / 20 | uv, batchId, emission | - |
+| 1 | program #263 | triangles | - | 139 other draw(s) | 1507 → 349 | 85 / 20 | uv, batchId, emission | - |
+| 1 | program #263 | triangles | - | 139 other draw(s) | 1498 → 383 | 101 / 26 | uv, batchId, emission | - |
+| 1 | program #263 | triangles | - | 139 other draw(s) | 1498 → 383 | 101 / 26 | uv, batchId, emission | - |
+| 1 | program #263 | triangles | - | 139 other draw(s) | 1469 → 370 | 109 / 22 | uv, batchId, emission | - |
+| 1 | program #263 | triangles | - | 139 other draw(s) | 1469 → 370 | 109 / 22 | uv, batchId, emission | - |
+| 1 | program #263 | triangles | - | 139 other draw(s) | 1423 → 335 | 116 / 24 | uv, batchId, emission | - |
+| 1 | program #263 | triangles | - | 139 other draw(s) | 1423 → 335 | 116 / 24 | uv, batchId, emission | - |
+| 1 | program #263 | triangles | - | 139 other draw(s) | 1231 → 174 | 48 / 18 | uv, batchId, emission | - |
+| 1 | program #263 | triangles | - | 139 other draw(s) | 1231 → 174 | 48 / 18 | uv, batchId, emission | - |
+| 1 | program #263 | triangles | - | 139 other draw(s) | 1230 → 168 | 19 / 4 | uv, batchId, emission | - |
+| 1 | program #263 | triangles | - | 139 other draw(s) | 1230 → 168 | 19 / 4 | uv, batchId, emission | - |
+| 1 | program #263 | triangles | - | 139 other draw(s) | 1097 → 244 | 76 / 12 | uv, batchId, emission | - |
+| 1 | program #263 | triangles | - | 139 other draw(s) | 1097 → 244 | 76 / 12 | uv, batchId, emission | - |
+| 1 | program #263 | triangles | - | 139 other draw(s) | 770 → 331 | 47 / 10 | uv, batchId, emission | - |
+| 1 | program #263 | triangles | - | 139 other draw(s) | 770 → 331 | 47 / 10 | uv, batchId, emission | - |
+| 1 | program #263 | triangles | - | 139 other draw(s) | 593 → 290 | 39 / 16 | uv, batchId, emission | - |
+| 1 | program #263 | triangles | - | 139 other draw(s) | 593 → 290 | 39 / 16 | uv, batchId, emission | - |
+| 1 | program #263 | triangles | - | 139 other draw(s) | 582 → 288 | 42 / 12 | uv, batchId, emission | - |
+| 1 | program #263 | triangles | - | 139 other draw(s) | 582 → 295 | 44 / 14 | uv, batchId, emission | - |
+| 1 | program #263 | triangles | - | 139 other draw(s) | 582 → 288 | 42 / 12 | uv, batchId, emission | - |
+| 1 | program #263 | triangles | - | 139 other draw(s) | 582 → 295 | 44 / 14 | uv, batchId, emission | - |
 
 - instances: how many copies one draw makes (instanced drawing); "-" is a single copy, also for a batched mesh drawn piece by piece (multi-draw)
 - triangles turned back: stand-in triangles that turned over when their corners moved to the cell average and were turned back to face the way the site's did; kept both sides: triangles kept in both windings, the two sides of a thin shell
@@ -75,10 +75,10 @@ A three.js project made from the render graph DEA recorded: each draw is a three
 
 ## Passes
 
-- 21: meshes → render target 1440×900 RGBA16F (tex#499) (6 programs) ≈ 13 draw(s) of geometry with more than two triangles
-- 22: downsample → render target 36×36 RGBA32F (tex#12) (1 program) ≈ a full-screen draw into a target half the size of the previous one
-- 23: points (particles) → render target 1440×900 RGBA16F (tex#499) (9 programs) ≈ 2 draw(s) of gl.POINTS
-- 24: full-screen pass → render target 1440×900 RGBA16F (tex#497) (1 program) ≈ a full-screen draw into a render target
+- 21: meshes → render target 1440×900 RGBA16F (tex#497) (6 programs) ≈ 13 draw(s) of geometry with more than two triangles
+- 22: downsample → render target 36×36 RGBA32F (tex#19) (1 program) ≈ a full-screen draw into a target half the size of the previous one
+- 23: points (particles) → render target 1440×900 RGBA16F (tex#497) (9 programs) ≈ 2 draw(s) of gl.POINTS
+- 24: full-screen pass → render target 1440×900 RGBA16F (tex#499) (1 program) ≈ a full-screen draw into a render target
 - 25: meshes → render target 1440×900 RGBA16F (tex#524) (4 programs) ≈ 6 draw(s) of geometry with more than two triangles
 - 26: bloom / blur → render target 1440×900 RGBA16F (tex#526) (1 program) ≈ bloom or blur names in the program
 - 27: bloom (downsample) → render target 720×450 RGBA16F (tex#530) (1 program) ≈ bloom or blur names in the program

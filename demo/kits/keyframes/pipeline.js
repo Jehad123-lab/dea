@@ -22,7 +22,7 @@ export function createPipeline(renderer, hooks = {}) {
     renderer.render(quadScene, quadCamera);
   };
   const passes = [
-    { target: null, run: () => hooks.scene?.(renderer, { pass: 1, reads: ["t6","t7","t8","t9","t10","t11","t12"] }) }, // pass 1: SkyShader, outline, interiors… → screen (79 draws): draw your scene here
+    { target: null, run: () => hooks.scene?.(renderer, { pass: 1, reads: ["t6","t7","t8","t9","t10","t11","t12"] }) }, // pass 1: SkyShader, outline, alpha_0… → screen (79 draws): draw your scene here
   ];
   return {
     targets,

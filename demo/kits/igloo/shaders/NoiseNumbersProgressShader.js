@@ -222,7 +222,7 @@ export function createMaterial(overrides = {}) {
       morphTexture: { value: null }, // no texture was bound when DEA watched
       tNoise: { value: null }, // no texture was bound when DEA watched
       tNumbers: { value: null }, // no texture was bound when DEA watched
-      uProgress: { value: 1 }, // float: not seen: a guess
+      uProgress: { value: 0.9558 }, // float: ✔ last value seen on the site (live trace), set by App3D-d68cb154.js:6376:368 (assigns .value); uploaded by App3D-d68cb154.js:3701:8613 ($b.fb [as setValue])
       uAlpha: { value: 1 }, // float: not seen: a guess
       ...overrides,
     },
@@ -231,7 +231,7 @@ export function createMaterial(overrides = {}) {
 
 /** What moves each uniform on the site. Apply every frame with update(material, state). */
 export const drivers = {
-
+  uProgress: {"kind":"clock","perSecond":0.0072,"r2":0.9826}, // ≈ inferred from the live trace (values against clock, scroll, pointer)
 };
 
 /** state: { time (s), scrollY (px), pointer: { x, y } (px), width, height } */

@@ -149,6 +149,7 @@ function createScrollTape(info) {
 export async function loadPipeline(base = './rebuild/') {
   const root = new URL(base, location.href);
   const fetchGz = async (name) => {
+    // the demo build serves data.bin and pipeline.json gzipped (demo/build.mjs); fall back to the plain file
     if (typeof DecompressionStream !== 'undefined') {
       const gz = await fetch(new URL(`${name}.gz`, root)).catch(() => null);
       if (gz && gz.ok && gz.body) return new Response(gz.body.pipeThrough(new DecompressionStream('gzip')));
@@ -191,6 +192,14 @@ export function createRebuild(canvas, data, options = {}) {
     delete p.framesCompact;
   }
   const bin = data.bin;
+  // Round 64: a stand-in array, either JSON numbers or an { o, n } run in data.bin
+  const proxyArr = (x, T) => {
+    if (Array.isArray(x)) return new T(x);
+    const ab = bin instanceof ArrayBuffer ? bin : bin.buffer;
+    const base = bin instanceof ArrayBuffer ? 0 : bin.byteOffset;
+    // a view when aligned (data.bin is 4-byte aligned by packProxies), a copy otherwise
+    return (base + x.o) % 4 === 0 ? new T(ab, base + x.o, x.n) : new T(ab.slice(base + x.o, base + x.o + x.n * 4));
+  };
   const errors = [];
   const fail = (m) => { if (errors.length < 50) errors.push(m); };
   const at = p.attrs || {};
@@ -574,11 +583,14 @@ export function createRebuild(canvas, data, options = {}) {
       // its other vertex attributes averaged per cluster; normals from the faces and zero UVs only where the site had none
       geo = new THREE.BufferGeometry();
       const posName = (step.attrs.find((a) => !a.div && a.type === 0x1406 && a.size >= 3) || { name: 'position' }).name;
-      geo.setAttribute(posName, new THREE.BufferAttribute(new Float32Array(step.proxy.pos), 3));
+      // Round 64: the arrays are { o, n } runs in data.bin (rebuild.ts packProxies); kits made before Round 64 have JSON arrays
+      const pos = proxyArr(step.proxy.pos, Float32Array);
+      geo.setAttribute(posName, new THREE.BufferAttribute(pos, 3));
       if (posName !== 'position') geo.setAttribute('position', geo.getAttribute(posName));
-      const nv = step.proxy.pos.length / 3;
-      geo.setIndex(new THREE.BufferAttribute(nv > 65535 ? new Uint32Array(step.proxy.idx) : new Uint16Array(step.proxy.idx), 1));
-      for (const [name, A] of Object.entries(step.proxy.attrs || {})) geo.setAttribute(name, new THREE.BufferAttribute(new Float32Array(A.data), A.size));
+      const nv = pos.length / 3;
+      const idx = proxyArr(step.proxy.idx, Uint32Array);
+      geo.setIndex(new THREE.BufferAttribute(nv > 65535 ? idx : Uint16Array.from(idx), 1));
+      for (const [name, A] of Object.entries(step.proxy.attrs || {})) geo.setAttribute(name, new THREE.BufferAttribute(proxyArr(A.data, Float32Array), A.size));
       if (!geo.getAttribute('normal')) geo.computeVertexNormals();
       if (!geo.getAttribute('uv')) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(nv * 2), 2));
       mode = 4;
@@ -630,7 +642,7 @@ export function createRebuild(canvas, data, options = {}) {
     obj.frustumCulled = false;
     obj.matrixAutoUpdate = false;
     obj.matrixWorldAutoUpdate = false;
-    if (step.model) obj.matrixWorld.fromArray(bl && bl.step.model ? lerpV(step.model, bl.step.model, bl.w) : step.model);
+    if (step.model) obj.matrixWorld.fromArray(bl && bl.step.model ? lerpM(step.model, bl.step.model, bl.w) : step.model);
     obj.matrix.copy(obj.matrixWorld);
     obj.name = (step.sceneNode || 'draw') + ' (frame ' + step.frame + ', call ' + step.cmd + ')';
     step._obj = obj;
@@ -885,6 +897,26 @@ export function createRebuild(canvas, data, options = {}) {
   const scrollTape = options.scroll !== false && SN > 0 ? createScrollTape(options.blend === false ? Object.assign({}, p.scroll, { aligned: false }) : p.scroll) : null;
   let bl = null; // the same step in the next stop's frame and the weight, while a live scroll sits between two stops
   const lerpV = (a, b, w) => (typeof a === 'number' && typeof b === 'number' ? a + (b - a) * w : Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x) => typeof x === 'number') ? a.map((x, j) => x + (b[j] - x) * w) : a);
+  // Round 49: in-between values. A 4x4 block that is an affine matrix in both frames (0, 0, 0 in the last row except a 1)
+  // turns as a rotation (position lerp, quaternion slerp, scale lerp) instead of averaging its numbers, so a bone or a model
+  // half-way through a turn keeps its size; anything else blends number by number
+  const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), pa = new THREE.Vector3(), pb = new THREE.Vector3(), sa = new THREE.Vector3(), sb = new THREE.Vector3(), ma = new THREE.Matrix4(), mb = new THREE.Matrix4();
+  const affine = (a, o) => Math.abs(a[o + 3]) < 1e-6 && Math.abs(a[o + 7]) < 1e-6 && Math.abs(a[o + 11]) < 1e-6 && Math.abs(a[o + 15] - 1) < 1e-6;
+  const lerpMats = (a, b, w, out) => {
+    for (let o = 0; o + 16 <= a.length; o += 16) {
+      let same = true;
+      for (let j = o; j < o + 16; j++) if (a[j] !== b[j]) { same = false; break; }
+      if (same) { for (let j = o; j < o + 16; j++) out[j] = a[j]; continue; }
+      if (affine(a, o) && affine(b, o)) {
+        ma.fromArray(a, o).decompose(pa, qa, sa);
+        mb.fromArray(b, o).decompose(pb, qb, sb);
+        ma.compose(pa.lerp(pb, w), qa.slerp(qb, w), sa.lerp(sb, w)).toArray(out, o);
+      } else for (let j = o; j < o + 16; j++) out[j] = a[j] + (b[j] - a[j]) * w;
+    }
+    for (let j = a.length - (a.length % 16); j < a.length; j++) out[j] = a[j] + (b[j] - a[j]) * w;
+    return out;
+  };
+  const lerpM = (a, b, w) => (Array.isArray(a) && Array.isArray(b) && a.length === 16 && b.length === 16 ? lerpMats(a, b, w, new Array(16)) : lerpV(a, b, w));
   let scrollFrame = false; // the frame being run was recorded with the page scrolled: its values already carry the scroll
   // ---- live mode holds the recorded moment still --------------------------------------------------------------------
   // The recording has two frames so ping-pong simulations keep their read/write order; but values that differ between the
@@ -915,6 +947,17 @@ export function createRebuild(canvas, data, options = {}) {
 
   // ---- steps -----------------------------------------------------------------------------------------------------------
   const clocks = p.clocks || [];
+  const ramps = p.ramps || [];
+  // Round 66: replay/ramps.ts rampAt (linear between samples, held at both ends)
+  const rampAt = (r, ms) => {
+    const t = r.t, v = r.v;
+    if (!t.length) return 0;
+    if (ms <= t[0]) return v[0];
+    if (ms >= t[t.length - 1]) return v[v.length - 1];
+    let lo = 0, hi = t.length - 1;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (t[mid] <= ms) lo = mid; else hi = mid; }
+    return v[lo] + (v[hi] - v[lo]) * ((ms - t[lo]) / (t[hi] - t[lo] || 1));
+  };
   const animate = options.animate !== false;
   const t0 = performance.now();
   const passOff = new Set();
@@ -928,6 +971,9 @@ export function createRebuild(canvas, data, options = {}) {
     // a uniform the site sets only while the pointer moves (a splat's point and force): set from the live pointer
     if (tape && step.frame >= RF && step.frame < SB && step.tk) for (const a of tape.info.uniforms || []) if (a.p === m.program && U[a.n] && step.tk[a.n] === a.k) { const lv = tape.uniform(a.p, a.n, a.k); if (lv) { setUniform(U, a.n, lv); dirty[mi].add(a.n); } }
     if (animate) for (const c of clocks) if (c.program === m.program && U[c.uniform]) { U[c.uniform].value = c.base + c.rate * (performance.now() - t0); dirty[mi].add(c.uniform); }
+    // Round 66: tweened uniforms (pipeline.json "ramps") play from the recorded moment and hold their last value; they win over
+    // the steady pin, which holds everything else at the recorded frame
+    if (animate && ramps.length) for (const r of ramps) if (r.program === m.program && U[r.uniform] && typeof U[r.uniform].value === 'number') { U[r.uniform].value = rampAt(r, performance.now() - t0); dirty[mi].add(r.uniform); }
     if (animate) applyInputs(m.program, U, dirty[mi]);
     const obj = objectOf(step);
     if (animate) applyMatrices(step, obj, U, dirty[mi]);
@@ -995,6 +1041,11 @@ export function createRebuild(canvas, data, options = {}) {
     for (const [k, v] of Object.entries(step.store || {})) gl.pixelStorei(+k, v);
     try {
       let args = step.args.map(arg);
+      // Round 49: float texture data (three.js bone textures, data textures) between two loop frames: blended, matrices as rotations
+      if (bl && bl.step.fn === step.fn && /^tex(Sub)?Image[23]D$/.test(step.fn) && bl.step.args.length === args.length) {
+        const o = bl.step.args.map(arg);
+        args = args.map((x, j) => (x instanceof Float32Array && o[j] instanceof Float32Array && o[j].length === x.length ? lerpMats(x, o[j], bl.w, new Float32Array(x.length)) : x));
+      }
       if (webgl1 && (step.fn === 'texImage2D') && args.length === 9) { const [i, f, ty] = sized(args[2], args[6], args[7]); args[2] = i; args[6] = f; args[7] = ty; }
       if (step.fn === 'texImage2D' && args.length === 6) { /* (target, level, ifmt, format, type, source) */ }
       gl[step.fn](...args);
@@ -1049,6 +1100,17 @@ export function createRebuild(canvas, data, options = {}) {
         if (scrollTape && f < RF) {
           const sel = scrollTape.step(live.wheelSeen ? live.wheel : live.scroll, lastAbs, SB);
           if (sel) { for (const cf of sel.catchUp) runFrame(SB + cf, true); f = SB + sel.frame; if (sel.blend) blend = { frame: SB + sel.blend.frame, w: sel.blend.w }; }
+        }
+        // Round 49: a motion loop recorded at a few frames a second plays smoothly: between two recorded frames every value
+        // the two share (uniforms, model matrices, uniform-block and vertex floats, bone textures) is blended by the time
+        // already spent on this frame. The jump from the last frame back to the first is blended only when the loop closes
+        // on itself (pipeline.json loop.closed, or options.smoothWrap); options.smooth false shows the frames as recorded
+        if (looping && f < RF && !blend && options.smooth !== false) {
+          const now = performance.now();
+          if (!loopNext) loopNext = now + p.loop.ms[f];
+          const nx = (f + 1) % RF;
+          const w = 1 - (loopNext - now) / p.loop.ms[f];
+          if ((nx !== 0 || p.loop.closed || options.smoothWrap) && w > 0) blend = { frame: nx, w: Math.min(1, w) };
         }
         runFrame(f, false, blend);
         bl = null;

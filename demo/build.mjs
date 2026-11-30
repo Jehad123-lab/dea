@@ -59,10 +59,12 @@ for (const d of demos) {
   }
   const pipeOut = join(out, d.slug, 'rebuild', 'pipeline.json');
   if (existsSync(pipeOut)) {
+    // the kit's loadPipeline asks for <name>.gz first, so the .gz is written even for a small file: the probe then
+    // always finds it and the page logs no 404
     const raw = readFileSync(pipeOut);
+    const gz = gzipSync(raw, { level: 9 });
+    writeFileSync(`${pipeOut}.gz`, gz);
     if (raw.length > 1_000_000) {
-      const gz = gzipSync(raw, { level: 9 });
-      writeFileSync(`${pipeOut}.gz`, gz);
       rmSync(pipeOut);
       console.log(`demo ${d.slug}: compressed pipeline.json ${(raw.length / 1e6).toFixed(2)} MB -> ${(gz.length / 1e6).toFixed(2)} MB`);
     }

@@ -1,0 +1,78 @@
+{
+  "frames": [
+    {
+      "name": "__replay (module preview)"
+    },
+    {
+      "name": "__replay (module preview)"
+    },
+    {
+      "name": "MousePosProgressProgress2Shader (module preview)"
+    },
+    {
+      "name": "__replay (module preview)"
+    },
+    {
+      "name": "__scene (module preview)"
+    },
+    {
+      "name": "__rebuild (module preview)"
+    },
+    {
+      "name": "__rebuild (module preview)"
+    },
+    {
+      "name": "__rebuild (module preview)"
+    }
+  ],
+  "check": {
+    "checked": 8,
+    "ok": true,
+    "findings": [
+      {
+        "name": "MousePosProgressProgress2Shader (module preview)",
+        "code": "flat",
+        "severity": "warn",
+        "detail": "one flat colour (luma spread 0.00): a shader module drawn alone with null samplers and the trace's last uniform values, not a graph pass"
+      },
+      {
+        "name": "__replay (module preview)",
+        "code": "stuck",
+        "severity": "warn",
+        "detail": "the same picture as __replay (module preview) (1 of 64 bits differ): a frozen clock, a still scene or a frame that did not advance"
+      },
+      {
+        "name": "__rebuild (module preview)",
+        "code": "stuck",
+        "severity": "warn",
+        "detail": "the same picture as __rebuild (module preview) (0 of 64 bits differ): a frozen clock, a still scene or a frame that did not advance"
+      },
+      {
+        "name": "__rebuild (module preview)",
+        "code": "stuck",
+        "severity": "warn",
+        "detail": "the same picture as __rebuild (module preview) (0 of 64 bits differ): a frozen clock, a still scene or a frame that did not advance"
+      }
+    ],
+    "good": 8,
+    "failed": 0,
+    "stuck": 3,
+    "blank": 0,
+    "ms": 0
+  },
+  "decision": {
+    "rebuild": false,
+    "reasons": [
+      "quick run: the self-check reports but never rebuilds"
+    ]
+  },
+  "after": null,
+  "recovery": {
+    "checked": 69,
+    "verified": 66,
+    "fetched": 0,
+    "recovered": 3,
+    "unrecoverable": 0
+  },
+  "quick": true
+}

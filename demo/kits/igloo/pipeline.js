@@ -1,4 +1,4 @@
-// The render pipeline of one recorded frame of https://www.igloo.inc, rebuilt by DEA.
+// The render pipeline of one recorded frame of https://www.igloo.inc/, rebuilt by DEA.
 // Verified: the order of the passes, the size and type of each render target, and which textures each pass read
 // (recorded at the WebGL calls). Inferred: the wiring of samplers to targets below, and the scene hooks for passes
 // that drew the site's own meshes with library materials.
@@ -18,9 +18,9 @@ import { createMaterial as SizeNumsColorShaderMaterial } from './shaders/SizeNum
 
 export function createPipeline(renderer, hooks = {}) {
   const targets = {
-    t89: new THREE.WebGLRenderTarget(1440, 900, { type: THREE.HalfFloatType, depthBuffer: false }), // RGBA16F
-    t11: new THREE.WebGLRenderTarget(36, 36, { type: THREE.FloatType, depthBuffer: false }), // RGBA32F
     t90: new THREE.WebGLRenderTarget(1440, 900, { type: THREE.HalfFloatType, depthBuffer: false }), // RGBA16F
+    t11: new THREE.WebGLRenderTarget(36, 36, { type: THREE.FloatType, depthBuffer: false }), // RGBA32F
+    t91: new THREE.WebGLRenderTarget(1440, 900, { type: THREE.HalfFloatType, depthBuffer: false }), // RGBA16F
     t99: new THREE.WebGLRenderTarget(1440, 900, { type: THREE.HalfFloatType, depthBuffer: false }), // RGBA16F
     t100: new THREE.WebGLRenderTarget(1440, 900, { type: THREE.HalfFloatType, depthBuffer: false }), // RGBA16F
     t101: new THREE.WebGLRenderTarget(720, 450, { type: THREE.HalfFloatType, depthBuffer: false }), // RGBA16F
@@ -43,18 +43,18 @@ export function createPipeline(renderer, hooks = {}) {
   quadScene.add(quad);
   const quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const materials = {
-    p29: MousePosProgressProgress2ShaderMaterial(),
-    p27: ProgressProgress2Color1ShaderMaterial(),
-    p30: ProgressProgress2NoiseShaderMaterial(),
-    p31: ProgressProgress2NoiseShader2Material(),
-    p14: MapBlocksColorShaderMaterial(),
-    p16: MapColorShowShaderMaterial(),
-    p23: Show1Show2MapShaderMaterial(),
-    p24: Show1Show2MapShader2Material(),
-    p15: Show1Show2MapShader3Material(),
-    p22: Color1Color2IntroColorShaderMaterial(),
-    p33: NoiseNumbersProgressShaderMaterial(),
-    p36: SizeNumsColorShaderMaterial(),
+    p30: MousePosProgressProgress2ShaderMaterial(),
+    p29: ProgressProgress2Color1ShaderMaterial(),
+    p31: ProgressProgress2NoiseShaderMaterial(),
+    p37: ProgressProgress2NoiseShader2Material(),
+    p8: MapBlocksColorShaderMaterial(),
+    p10: MapColorShowShaderMaterial(),
+    p25: Show1Show2MapShaderMaterial(),
+    p26: Show1Show2MapShader2Material(),
+    p9: Show1Show2MapShader3Material(),
+    p24: Color1Color2IntroColorShaderMaterial(),
+    p39: NoiseNumbersProgressShaderMaterial(),
+    p35: SizeNumsColorShaderMaterial(),
   };
   const input = (material, wiring) => {
     for (const [sampler, id] of Object.entries(wiring)) if (material.uniforms[sampler] && targets[id]) material.uniforms[sampler].value = targets[id].texture;
@@ -65,11 +65,11 @@ export function createPipeline(renderer, hooks = {}) {
     renderer.render(quadScene, quadCamera);
   };
   const passes = [
-    { target: 't89', run: () => hooks.scene?.(renderer, { pass: 1, reads: ["t48","t57","t39","t46","t55","t56","t52"] }) }, // pass 1: ShaderMaterial with uColor1, uColor2, uIntroColor, uProgress, ShaderMaterial with uProgress, uProgress2, tNoise, tMap, ShaderMaterial with uProgress, uProgress2, uColor1, uColor2… → t89 (13 draws): draw your scene here (uses materials.p22)
+    { target: 't90', run: () => hooks.scene?.(renderer, { pass: 1, reads: ["t47","t52","t37","t38","t53","t51","t54"] }) }, // pass 1: ShaderMaterial with uColor1, uColor2, uIntroColor, uProgress, ShaderMaterial with uProgress, uProgress2, tNoise, tMap, ShaderMaterial with uProgress, uProgress2, uColor1, uColor2… → t90 (13 draws): draw your scene here (uses materials.p24)
     { target: 't11', run: () => hooks.scene?.(renderer, { pass: 2, reads: ["t7","t8"] }) }, // pass 2: ShaderMaterial with tTexture1, tTexture2, uProjMatrix, uViewMatrix → t11 (1 draw): draw your scene here
-    { target: 't89', run: () => hooks.scene?.(renderer, { pass: 3, reads: ["t11","t29","t54","t33"] }) }, // pass 3: ShaderMaterial with uCount, tTexture1, tTexture2, uMousePos, ShaderMaterial with uShow1, uShow2, tMap, uColor, ShaderMaterial with uShow1, uShow2, tMap, uColor… → t89 (10 draws): draw your scene here
-    { target: 't90', run: () => hooks.scene?.(renderer, { pass: 4, reads: ["t89","t91"] }) }, // pass 4: ShaderMaterial with tDiffuse, tLUT, uLUTSize, uLUTIntensity → t90 (1 draw): draw your scene here
-    { target: 't99', run: () => hooks.scene?.(renderer, { pass: 5, reads: ["t90","t27","t28","t29","t30"] }) }, // pass 5: ShaderMaterial with tScene, uIntro, uColor, ShaderMaterial with tMap, tBlocks, uColor, uColor2, ShaderMaterial with uShow1, uShow2, tMap, uColor… → t99 (6 draws): draw your scene here
+    { target: 't90', run: () => hooks.scene?.(renderer, { pass: 3, reads: ["t11","t27","t60","t39"] }) }, // pass 3: ShaderMaterial with uCount, tTexture1, tTexture2, uMousePos, ShaderMaterial with uShow1, uShow2, tMap, uColor, ShaderMaterial with uShow1, uShow2, tMap, uColor… → t90 (10 draws): draw your scene here
+    { target: 't91', run: () => hooks.scene?.(renderer, { pass: 4, reads: ["t90","t92"] }) }, // pass 4: ShaderMaterial with tDiffuse, tLUT, uLUTSize, uLUTIntensity → t91 (1 draw): draw your scene here
+    { target: 't99', run: () => hooks.scene?.(renderer, { pass: 5, reads: ["t91","t25","t26","t27","t28"] }) }, // pass 5: ShaderMaterial with tScene, uIntro, uColor, ShaderMaterial with tMap, tBlocks, uColor, uColor2, ShaderMaterial with uShow1, uShow2, tMap, uColor… → t99 (6 draws): draw your scene here
     { target: 't100', run: () => hooks.scene?.(renderer, { pass: 6, reads: ["t99"] }) }, // pass 6: LuminanceMaterial → t100 (1 draw): draw your scene here
     { target: 't101', run: () => hooks.scene?.(renderer, { pass: 7, reads: ["t100"] }) }, // pass 7: DownsamplingMaterial → t101 (1 draw): draw your scene here
     { target: 't102', run: () => hooks.scene?.(renderer, { pass: 8, reads: ["t101"] }) }, // pass 8: DownsamplingMaterial → t102 (1 draw): draw your scene here

@@ -206,10 +206,10 @@ export function createMaterial(overrides = {}) {
     transparent: true,
     uniforms: {
       morphTexture: { value: null }, // no texture was bound when DEA watched
-      uColor1: { value: new THREE.Vector3(0, 0, 0) }, // vec3: not seen: a guess
-      uColor2: { value: new THREE.Vector3(0, 0, 0) }, // vec3: not seen: a guess
-      uIntroColor: { value: new THREE.Vector3(0, 0, 0) }, // vec3: not seen: a guess
-      uProgress: { value: 1 }, // float: not seen: a guess
+      uColor1: { value: new THREE.Vector3(0.6376, 0.6724, 0.7682) }, // vec3: ✔ last value seen on the site (live trace), set by App3D-d68cb154.js:3701:9047 ($b.mb [as setValue])
+      uColor2: { value: new THREE.Vector3(0.4287, 0.4678, 0.5711) }, // vec3: ✔ last value seen on the site (live trace), set by App3D-d68cb154.js:3701:9047 ($b.mb [as setValue])
+      uIntroColor: { value: new THREE.Vector3(0.4508, 0.491, 0.5841) }, // vec3: ✔ last value seen on the site (live trace), set by App3D-d68cb154.js:3701:9047 ($b.mb [as setValue])
+      uProgress: { value: 1 }, // float: ✔ last value seen on the site (live trace), set by App3D-d68cb154.js:6376:368 (assigns .value); uploaded by App3D-d68cb154.js:3701:8613 ($b.fb [as setValue])
       ...overrides,
     },
   });

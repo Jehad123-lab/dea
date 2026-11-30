@@ -4,19 +4,28 @@
       "slug": "igloo",
       "title": "igloo.inc",
       "original": "https://www.igloo.inc",
-      "round": 48,
-      "canvas": 0.995,
-      "page": 0.995,
-      "note": "Editable three.js rebuild with --own-assets + live Global UBO clock + pointer/scroll input: 158 stand-in meshes and 8x8 colour-grid images, none of the site's own models or images."
+      "round": 73,
+      "canvas": 0.9957,
+      "page": 0.9966,
+      "note": "Round 73 editable three.js rebuild with --own-assets: the site's shaders and passes, 23 tweened uniform ramps on 15 programs playing the 107 s intro, 158 stand-in meshes and 32x32 colour-grid images instead of its own models and images."
+    },
+    {
+      "slug": "lusion",
+      "title": "lusion.co",
+      "original": "https://lusion.co",
+      "round": 73,
+      "canvas": 0.974,
+      "page": 0.9949,
+      "note": "Round 73 editable three.js rebuild with --own-assets: 100 stand-in meshes on the page's advised 24-cell grid (+139 KB over 16 cells) and 32x32 colour-grid images, none of the site's own models or images."
     },
     {
       "slug": "keyframes",
       "title": "three.js keyframes",
       "original": "https://threejs.org/examples/webgl_animation_keyframes.html",
-      "round": 48,
-      "canvas": 0.802,
-      "page": 0.875,
-      "note": "Editable three.js rebuild with --own-assets + 30-frame compact motion loop: 13 stand-in meshes and 8x8 colour-grid images, none of the site's own models or images (full-asset rebuild scores 100% canvas / 98.8% page)."
+      "round": 65,
+      "canvas": 0.8911,
+      "page": 0.9418,
+      "note": "Editable three.js rebuild with --own-assets: 26 stand-in meshes and 32x32 colour-grid images instead of the diorama's own model and textures, none of the site's bytes; the recorded still first screen, not the diorama's animation."
     }
   ]
 }

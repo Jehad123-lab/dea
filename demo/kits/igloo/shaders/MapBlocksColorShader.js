@@ -201,8 +201,8 @@ vec4 linearToOutputTexel( vec4 value ) { return ( LinearTransferOETF( value ) );
 
 /** Textures this program samples, with the wrap and filter the site used. */
 export const textures = {
-  tMap: { file: '/textures/1-t27.png', wrap: 'ClampToEdgeWrapping', minFilter: 'LinearFilter', magFilter: 'LinearFilter' }, // placeholder: your own image
-  tBlocks: { file: '/textures/2-t28.png', wrap: 'RepeatWrapping', minFilter: 'LinearFilter', magFilter: 'LinearFilter' }, // placeholder: your own image
+  tMap: { file: '/textures/1-t25.png', wrap: 'ClampToEdgeWrapping', minFilter: 'LinearFilter', magFilter: 'LinearFilter' }, // placeholder: your own image
+  tBlocks: { file: '/textures/2-t26.png', wrap: 'RepeatWrapping', minFilter: 'LinearFilter', magFilter: 'LinearFilter' }, // placeholder: your own image
 };
 
 export function createMaterial(overrides = {}) {
@@ -222,10 +222,10 @@ export function createMaterial(overrides = {}) {
       morphTexture: { value: null }, // no texture was bound when DEA watched
       tMap: { value: tex(textures.tMap) }, // placeholder 128×128: put your own image here
       tBlocks: { value: tex(textures.tBlocks) }, // placeholder 1024×1024: put your own image here
-      uColor: { value: new THREE.Vector3(0, 0, 0) }, // vec3: not seen: a guess
+      uColor: { value: new THREE.Vector3(1, 1, 1) }, // vec3: ✔ last value seen on the site (live trace), set by App3D-d68cb154.js:3701:9047 ($b.mb [as setValue])
       uColor2: { value: new THREE.Vector3(0, 0, 0) }, // vec3: not seen: a guess
-      uShow: { value: 1 }, // float: not seen: a guess
-      uRand: { value: 1 }, // float: not seen: a guess
+      uShow: { value: 0.554 }, // float: ✔ last value seen on the site (live trace), set by App3D-d68cb154.js:3701:8613 ($b.fb [as setValue])
+      uRand: { value: 0.0776 }, // float: ✔ last value seen on the site (live trace), set by App3D-d68cb154.js:7830:657 (assigns .value); uploaded by App3D-d68cb154.js:3701:8613 ($b.fb [as setValue])
       ...overrides,
     },
   });

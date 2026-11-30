@@ -1,0 +1,907 @@
+{
+  "site": "https://www.igloo.inc/",
+  "stack": [
+    "three.js 165"
+  ],
+  "postChain": [
+    {
+      "index": 1,
+      "target": "t90",
+      "programs": [
+        "p24",
+        "p37",
+        "p29",
+        "p31",
+        "p23",
+        "p30"
+      ],
+      "draws": 13,
+      "inputs": [
+        "t47",
+        "t52",
+        "t37",
+        "t38",
+        "t53",
+        "t51",
+        "t54"
+      ],
+      "targetText": "t90 (1440×900 RGBA16F)",
+      "programNames": [
+        "ShaderMaterial with uColor1, uColor2, uIntroColor, uProgress",
+        "ShaderMaterial with uProgress, uProgress2, tNoise, tMap",
+        "ShaderMaterial with uProgress, uProgress2, uColor1, uColor2",
+        "ShaderMaterial with uProgress, uProgress2, tNoise, tMap",
+        "ShaderMaterial with tWind, uAlpha",
+        "ShaderMaterial with uMousePos, uProgress, uProgress2, tNoise"
+      ],
+      "inputTexts": [
+        "t47 (32×32 0x8e8d)",
+        "t52 (2048×2048 0x8e8d)",
+        "t37 (256×256 0x8e8d)",
+        "t38 (512×512 0x8e8d)",
+        "t53 (2048×2048 0x8e8d)",
+        "t51 (2048×2048 0x8e8d)",
+        "t54 (1024×1024 0x8e8d)"
+      ],
+      "role": "scene",
+      "owner": null,
+      "reason": "13 draw(s) into t90: a scene pass",
+      "confidence": "inferred"
+    },
+    {
+      "index": 2,
+      "target": "t11",
+      "programs": [
+        "p71"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t7",
+        "t8"
+      ],
+      "targetText": "t11 (36×36 RGBA32F)",
+      "programNames": [
+        "ShaderMaterial with tTexture1, tTexture2, uProjMatrix, uViewMatrix"
+      ],
+      "inputTexts": [
+        "t7 (36×36 RGBA32F)",
+        "t8 (36×36 RGBA32F)"
+      ],
+      "role": "post",
+      "owner": null,
+      "reason": "runs after the scene into a render target with one draw",
+      "confidence": "inferred"
+    },
+    {
+      "index": 3,
+      "target": "t90",
+      "programs": [
+        "p28",
+        "p25",
+        "p26",
+        "p27",
+        "p38",
+        "p32",
+        "p34",
+        "p39",
+        "p35"
+      ],
+      "draws": 10,
+      "inputs": [
+        "t11",
+        "t27",
+        "t60",
+        "t39"
+      ],
+      "targetText": "t90 (1440×900 RGBA16F)",
+      "programNames": [
+        "ShaderMaterial with uCount, tTexture1, tTexture2, uMousePos",
+        "ShaderMaterial with uShow1, uShow2, tMap, uColor",
+        "ShaderMaterial with uShow1, uShow2, tMap, uColor",
+        "ShaderMaterial with uShow1, uShow2, tMap, uColor",
+        "LineBasicMaterial with uProgress, uAlpha",
+        "LineBasicMaterial with uProgress, uAlpha, uScrollAlpha, uIntroMaterialize",
+        "ShaderMaterial with uSize, uColor",
+        "ShaderMaterial with tNoise, tNumbers, uProgress, uAlpha",
+        "ShaderMaterial with uSize, tNums, uColor"
+      ],
+      "inputTexts": [
+        "t11 (36×36 RGBA32F)",
+        "t27 (512×1024 RGBA8)",
+        "t60 (32×1024 0x8e8d)",
+        "t39 (280×36 RGBA8)"
+      ],
+      "role": "scene",
+      "owner": null,
+      "reason": "10 draw(s) into t90: a scene pass",
+      "confidence": "inferred"
+    },
+    {
+      "index": 4,
+      "target": "t91",
+      "programs": [
+        "p82"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t90",
+        "t92"
+      ],
+      "targetText": "t91 (1440×900 RGBA16F)",
+      "programNames": [
+        "ShaderMaterial with tDiffuse, tLUT, uLUTSize, uLUTIntensity"
+      ],
+      "inputTexts": [
+        "t90 (1440×900 RGBA16F)",
+        "t92"
+      ],
+      "role": "grade",
+      "owner": null,
+      "reason": "final grade / tone mapping pass — it reads tLUT",
+      "confidence": "inferred"
+    },
+    {
+      "index": 5,
+      "target": "t99",
+      "programs": [
+        "p3",
+        "p8",
+        "p9",
+        "p10"
+      ],
+      "draws": 6,
+      "inputs": [
+        "t91",
+        "t25",
+        "t26",
+        "t27",
+        "t28"
+      ],
+      "targetText": "t99 (1440×900 RGBA16F)",
+      "programNames": [
+        "ShaderMaterial with tScene, uIntro, uColor",
+        "ShaderMaterial with tMap, tBlocks, uColor, uColor2",
+        "ShaderMaterial with uShow1, uShow2, tMap, uColor",
+        "ShaderMaterial with tMap, uColor, uShow, uRand"
+      ],
+      "inputTexts": [
+        "t91 (1440×900 RGBA16F)",
+        "t25 (128×128 RGBA8)",
+        "t26 (1024×1024 RGBA8)",
+        "t27 (512×1024 RGBA8)",
+        "t28 (64×128 RGBA8)"
+      ],
+      "role": "scene",
+      "owner": null,
+      "reason": "6 draw(s) into t99: a scene pass",
+      "confidence": "inferred"
+    },
+    {
+      "index": 6,
+      "target": "t100",
+      "programs": [
+        "p85"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t99"
+      ],
+      "targetText": "t100 (1440×900 RGBA16F)",
+      "programNames": [
+        "LuminanceMaterial"
+      ],
+      "inputTexts": [
+        "t99 (1440×900 RGBA16F)"
+      ],
+      "role": "bloom",
+      "owner": null,
+      "reason": "bloom / glow threshold pass — it reads threshold",
+      "confidence": "inferred"
+    },
+    {
+      "index": 7,
+      "target": "t101",
+      "programs": [
+        "p86"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t100"
+      ],
+      "targetText": "t101 (720×450 RGBA16F)",
+      "programNames": [
+        "DownsamplingMaterial"
+      ],
+      "inputTexts": [
+        "t100 (1440×900 RGBA16F)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 14 consecutive passes that never upscale, 1440px → 23px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 8,
+      "target": "t102",
+      "programs": [
+        "p86"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t101"
+      ],
+      "targetText": "t102 (360×225 RGBA16F)",
+      "programNames": [
+        "DownsamplingMaterial"
+      ],
+      "inputTexts": [
+        "t101 (720×450 RGBA16F)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 14 consecutive passes that never upscale, 1440px → 23px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 9,
+      "target": "t103",
+      "programs": [
+        "p86"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t102"
+      ],
+      "targetText": "t103 (180×113 RGBA16F)",
+      "programNames": [
+        "DownsamplingMaterial"
+      ],
+      "inputTexts": [
+        "t102 (360×225 RGBA16F)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 14 consecutive passes that never upscale, 1440px → 23px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 10,
+      "target": "t104",
+      "programs": [
+        "p86"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t103"
+      ],
+      "targetText": "t104 (90×57 RGBA16F)",
+      "programNames": [
+        "DownsamplingMaterial"
+      ],
+      "inputTexts": [
+        "t103 (180×113 RGBA16F)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 14 consecutive passes that never upscale, 1440px → 23px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 11,
+      "target": "t105",
+      "programs": [
+        "p86"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t104"
+      ],
+      "targetText": "t105 (45×29 RGBA16F)",
+      "programNames": [
+        "DownsamplingMaterial"
+      ],
+      "inputTexts": [
+        "t104 (90×57 RGBA16F)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 14 consecutive passes that never upscale, 1440px → 23px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 12,
+      "target": "t106",
+      "programs": [
+        "p86"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t105"
+      ],
+      "targetText": "t106 (23×15 RGBA16F)",
+      "programNames": [
+        "DownsamplingMaterial"
+      ],
+      "inputTexts": [
+        "t105 (45×29 RGBA16F)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 14 consecutive passes that never upscale, 1440px → 23px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 13,
+      "target": "t107",
+      "programs": [
+        "p87"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t106",
+        "t105"
+      ],
+      "targetText": "t107 (45×29 RGBA16F)",
+      "programNames": [
+        "UpsamplingMaterial"
+      ],
+      "inputTexts": [
+        "t106 (23×15 RGBA16F)",
+        "t105 (45×29 RGBA16F)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 14 consecutive passes that never upscale, 1440px → 23px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 14,
+      "target": "t108",
+      "programs": [
+        "p87"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t107",
+        "t104"
+      ],
+      "targetText": "t108 (90×57 RGBA16F)",
+      "programNames": [
+        "UpsamplingMaterial"
+      ],
+      "inputTexts": [
+        "t107 (45×29 RGBA16F)",
+        "t104 (90×57 RGBA16F)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 14 consecutive passes that never upscale, 1440px → 23px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 15,
+      "target": "t109",
+      "programs": [
+        "p87"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t108",
+        "t103"
+      ],
+      "targetText": "t109 (180×113 RGBA16F)",
+      "programNames": [
+        "UpsamplingMaterial"
+      ],
+      "inputTexts": [
+        "t108 (90×57 RGBA16F)",
+        "t103 (180×113 RGBA16F)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 14 consecutive passes that never upscale, 1440px → 23px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 16,
+      "target": "t110",
+      "programs": [
+        "p87"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t109",
+        "t102"
+      ],
+      "targetText": "t110 (360×225 RGBA16F)",
+      "programNames": [
+        "UpsamplingMaterial"
+      ],
+      "inputTexts": [
+        "t109 (180×113 RGBA16F)",
+        "t102 (360×225 RGBA16F)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 14 consecutive passes that never upscale, 1440px → 23px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 17,
+      "target": "t111",
+      "programs": [
+        "p87"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t110",
+        "t101"
+      ],
+      "targetText": "t111 (720×450 RGBA16F)",
+      "programNames": [
+        "UpsamplingMaterial"
+      ],
+      "inputTexts": [
+        "t110 (360×225 RGBA16F)",
+        "t101 (720×450 RGBA16F)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 14 consecutive passes that never upscale, 1440px → 23px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 18,
+      "target": "t112",
+      "programs": [
+        "p88"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t99",
+        "t111"
+      ],
+      "targetText": "t112 (1440×900 RGBA16F)",
+      "programNames": [
+        "EffectMaterial"
+      ],
+      "inputTexts": [
+        "t99 (1440×900 RGBA16F)",
+        "t111 (720×450 RGBA16F)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 14 consecutive passes that never upscale, 1440px → 23px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 19,
+      "target": "t113",
+      "programs": [
+        "p89"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t112"
+      ],
+      "targetText": "t113 (1440×900 RGBA8)",
+      "programNames": [
+        "EdgeDetectionMaterial"
+      ],
+      "inputTexts": [
+        "t112 (1440×900 RGBA16F)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 14 consecutive passes that never upscale, 1440px → 23px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 20,
+      "target": "t114",
+      "programs": [
+        "p90"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t113",
+        "t115",
+        "t116"
+      ],
+      "targetText": "t114 (1440×900 RGBA8)",
+      "programNames": [
+        "SMAAWeightsMaterial"
+      ],
+      "inputTexts": [
+        "t113 (1440×900 RGBA8)",
+        "t115 (160×560 RGBA8 inline data URI)",
+        "t116 (64×16 RGBA8 inline data URI)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 14 consecutive passes that never upscale, 1440px → 23px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 21,
+      "target": "screen",
+      "programs": [
+        "p91"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t112",
+        "t114"
+      ],
+      "targetText": "the screen",
+      "programNames": [
+        "EffectMaterial"
+      ],
+      "inputTexts": [
+        "t112 (1440×900 RGBA16F)",
+        "t114 (1440×900 RGBA8)"
+      ],
+      "role": "bloom",
+      "owner": null,
+      "reason": "bloom / glow threshold pass — it reads luminance",
+      "confidence": "inferred"
+    }
+  ],
+  "shaderGroups": [
+    {
+      "owner": "MousePosProgressProgress2Shader",
+      "role": "scene",
+      "fullscreen": false,
+      "points": false,
+      "uniforms": [
+        "morphTexture",
+        "uMousePos",
+        "uProgress",
+        "uProgress2",
+        "tNoise",
+        "tMap",
+        "tWind",
+        "tGroundGlow",
+        "tTriangles",
+        "uTriangleAlpha",
+        "uAlpha"
+      ],
+      "drivers": [
+        "clock"
+      ],
+      "samplers": [
+        "morphTexture",
+        "tNoise",
+        "tMap",
+        "tWind",
+        "tGroundGlow",
+        "tTriangles"
+      ]
+    },
+    {
+      "owner": "ProgressProgress2Color1Shader",
+      "role": "scene",
+      "fullscreen": false,
+      "points": false,
+      "uniforms": [
+        "morphTexture",
+        "uProgress",
+        "uProgress2",
+        "uColor1",
+        "uColor2",
+        "tMap",
+        "tTriangles",
+        "tNoise",
+        "uTriangleAlpha",
+        "uAlpha"
+      ],
+      "drivers": [
+        "clock"
+      ],
+      "samplers": [
+        "morphTexture",
+        "tMap",
+        "tTriangles",
+        "tNoise"
+      ]
+    },
+    {
+      "owner": "ProgressProgress2NoiseShader",
+      "role": "scene",
+      "fullscreen": false,
+      "points": false,
+      "uniforms": [
+        "morphTexture",
+        "uProgress",
+        "uProgress2",
+        "tNoise",
+        "tMap",
+        "tWind",
+        "tTriangles",
+        "uTriangleAlpha",
+        "uAlpha"
+      ],
+      "drivers": [
+        "clock"
+      ],
+      "samplers": [
+        "morphTexture",
+        "tNoise",
+        "tMap",
+        "tWind",
+        "tTriangles"
+      ]
+    },
+    {
+      "owner": "ProgressProgress2NoiseShader2",
+      "role": "scene",
+      "fullscreen": false,
+      "points": false,
+      "uniforms": [
+        "morphTexture",
+        "uProgress",
+        "uProgress2",
+        "tNoise",
+        "tMap",
+        "tWind",
+        "tTriangles",
+        "uTriangleAlpha",
+        "uAlpha"
+      ],
+      "drivers": [
+        "clock"
+      ],
+      "samplers": [
+        "morphTexture",
+        "tNoise",
+        "tMap",
+        "tWind",
+        "tTriangles"
+      ]
+    },
+    {
+      "owner": "MapBlocksColorShader",
+      "role": "scene",
+      "fullscreen": false,
+      "points": false,
+      "uniforms": [
+        "morphTexture",
+        "tMap",
+        "tBlocks",
+        "uColor",
+        "uColor2",
+        "uShow",
+        "uRand"
+      ],
+      "drivers": [],
+      "samplers": [
+        "morphTexture",
+        "tMap",
+        "tBlocks"
+      ]
+    },
+    {
+      "owner": "MapColorShowShader",
+      "role": "scene",
+      "fullscreen": false,
+      "points": false,
+      "uniforms": [
+        "morphTexture",
+        "tMap",
+        "uColor",
+        "uShow",
+        "uRand",
+        "uActive"
+      ],
+      "drivers": [],
+      "samplers": [
+        "morphTexture",
+        "tMap"
+      ]
+    },
+    {
+      "owner": "Show1Show2MapShader",
+      "role": "scene",
+      "fullscreen": false,
+      "points": false,
+      "uniforms": [
+        "morphTexture",
+        "uShow1",
+        "uShow2",
+        "tMap",
+        "uColor",
+        "uBlink"
+      ],
+      "drivers": [],
+      "samplers": [
+        "morphTexture",
+        "tMap"
+      ]
+    },
+    {
+      "owner": "Show1Show2MapShader2",
+      "role": "scene",
+      "fullscreen": false,
+      "points": false,
+      "uniforms": [
+        "morphTexture",
+        "uShow1",
+        "uShow2",
+        "tMap",
+        "uColor",
+        "uBlink"
+      ],
+      "drivers": [],
+      "samplers": [
+        "morphTexture",
+        "tMap"
+      ]
+    },
+    {
+      "owner": "Show1Show2MapShader3",
+      "role": "scene",
+      "fullscreen": false,
+      "points": false,
+      "uniforms": [
+        "morphTexture",
+        "uShow1",
+        "uShow2",
+        "tMap",
+        "uColor"
+      ],
+      "drivers": [],
+      "samplers": [
+        "morphTexture",
+        "tMap"
+      ]
+    },
+    {
+      "owner": "Color1Color2IntroColorShader",
+      "role": "scene",
+      "fullscreen": false,
+      "points": false,
+      "uniforms": [
+        "morphTexture",
+        "uColor1",
+        "uColor2",
+        "uIntroColor",
+        "uProgress"
+      ],
+      "drivers": [],
+      "samplers": [
+        "morphTexture"
+      ]
+    },
+    {
+      "owner": "NoiseNumbersProgressShader",
+      "role": "scene",
+      "fullscreen": false,
+      "points": true,
+      "uniforms": [
+        "morphTexture",
+        "tNoise",
+        "tNumbers",
+        "uProgress",
+        "uAlpha"
+      ],
+      "drivers": [
+        "clock"
+      ],
+      "samplers": [
+        "morphTexture",
+        "tNoise",
+        "tNumbers"
+      ]
+    },
+    {
+      "owner": "SizeNumsColorShader",
+      "role": "scene",
+      "fullscreen": false,
+      "points": false,
+      "uniforms": [
+        "morphTexture",
+        "uSize",
+        "tNums",
+        "uColor"
+      ],
+      "drivers": [],
+      "samplers": [
+        "morphTexture",
+        "tNums"
+      ]
+    }
+  ],
+  "domSyncDetected": true,
+  "scroll": {
+    "mechanism": "unknown",
+    "wheelRatio": null,
+    "documentHeight": null,
+    "fixedCount": 0,
+    "movingCount": 0,
+    "staticCount": 0,
+    "hasBackgroundTransitions": false
+  },
+  "network": {
+    "requests": 99,
+    "models": 66,
+    "textures": 46,
+    "fonts": 0
+  },
+  "techniques": [
+    {
+      "id": "post-chain",
+      "label": "Ordered WebGL post-processing pipeline",
+      "evidence": "21 passes detected: ShaderMaterial with uColor1, uColor2, uIntroColor, uProgress (scene) → ShaderMaterial with tTexture1, tTexture2, uProjMatrix, uViewMatrix (post) → ShaderMaterial with uCount, tTexture1, tTexture2, uMousePos (scene) → ShaderMaterial with tDiffuse, tLUT, uLUTSize, uLUTIntensity (grade) → ShaderMaterial with tScene, uIntro, uColor (scene) → LuminanceMaterial (bloom) → DownsamplingMaterial (blur) → DownsamplingMaterial (blur)",
+      "query": "three.js custom postprocessing EffectComposer multi pass bloom tone mapping SMAA",
+      "passages": [
+        {
+          "url": "https://developer.mozilla.org/en-US/docs/Games/Techniques/3D_on_the_web/Building_up_a_basic_demo_with_Three.js",
+          "title": "Building up a basic demo with Three.js - Game development | MDN",
+          "source": "mdn",
+          "text": "We use Math.sin, ending up with quite an interesting result. This scales the torus, repeating the process, as sin is a periodic function. We're wrapping the scale value in Math.abs, to pass the absolute values, greater or equal to 0. As sin is between -1 and 1, negative values might render our torus strangely. In this case it looks black half the time.",
+          "score": 0.388,
+          "offset": 15088
+        },
+        {
+          "url": "https://developer.mozilla.org/en-US/docs/Games/Techniques/3D_on_the_web/Building_up_a_basic_demo_with_Three.js",
+          "title": "Building up a basic demo with Three.js - Game development | MDN",
+          "source": "mdn",
+          "text": "# Building up a basic demo with Three.js\nA typical 3D scene in a game — even the simplest one — contains standard items like shapes located in a coordinate system, a camera to view it, lights and materials to make it look better, animations to make it look alive, etc. Three.js, as with any other 3D library, provides built-in helper functions to help you implement common 3D functionality more quickly. In this article, we'll take you through the real basics of using Three.js, including setting up a development environment, structuring the necessary HTML, the fundamental objects of Three, and how to build up a basic demo.",
+          "score": 0.351,
+          "offset": 0
+        },
+        {
+          "url": "https://developer.mozilla.org/en-US/docs/Glossary/Three_js",
+          "title": "Three js - Glossary | MDN",
+          "source": "mdn",
+          "text": "# Three js\nthree.js is a JavaScript-based WebGL engine that can run GPU-powered games and other graphics-powered apps straight from the browser. The three.js library provides many features and APIs for drawing 3D scenes in your browser.",
+          "score": 0.283,
+          "offset": 0
+        }
+      ]
+    },
+    {
+      "id": "dom-webgl-sync",
+      "label": "DOM-to-WebGL quad synchronization",
+      "evidence": "Full-screen / quad shaders sampling DOM or UFX textures",
+      "query": "sync DOM elements with WebGL Three.js quads scroll shader Codrops",
+      "passages": [
+        {
+          "url": "https://developer.mozilla.org/en-US/docs/Games/Techniques/3D_on_the_web/Building_up_a_basic_demo_with_Three.js",
+          "title": "Building up a basic demo with Three.js - Game development | MDN",
+          "source": "mdn",
+          "text": "## Renderer\nA renderer is a tool that displays scenes right in your browser. There are a few renderers: WebGL is the default, and others include WebGPU, Canvas, SVG, CSS, and DOM. They differ in how everything is rendered, so the WebGL implementation will render differently than the CSS one. Despite the variety of ways they achieve the goal, the experience will look the same for the user. Thanks to this approach, a fallback can be used if a desired technology is not supported by the browser. For instance, the WebGPU renderer uses a WebGPU backend by default and a WebGL 2 backend as a fallback.",
+          "score": 1.944,
+          "offset": 3280
+        },
+        {
+          "url": "https://developer.mozilla.org/en-US/docs/Games/Techniques/3D_on_the_web/Building_up_a_basic_demo_with_Three.js",
+          "title": "Building up a basic demo with Three.js - Game development | MDN",
+          "source": "mdn",
+          "text": "## Summary\nNow you know the basics of Three.js; happy experimentation!\nYou can continue reading the 3D Games on the Web documentation if you want to learn more.\nYou could also try learning WebGL and WebGPU, to gain a better understanding of what's going on underneath.\nSee our WebGL documentation and WebGPU documentation for more information.",
+          "score": 1.434,
+          "offset": 17771
+        },
+        {
+          "url": "https://developer.mozilla.org/en-US/docs/Glossary/Three_js",
+          "title": "Three js - Glossary | MDN",
+          "source": "mdn",
+          "text": "# Three js\nthree.js is a JavaScript-based WebGL engine that can run GPU-powered games and other graphics-powered apps straight from the browser. The three.js library provides many features and APIs for drawing 3D scenes in your browser.",
+          "score": 1.256,
+          "offset": 0
+        }
+      ]
+    },
+    {
+      "id": "gpu-particles",
+      "label": "GPU particle / point-cloud simulation",
+      "evidence": "Point-cloud shader(s): NoiseNumbersProgressShader",
+      "query": "Three.js FBO GPGPU particles ping pong render target tutorial",
+      "passages": []
+    }
+  ],
+  "synthesisNotes": [
+    "Preserve pass order (scene → post → scene → grade → scene → bloom) in modular R3F / Three.js render targets.",
+    "Keep text/layout semantic in React/Next.js HTML for accessibility and responsiveness, and bind WebGL planes via ResizeObserver/getBoundingClientRect."
+  ]
+}

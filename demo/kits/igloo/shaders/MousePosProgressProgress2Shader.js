@@ -286,16 +286,16 @@ export function createMaterial(overrides = {}) {
     transparent: true,
     uniforms: {
       morphTexture: { value: null }, // no texture was bound when DEA watched
-      uMousePos: { value: new THREE.Vector3(0, 0, 0) }, // vec3: not seen: a guess
-      uProgress: { value: 1 }, // float: not seen: a guess
-      uProgress2: { value: 1 }, // float: not seen: a guess
+      uMousePos: { value: new THREE.Vector3(1.231, 4.1863, 3.0959) }, // vec3: ✔ last value seen on the site (live trace), set by App3D-d68cb154.js:3701:8924 ($b.mb [as setValue])
+      uProgress: { value: 0.9236 }, // float: ✔ last value seen on the site (live trace), set by App3D-d68cb154.js:6376:368 (assigns .value); uploaded by App3D-d68cb154.js:3701:8613 ($b.fb [as setValue])
+      uProgress2: { value: 0.9371 }, // float: ✔ last value seen on the site (live trace), set by App3D-d68cb154.js:3701:8613 ($b.fb [as setValue])
       tNoise: { value: null }, // no texture was bound when DEA watched
       tMap: { value: null }, // no texture was bound when DEA watched
       tWind: { value: null }, // no texture was bound when DEA watched
       tGroundGlow: { value: null }, // no texture was bound when DEA watched
       tTriangles: { value: null }, // no texture was bound when DEA watched
       uTriangleAlpha: { value: 1 }, // float: not seen: a guess
-      uAlpha: { value: 1 }, // float: not seen: a guess
+      uAlpha: { value: 1 }, // float: ✔ last value seen on the site (live trace), set by App3D-d68cb154.js:3701:8613 ($b.fb [as setValue])
       ...overrides,
     },
   });
@@ -303,7 +303,9 @@ export function createMaterial(overrides = {}) {
 
 /** What moves each uniform on the site. Apply every frame with update(material, state). */
 export const drivers = {
-
+  uMousePos: {"kind":"clock","perSecond":0.0705,"r2":0.9753}, // ≈ inferred from the live trace (values against clock, scroll, pointer)
+  uProgress: {"kind":"clock","perSecond":0.0022,"r2":0.9942}, // ≈ inferred from the live trace (values against clock, scroll, pointer)
+  uProgress2: {"kind":"clock","perSecond":0.0018,"r2":0.9937}, // ≈ inferred from the live trace (values against clock, scroll, pointer)
 };
 
 /** state: { time (s), scrollY (px), pointer: { x, y } (px), width, height } */

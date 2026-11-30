@@ -39,5 +39,15 @@
   },
   "background": "rgb(226, 224, 224)",
   "shapes": [],
-  "graphics": []
+  "graphics": [],
+  "overlays": [
+    {
+      "kind": "Stats.js",
+      "x": 0,
+      "y": 0,
+      "w": 80,
+      "h": 48,
+      "k": "body:2>div:1>div:1"
+    }
+  ]
 }

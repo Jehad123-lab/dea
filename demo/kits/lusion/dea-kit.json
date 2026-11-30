@@ -1,0 +1,368 @@
+{
+  "url": "https://lusion.co/",
+  "extractedAt": "2026-11-30T15:16:30.006Z",
+  "target": "react",
+  "title": "Lusion - Award Winning 3D and Interactive Web Studio",
+  "score": 0.9948956283091592,
+  "canvasScore": 0.9739533112362749,
+  "shaders": [
+    {
+      "name": "ShaderMaterial",
+      "uniforms": [
+        "u_lightPosition",
+        "u_selfPositionRadius",
+        "u_selfRotation",
+        "u_time",
+        "u_nearPositionRadiusList",
+        "u_nearRotationList",
+        "u_nearColorList",
+        "u_nearTransparencyLumaList",
+        "u_roughness",
+        "u_bgColor",
+        "u_color",
+        "u_matcap",
+        "u_blueNoiseTexture",
+        "u_blueNoiseTexelSize",
+        "u_blueNoiseCoordOffset",
+        "u_sceneTexture",
+        "u_blurredTextures",
+        "u_blurredTextureSizes",
+        "u_sss",
+        "u_sssColor"
+      ],
+      "drivers": {
+        "u_time": "clock"
+      }
+    },
+    {
+      "name": "ShaderMaterial2",
+      "uniforms": [
+        "u_lightPosition",
+        "u_selfPositionRadius",
+        "u_selfRotation",
+        "u_time",
+        "u_nearPositionRadiusList",
+        "u_nearRotationList",
+        "u_nearColorList",
+        "u_nearTransparencyLumaList",
+        "u_roughness",
+        "u_bgColor",
+        "u_color",
+        "u_matcap",
+        "u_blueNoiseTexture",
+        "u_blueNoiseTexelSize",
+        "u_blueNoiseCoordOffset",
+        "u_sceneTexture",
+        "u_blurredTextures",
+        "u_blurredTextureSizes",
+        "u_sss",
+        "u_sssColor"
+      ],
+      "drivers": {
+        "u_time": "clock"
+      }
+    },
+    {
+      "name": "ShaderMaterial3",
+      "uniforms": [
+        "u_lightPosition",
+        "u_selfPositionRadius",
+        "u_selfRotation",
+        "u_time",
+        "u_nearPositionRadiusList",
+        "u_nearRotationList",
+        "u_nearColorList",
+        "u_nearTransparencyLumaList",
+        "u_roughness",
+        "u_bgColor",
+        "u_color",
+        "u_matcap",
+        "u_blueNoiseTexture",
+        "u_blueNoiseTexelSize",
+        "u_blueNoiseCoordOffset",
+        "u_sceneTexture",
+        "u_blurredTextures",
+        "u_blurredTextureSizes",
+        "u_sss",
+        "u_sssColor"
+      ],
+      "drivers": {
+        "u_time": "clock"
+      }
+    },
+    {
+      "name": "ShaderMaterial4",
+      "uniforms": [
+        "u_position",
+        "u_quaternion",
+        "u_scale",
+        "u_domXY",
+        "u_domWH",
+        "u_domPivot",
+        "u_domPadding",
+        "u_texture",
+        "u_depthTexture",
+        "u_colorBg",
+        "u_showRatio",
+        "u_activeRatio",
+        "u_textureSize",
+        "u_shiftXY",
+        "u_focusPos",
+        "u_time",
+        "u_zoomRatio",
+        "u_dofRangeOffset",
+        "u_saturation",
+        "u_brightness",
+        "u_borderRatio",
+        "u_rippleStrength",
+        "u_resolution",
+        "u_globalRadius",
+        "u_blueNoiseTexture",
+        "u_blueNoiseTexelSize",
+        "u_blueNoiseCoordOffset"
+      ],
+      "drivers": {
+        "u_time": "clock",
+        "u_resolution": "viewport"
+      }
+    },
+    {
+      "name": "ShaderMaterial5",
+      "uniforms": [
+        "u_clipScale",
+        "u_clipOffset",
+        "u_color0",
+        "u_color1",
+        "u_colorPaint",
+        "u_aspect",
+        "u_smooth",
+        "u_resolution",
+        "u_activeRatio",
+        "u_screenPaintTexture",
+        "u_blueNoiseTexture",
+        "u_blueNoiseTexelSize",
+        "u_blueNoiseCoordOffset"
+      ],
+      "drivers": {
+        "u_aspect": "viewport",
+        "u_resolution": "viewport"
+      }
+    },
+    {
+      "name": "BlackTunnelMaterial",
+      "uniforms": [
+        "u_time",
+        "u_animationPositionTexture",
+        "u_animationOrientTexture",
+        "u_animationTextureSize",
+        "u_loopLinearBlend",
+        "u_blackTunnelTexture",
+        "u_matcapTexture",
+        "u_envTexture",
+        "u_sunFactor",
+        "u_sunPosition",
+        "u_ambientColor",
+        "u_sunFadeColor",
+        "u_blackTunnelRatio",
+        "u_offsetZ",
+        "u_frameIn",
+        "u_endRatio",
+        "u_alpha",
+        "u_armbTexture",
+        "u_norTexture",
+        "u_bgColor",
+        "u_showRatio",
+        "u_whiteTunnelRatio"
+      ],
+      "drivers": {
+        "u_time": "clock"
+      }
+    },
+    {
+      "name": "BlackTunnelMaterial2",
+      "uniforms": [
+        "u_time",
+        "u_animationPositionTexture",
+        "u_animationOrientTexture",
+        "u_animationTextureSize",
+        "u_loopLinearBlend",
+        "u_blackTunnelTexture",
+        "u_matcapTexture",
+        "u_envTexture",
+        "u_sunFactor",
+        "u_sunPosition",
+        "u_ambientColor",
+        "u_sunFadeColor",
+        "u_blackTunnelRatio",
+        "u_offsetZ",
+        "u_frameIn",
+        "u_endRatio",
+        "u_alpha",
+        "u_armbTexture",
+        "u_norTexture",
+        "u_bgColor",
+        "u_showRatio",
+        "u_whiteTunnelRatio"
+      ],
+      "drivers": {
+        "u_time": "clock"
+      }
+    },
+    {
+      "name": "BlackTunnelMaterial3",
+      "uniforms": [
+        "u_time",
+        "u_animationPositionTexture",
+        "u_animationOrientTexture",
+        "u_animationTextureSize",
+        "u_loopLinearBlend",
+        "u_blackTunnelTexture",
+        "u_matcapTexture",
+        "u_envTexture",
+        "u_sunFactor",
+        "u_sunPosition",
+        "u_ambientColor",
+        "u_sunFadeColor",
+        "u_blackTunnelRatio",
+        "u_offsetZ",
+        "u_frameIn",
+        "u_endRatio",
+        "u_alpha",
+        "u_armbTexture",
+        "u_norTexture",
+        "u_bgColor",
+        "u_showRatio",
+        "u_whiteTunnelRatio"
+      ],
+      "drivers": {
+        "u_time": "clock"
+      }
+    },
+    {
+      "name": "ShaderMaterial6",
+      "uniforms": [
+        "u_position",
+        "u_quaternion",
+        "u_scale",
+        "u_domXYFrom",
+        "u_domWHFrom",
+        "u_domXY",
+        "u_domWH",
+        "u_domPivot",
+        "u_domPadding",
+        "u_showRatio",
+        "u_screenPaintTexture",
+        "u_resolution",
+        "u_color",
+        "u_texture",
+        "u_textureSize",
+        "u_time",
+        "u_radialCenter",
+        "u_globalRadius",
+        "u_aspectScale",
+        "u_blueNoiseTexture",
+        "u_blueNoiseTexelSize",
+        "u_blueNoiseCoordOffset"
+      ],
+      "drivers": {
+        "u_resolution": "viewport",
+        "u_time": "clock",
+        "u_aspectScale": "viewport"
+      }
+    },
+    {
+      "name": "ShaderMaterial7",
+      "uniforms": [
+        "u_scrollY",
+        "u_viewportResolution",
+        "u_aspect",
+        "u_margin",
+        "u_radius",
+        "u_showRatio",
+        "u_hideRatio",
+        "u_colorBg",
+        "u_color0",
+        "u_color1",
+        "u_aoThreshold"
+      ],
+      "drivers": {
+        "u_viewportResolution": "viewport",
+        "u_aspect": "viewport"
+      }
+    },
+    {
+      "name": "WhiteTunnelMaterial",
+      "uniforms": [
+        "u_time",
+        "u_animationPositionTexture",
+        "u_animationOrientTexture",
+        "u_animationTextureSize",
+        "u_loopLinearBlend",
+        "u_matcapTexture",
+        "u_frameOutRatio",
+        "u_faceLedLight",
+        "u_tintColor",
+        "u_cardPosition",
+        "u_sunPosition",
+        "u_ambientColor",
+        "u_faceLedColor",
+        "u_envTexture",
+        "u_armbTexture",
+        "u_norTexture",
+        "u_bgColor",
+        "u_showRatio",
+        "u_whiteTunnelRatio"
+      ],
+      "drivers": {
+        "u_time": "clock"
+      }
+    },
+    {
+      "name": "WhiteTunnelMaterial2",
+      "uniforms": [
+        "u_time",
+        "u_animationPositionTexture",
+        "u_animationOrientTexture",
+        "u_animationTextureSize",
+        "u_loopLinearBlend",
+        "u_matcapTexture",
+        "u_frameOutRatio",
+        "u_faceLedLight",
+        "u_tintColor",
+        "u_cardPosition",
+        "u_sunPosition",
+        "u_ambientColor",
+        "u_faceLedColor",
+        "u_envTexture",
+        "u_armbTexture",
+        "u_norTexture",
+        "u_bgColor",
+        "u_showRatio",
+        "u_whiteTunnelRatio"
+      ],
+      "drivers": {
+        "u_time": "clock"
+      }
+    }
+  ],
+  "eases": [],
+  "colors": [
+    "#ffffff",
+    "#000000",
+    "#ffffff",
+    "#121416",
+    "#000000",
+    "#f0f1fa",
+    "#2b2e3a",
+    "#34393f"
+  ],
+  "fonts": [
+    "Aeonik"
+  ],
+  "techniques": [
+    "SMAA anti-aliasing",
+    "Blue-noise dithering"
+  ],
+  "ownAssets": true,
+  "provenance": "Extracted from https://lusion.co/ on 2026-11-30 by DEA. Third-party code, shaders, fonts and assets belong to their owners."
+}

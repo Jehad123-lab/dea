@@ -1,0 +1,482 @@
+{
+  "schema": "dea.evidence/1",
+  "url": "https://lusion.co/",
+  "runId": "20261130-151521-lusion-co-32e47378",
+  "madeAt": "2026-11-30T15:16:30.009Z",
+  "mode": "quick",
+  "machine": "linux · 2 CPUs · 4 GB",
+  "counts": {
+    "Verified": 4,
+    "Inferred": 0,
+    "Unknown": 1,
+    "total": 5
+  },
+  "findings": [
+    {
+      "id": "run.reference",
+      "area": "run",
+      "claim": "The reference screenshot is the settled site (no loader visible).",
+      "label": "Verified",
+      "measurement": "no loader element was visible at the reference (114 s after load)",
+      "coverage": "complete",
+      "limitations": [
+        "a loader that does not use a recognisable element would not be seen"
+      ]
+    },
+    {
+      "id": "scene.replay",
+      "area": "scene",
+      "claim": "The capture replay draws the recorded frame the site drew.",
+      "label": "Verified",
+      "measurement": "canvas 99.1%, page 99.9% against the reference; 2 recorded frame(s), 76 passes, 170 draws, 14 programs, 3.4 MB",
+      "coverage": "partial",
+      "limitations": [
+        "a replay of one held frame scores near 100% by construction: it shows the recording plays back, not that motion or input is understood",
+        "scored, but the recorded bytes are not in the kit (--own-assets)"
+      ],
+      "data": {
+        "canvas": 0.9912600701554117,
+        "page": 0.9986884470778137,
+        "frames": 2,
+        "passes": 76,
+        "draws": 170,
+        "programs": 14
+      }
+    },
+    {
+      "id": "scene.rebuild",
+      "area": "scene",
+      "claim": "The editable three.js rebuild draws the same picture as the capture replay.",
+      "label": "Verified",
+      "measurement": "canvas 97.4%, page 99.5% against the reference; 98.2% against the replay",
+      "coverage": "partial",
+      "limitations": [
+        "one frame: the same caveat as the replay",
+        "--own-assets: images are placeholders and big meshes are coarse stand-ins (or boxes), so this score is lower by design"
+      ],
+      "data": {
+        "canvas": 0.9739533112362749,
+        "page": 0.9948956283091592,
+        "vsReplay": 0.9818437513699261
+      }
+    },
+    {
+      "id": "input.response",
+      "area": "input",
+      "claim": "Whether the kit reproduces the site's response to pointer and scroll is not known.",
+      "label": "Unknown",
+      "measurement": "the interaction check did not run (quick mode, or it failed)",
+      "coverage": "not-exercised",
+      "limitations": [],
+      "nextProbe": "dea extract <url> (full mode)"
+    },
+    {
+      "id": "boot.timeline",
+      "area": "boot",
+      "claim": "No shader was being linked just before the reference.",
+      "label": "Verified",
+      "measurement": "first canvas 860 ms, first draw 920 ms, last link 8343 ms, 48 programs",
+      "coverage": "complete",
+      "limitations": [
+        "timings are from a machine with a software renderer; their order is real, their size is not a desktop's"
+      ],
+      "data": {
+        "firstCanvasMs": 860,
+        "firstDrawMs": 920,
+        "lastLinkMs": 8343,
+        "programs": 48,
+        "linkingNearReference": 0
+      }
+    }
+  ],
+  "unknowns": [
+    {
+      "id": "unknown.1",
+      "topic": "106 uniform starting value(s) are guesses",
+      "missing": "The trace never saw these set (they belong to programs that did not draw while DEA watched, or are set once before the trace hook).",
+      "follows": [],
+      "next": [
+        {
+          "why": "watch longer and scroll the whole page so every program draws",
+          "command": "dea trace https://lusion.co/ --ms 30000"
+        },
+        {
+          "why": "pause where one is set and read the caller variables",
+          "command": "dea trace https://lusion.co/ --break uniform:u_time"
+        }
+      ]
+    },
+    {
+      "id": "unknown.2",
+      "topic": "Samplers fed by other passes",
+      "missing": "Which pass writes each one is wired by order in pipeline.js (Inferred), not read from the code.",
+      "follows": [],
+      "next": [
+        {
+          "why": "see which program drew into which target, and the call that created each target",
+          "command": "dea assets https://lusion.co/"
+        }
+      ]
+    },
+    {
+      "id": "unknown.3",
+      "topic": "No live GSAP timelines were captured",
+      "missing": "Either the site animates without GSAP, or its intro tweens had finished before DEA read the GSAP instance.",
+      "follows": [
+        "input.response"
+      ],
+      "next": [
+        {
+          "why": "record motion from the first frame and fit curves",
+          "command": "dea motion https://lusion.co/"
+        },
+        {
+          "why": "read the gsap.to/timeline calls in the code itself",
+          "command": "dea code https://lusion.co/"
+        }
+      ]
+    }
+  ],
+  "files": [
+    {
+      "path": "tokens/tokens.json",
+      "bytes": 3416,
+      "sha256": "afb83c64a0589ede0b24fe489d0fa2441151cf4a6ac1d752efc2b284f7818587"
+    },
+    {
+      "path": "tokens/tokens.css",
+      "bytes": 2376,
+      "sha256": "1988148f573f7bfc01db59f00733840d8addbb20ee4b35fa1cc787c98c68a3c4"
+    },
+    {
+      "path": "tokens/tailwind.preset.js",
+      "bytes": 1820,
+      "sha256": "83c70b46d0c136625a137a351c69455a32e5cce7aec521593673b7b1fabb1c61"
+    },
+    {
+      "path": "motion/keyframes.css",
+      "bytes": 105,
+      "sha256": "051cb8b365682385b57b9de0544282b474519626d4275153aef938e5f4595e44"
+    },
+    {
+      "path": "shaders/ShaderMaterial.js",
+      "bytes": 21325,
+      "sha256": "bbe3259a4af20e044fab8fa585b22196d64fec617c505b408bb3f9290cb539f4"
+    },
+    {
+      "path": "shaders/ShaderMaterial2.js",
+      "bytes": 21440,
+      "sha256": "2bb0a173fd4374b2f56c7aacf10754173c4d0966f1eedb79708ef23171237381"
+    },
+    {
+      "path": "shaders/ShaderMaterial3.js",
+      "bytes": 21488,
+      "sha256": "ec1bc8727604bed9f7acf3eb153af8f67191d3abdc284a01ce23745cf187e86d"
+    },
+    {
+      "path": "shaders/ShaderMaterial4.js",
+      "bytes": 13003,
+      "sha256": "6890438adee87e0eacf59447d3886e111644264d49b2e6009d919b8608747cff"
+    },
+    {
+      "path": "shaders/ShaderMaterial5.js",
+      "bytes": 9169,
+      "sha256": "65e80c5831f87ab2d6ed4bb6030c460c130d1743d7831aa6d73a9f571a0dc354"
+    },
+    {
+      "path": "shaders/BlackTunnelMaterial.js",
+      "bytes": 16612,
+      "sha256": "a8026a735549e54e567742b357113f40c5c8ad7ce6c8df8b09d1504dda380d1b"
+    },
+    {
+      "path": "shaders/BlackTunnelMaterial2.js",
+      "bytes": 16603,
+      "sha256": "e29da4acf571cbdec0f9cf5499091b2efec98793216861bcb89b14c6fad75a5d"
+    },
+    {
+      "path": "shaders/BlackTunnelMaterial3.js",
+      "bytes": 16559,
+      "sha256": "be10788e6053b02bb5c389b1b2b3d2f22c7e15ad4858c5829d6e8fd232ee1e7f"
+    },
+    {
+      "path": "shaders/ShaderMaterial6.js",
+      "bytes": 11919,
+      "sha256": "08f67c43793e74da0f79ba95404d6c284375a0c530963e99a77a22546857b729"
+    },
+    {
+      "path": "shaders/ShaderMaterial7.js",
+      "bytes": 8629,
+      "sha256": "8f29add1637ecd9a4c7d6db6c7f9e41b43f5a3c647afb224929efae73638ea4e"
+    },
+    {
+      "path": "shaders/WhiteTunnelMaterial.js",
+      "bytes": 15900,
+      "sha256": "6a8bfab0b78154a0fef0dd15d1a1c4a8e107e0d812e778776b471af6be3f9583"
+    },
+    {
+      "path": "shaders/WhiteTunnelMaterial2.js",
+      "bytes": 15959,
+      "sha256": "8e5f807f423fef399e886fa943bf25e9cc15435c5af348d36db6042a175ca7f7"
+    },
+    {
+      "path": "src/Scene.jsx",
+      "bytes": 1113,
+      "sha256": "5152770268dafebfa8b2c05d2c6852002098d6fabbd3bd81c13cc6ef64f44146"
+    },
+    {
+      "path": "src/App.jsx",
+      "bytes": 264,
+      "sha256": "16067afb63462a412e3958de154b01f5775364e8164111ed15575179066b8ff0"
+    },
+    {
+      "path": "src/main.jsx",
+      "bytes": 138,
+      "sha256": "80ee52efe216f3e9fa32095b42b62ebb832b2495765124d0c13b6cb5f38f8814"
+    },
+    {
+      "path": "index.html",
+      "bytes": 365,
+      "sha256": "97ac12929702928b8a1b441565c0cca1bb337eb51ca52889dde98bae781a9054"
+    },
+    {
+      "path": "vite.config.js",
+      "bytes": 133,
+      "sha256": "072ef0422d3e4033ae783e213ca275349c652e81cc13ee65a67162de40c3cfd9"
+    },
+    {
+      "path": "package.json",
+      "bytes": 379,
+      "sha256": "95415224a86e5877fd9a38833ead52938c3931edcb256d45415cf7a43c72f00e"
+    },
+    {
+      "path": "preview/index.html",
+      "bytes": 13318,
+      "sha256": "0e5bc71abc032d540fe2e8ed6cf17f8564ca242ca79f4ea4de65330f597b3f78"
+    },
+    {
+      "path": "pipeline.js",
+      "bytes": 11249,
+      "sha256": "6f352d87bfbdc45bb949e0b0ec8ad63fab645f3984db500b453c2d495831dca5"
+    },
+    {
+      "path": "render-graph.md",
+      "bytes": 34797,
+      "sha256": "8c64421c9882a987369e7711e5b0b8407a89e24e49563e6548b2d2c665eeb99f"
+    },
+    {
+      "path": "public/rebuild/pipeline.json",
+      "bytes": 406530,
+      "sha256": "2874837a18320d0179ea57b1ccee4bcaf056d9191bade0ba2489e76ab3ea5fea"
+    },
+    {
+      "path": "public/rebuild/shaders/program-14.vert",
+      "bytes": 424,
+      "sha256": "a36a3557ba7415180702edd9641a6ad9835ec87bb719837493393af54b636c9f"
+    },
+    {
+      "path": "public/rebuild/shaders/program-14.frag",
+      "bytes": 2694,
+      "sha256": "2ed2be7e6a65a91b5aa82771cbe6455a435c26be5ed01580fd5840b13d832c65"
+    },
+    {
+      "path": "public/rebuild/shaders/program-12.vert",
+      "bytes": 401,
+      "sha256": "b27ebea4f3645ab7b5fd189eca6ae0f31e7697fe275f99c8d0c0634d11981e49"
+    },
+    {
+      "path": "public/rebuild/shaders/program-12.frag",
+      "bytes": 765,
+      "sha256": "1ee023890dfdaed2099a9446b745e58d70c24fefb275d8bc83603ff6596c2d54"
+    },
+    {
+      "path": "public/rebuild/shaders/program-13.vert",
+      "bytes": 476,
+      "sha256": "b06d2319da9e0a37b1271f0335e2f87e12ece8d83bb8066202e30ff4ac2273b0"
+    },
+    {
+      "path": "public/rebuild/shaders/program-13.frag",
+      "bytes": 1265,
+      "sha256": "f08e03e8af378d2b093f498ba6f99149f6c895cf35744228da025514943e8fea"
+    },
+    {
+      "path": "public/rebuild/shaders/program-82.vert",
+      "bytes": 1819,
+      "sha256": "5c165ce0d0fac35b7091e35c9439963d2d2e3202db262e6091f64dca9fb3f322"
+    },
+    {
+      "path": "public/rebuild/shaders/program-82.frag",
+      "bytes": 2701,
+      "sha256": "36085d298f649cb14f5588f5cceb01f64ece94146a1c89891496b6b01301756e"
+    },
+    {
+      "path": "public/rebuild/shaders/program-85.vert",
+      "bytes": 1622,
+      "sha256": "f27676f54cbb0bd2189b7749aa0e5c837e041bfb4ced92eafe19c1235ee0d7f9"
+    },
+    {
+      "path": "public/rebuild/shaders/program-85.frag",
+      "bytes": 1864,
+      "sha256": "cf3d742e88390629accb424a13614d0d214d38b3d62fef745fc9c1b1a726ef06"
+    },
+    {
+      "path": "public/rebuild/shaders/program-113.vert",
+      "bytes": 1641,
+      "sha256": "775136ac51b820d9cb927f966bb46121b681fd0376b76707f7049da0236c9358"
+    },
+    {
+      "path": "public/rebuild/shaders/program-113.frag",
+      "bytes": 1883,
+      "sha256": "6bb0a20c8fcdb065444b3cad21e8b02e2cd58b28623b36f668280e71ea93954c"
+    },
+    {
+      "path": "public/rebuild/shaders/program-87.vert",
+      "bytes": 2762,
+      "sha256": "a9d0a6a64737f32a8da977e107a32020f259a83c5b62f4f4fadfbab95ffcc4a9"
+    },
+    {
+      "path": "public/rebuild/shaders/program-87.frag",
+      "bytes": 12585,
+      "sha256": "02a79bfebf69966d94f0f233a14f9f08f3be42a39db828b198b7aa4b97625b03"
+    },
+    {
+      "path": "public/rebuild/shaders/program-90.vert",
+      "bytes": 2818,
+      "sha256": "9e7cc23d14f37a18c08df717d34c2ad4f6f06545b2e63ccb3a952047745a9a78"
+    },
+    {
+      "path": "public/rebuild/shaders/program-90.frag",
+      "bytes": 12641,
+      "sha256": "c723375b389f78c2b6de5ead1b7b46ab94e6a3455624306d66837607b6c9776b"
+    },
+    {
+      "path": "public/rebuild/shaders/program-99.vert",
+      "bytes": 2794,
+      "sha256": "887ae60f4beb7538bb9e16b260dfb662eab7ef0d3670b83ba3162354168d8474"
+    },
+    {
+      "path": "public/rebuild/shaders/program-99.frag",
+      "bytes": 12617,
+      "sha256": "0fe4e5cd19012fd2c50c8a7a12ca91aa5c22f6b3e99d59b83fabb91ad080716a"
+    },
+    {
+      "path": "public/rebuild/shaders/program-101.vert",
+      "bytes": 579,
+      "sha256": "d980120c130fe52342ea090968896e097f59b3b98c0fd61729bfa0a92f945178"
+    },
+    {
+      "path": "public/rebuild/shaders/program-101.frag",
+      "bytes": 1556,
+      "sha256": "9099650d64d1e5ae376b474a7e2a55da042514294763b178bd8256d1997bf0c5"
+    },
+    {
+      "path": "public/rebuild/shaders/program-103.vert",
+      "bytes": 401,
+      "sha256": "b27ebea4f3645ab7b5fd189eca6ae0f31e7697fe275f99c8d0c0634d11981e49"
+    },
+    {
+      "path": "public/rebuild/shaders/program-103.frag",
+      "bytes": 1806,
+      "sha256": "26f11523403c7485d01fafeea9a9ff66f4d6af46492635a4f8ab0752facaef73"
+    },
+    {
+      "path": "public/rebuild/shaders/program-107.vert",
+      "bytes": 746,
+      "sha256": "30f0efb3e25ba8fbbce3d71666e7b3c2aa72916a41277c7db92ee00c5e6c157c"
+    },
+    {
+      "path": "public/rebuild/shaders/program-107.frag",
+      "bytes": 1852,
+      "sha256": "4dfa2b8d6206154cd088595d5f14b5bce1f70bec0ca23b8c7ba604d98c587c21"
+    },
+    {
+      "path": "public/rebuild/shaders/program-109.vert",
+      "bytes": 1046,
+      "sha256": "0763f042060e0f5ef3b8bc4b64408d9f44d9cccb0977de4c3bba51e959317a44"
+    },
+    {
+      "path": "public/rebuild/shaders/program-109.frag",
+      "bytes": 4770,
+      "sha256": "e8342710d6abe35e78cfc65ef609eee2cb47d84a13c52562c31faa31196292f0"
+    },
+    {
+      "path": "public/rebuild/shaders/program-112.vert",
+      "bytes": 666,
+      "sha256": "4742976bded9f167889c74a1b642f20bd8859588784757cd3a0156e0f9073781"
+    },
+    {
+      "path": "public/rebuild/shaders/program-112.frag",
+      "bytes": 1670,
+      "sha256": "626131ba5e8b38eb076035a4f1c5b1bbad4c148d32b6b5a141c41c9562142066"
+    },
+    {
+      "path": "public/rebuild/data.bin",
+      "bytes": 3649196,
+      "sha256": "ca37c6498454514c2eaa263f3281e46853edc429032e547e9eec56ed4b608880"
+    },
+    {
+      "path": "rebuild/rebuild.js",
+      "bytes": 65666,
+      "sha256": "f489d7bd8309daf3fbe48d31f49f699172f8cd4cedf6794fc91f70206930fdc8"
+    },
+    {
+      "path": "public/scene/scene.glb",
+      "bytes": 22352,
+      "sha256": "a65e4501ee6729441db9e2fb86fbf52de1bef4f2b90352f522bbe78a6bdc8fd0"
+    },
+    {
+      "path": "scene/scene.js",
+      "bytes": 2254,
+      "sha256": "2e0bf79bcea61ee6f251107b72634838e3fbc11344572366f435aafad1f1f81b"
+    },
+    {
+      "path": "scene/scene.md",
+      "bytes": 2459,
+      "sha256": "b4c19b375170170d5bcbaccf13498fdc6be0753f3ca582186e5d177cff111935"
+    },
+    {
+      "path": "layout.json",
+      "bytes": 9553,
+      "sha256": "e55246879e2f98064002e6b38fd0951e4a52e3e3e591db1bb9eaa552682a252b"
+    },
+    {
+      "path": "src/Hero.jsx",
+      "bytes": 9559,
+      "sha256": "886773596c946ba55295d36cc82b0b60668792a0e1c2e882f38b223f82d3eae5"
+    },
+    {
+      "path": "rebuild.md",
+      "bytes": 11085,
+      "sha256": "c85541816d6d3af44a2926a320e3c2a5ca54d0d7d48e0b9af2eb8f1c92c3fa2b"
+    },
+    {
+      "path": "self-check.json",
+      "bytes": 1619,
+      "sha256": "ba371245df4e6505c222bb678fd798374c5a9f4e0fad90a38fcdc09d1244e034"
+    },
+    {
+      "path": "self-check.md",
+      "bytes": 673,
+      "sha256": "d81c0b590ae794eef6d76e50d4a8f123b8585712787ec5a1f97d87c5e5201a01"
+    },
+    {
+      "path": "self-check.json",
+      "bytes": 1619,
+      "sha256": "ba371245df4e6505c222bb678fd798374c5a9f4e0fad90a38fcdc09d1244e034"
+    },
+    {
+      "path": "self-check.md",
+      "bytes": 673,
+      "sha256": "d81c0b590ae794eef6d76e50d4a8f123b8585712787ec5a1f97d87c5e5201a01"
+    },
+    {
+      "path": "architecture.json",
+      "bytes": 35746,
+      "sha256": "e6e43d1d8de2370d569c50f26e810eee28b7b9fea7849f9b464cb661e8cebd87"
+    },
+    {
+      "path": "architecture.md",
+      "bytes": 9138,
+      "sha256": "2a69dbc46378b4c56ef44931fab2a7ad49712270611ff1a38d59acf129e92056"
+    }
+  ]
+}

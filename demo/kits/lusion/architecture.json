@@ -1,0 +1,1423 @@
+{
+  "site": "https://lusion.co/",
+  "stack": [
+    "three.js 158"
+  ],
+  "postChain": [
+    {
+      "index": 1,
+      "target": "t7",
+      "programs": [
+        "p5"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t5",
+        "t8"
+      ],
+      "targetText": "t7 (360×225 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t5 (180×112 RGBA8)",
+        "t8 (360×225 RGBA8)"
+      ],
+      "role": "distortion",
+      "owner": null,
+      "reason": "screen paint / pointer distortion pass — it reads u_lowPaintTexture",
+      "confidence": "inferred"
+    },
+    {
+      "index": 2,
+      "target": "t5",
+      "programs": [
+        "p3"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t7"
+      ],
+      "targetText": "t5 (180×112 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t7 (360×225 RGBA8)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 3 consecutive passes that never upscale, 360px → 180px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 3,
+      "target": "t6",
+      "programs": [
+        "p4"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t5"
+      ],
+      "targetText": "t6 (180×112 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t5 (180×112 RGBA8)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 3 consecutive passes that never upscale, 360px → 180px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 4,
+      "target": "t5",
+      "programs": [
+        "p4"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t6"
+      ],
+      "targetText": "t5 (180×112 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t6 (180×112 RGBA8)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 3 consecutive passes that never upscale, 360px → 180px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 5,
+      "target": "t65",
+      "programs": [
+        "p35",
+        "p31",
+        "p33",
+        "p30"
+      ],
+      "draws": 41,
+      "inputs": [
+        "t67",
+        "t68"
+      ],
+      "targetText": "t65 (1440×900 RGBA8)",
+      "programNames": [
+        "ShaderMaterial",
+        "ShaderMaterial",
+        "ShaderMaterial",
+        "ShaderMaterial"
+      ],
+      "inputTexts": [
+        "t67 (128×128 RGBA8 LDR_RGB1_0.png)",
+        "t68 (512×512 RGBA16F)"
+      ],
+      "role": "scene",
+      "owner": null,
+      "reason": "41 draw(s) into t65: a scene pass",
+      "confidence": "inferred"
+    },
+    {
+      "index": 6,
+      "target": "t69",
+      "programs": [
+        "p3"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t65"
+      ],
+      "targetText": "t69 (1440×900 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t65 (1440×900 RGBA8)"
+      ],
+      "role": "post",
+      "owner": null,
+      "reason": "runs after the scene into a render target with one draw",
+      "confidence": "inferred"
+    },
+    {
+      "index": 7,
+      "target": "t65",
+      "programs": [
+        "p34"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t68",
+        "t67",
+        "t69"
+      ],
+      "targetText": "t65 (1440×900 RGBA8)",
+      "programNames": [
+        "ShaderMaterial"
+      ],
+      "inputTexts": [
+        "t68 (512×512 RGBA16F)",
+        "t67 (128×128 RGBA8 LDR_RGB1_0.png)",
+        "t69 (1440×900 RGBA8)"
+      ],
+      "role": "post",
+      "owner": null,
+      "reason": "runs after the scene into a render target with one draw",
+      "confidence": "inferred"
+    },
+    {
+      "index": 8,
+      "target": "t69",
+      "programs": [
+        "p3"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t65"
+      ],
+      "targetText": "t69 (1440×900 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t65 (1440×900 RGBA8)"
+      ],
+      "role": "post",
+      "owner": null,
+      "reason": "runs after the scene into a render target with one draw",
+      "confidence": "inferred"
+    },
+    {
+      "index": 9,
+      "target": "t70",
+      "programs": [
+        "p4"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t69"
+      ],
+      "targetText": "t70 (720×450 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t69 (1440×900 RGBA8)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 8 consecutive passes that never upscale, 1440px → 90px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 10,
+      "target": "t71",
+      "programs": [
+        "p4"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t70"
+      ],
+      "targetText": "t71 (720×450 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t70 (720×450 RGBA8)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 8 consecutive passes that never upscale, 1440px → 90px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 11,
+      "target": "t72",
+      "programs": [
+        "p4"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t71"
+      ],
+      "targetText": "t72 (360×225 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t71 (720×450 RGBA8)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 8 consecutive passes that never upscale, 1440px → 90px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 12,
+      "target": "t73",
+      "programs": [
+        "p4"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t72"
+      ],
+      "targetText": "t73 (360×225 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t72 (360×225 RGBA8)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 8 consecutive passes that never upscale, 1440px → 90px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 13,
+      "target": "t74",
+      "programs": [
+        "p4"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t73"
+      ],
+      "targetText": "t74 (180×113 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t73 (360×225 RGBA8)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 8 consecutive passes that never upscale, 1440px → 90px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 14,
+      "target": "t75",
+      "programs": [
+        "p4"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t74"
+      ],
+      "targetText": "t75 (180×112 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t74 (180×113 RGBA8)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 8 consecutive passes that never upscale, 1440px → 90px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 15,
+      "target": "t76",
+      "programs": [
+        "p4"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t75"
+      ],
+      "targetText": "t76 (90×56 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t75 (180×112 RGBA8)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 8 consecutive passes that never upscale, 1440px → 90px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 16,
+      "target": "t77",
+      "programs": [
+        "p4"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t76"
+      ],
+      "targetText": "t77 (90×56 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t76 (90×56 RGBA8)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 8 consecutive passes that never upscale, 1440px → 90px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 17,
+      "target": "t65",
+      "programs": [
+        "p32"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t68",
+        "t67",
+        "t71"
+      ],
+      "targetText": "t65 (1440×900 RGBA8)",
+      "programNames": [
+        "ShaderMaterial"
+      ],
+      "inputTexts": [
+        "t68 (512×512 RGBA16F)",
+        "t67 (128×128 RGBA8 LDR_RGB1_0.png)",
+        "t71 (720×450 RGBA8)"
+      ],
+      "role": "post",
+      "owner": null,
+      "reason": "runs after the scene into a render target with one draw",
+      "confidence": "inferred"
+    },
+    {
+      "index": 18,
+      "target": "t69",
+      "programs": [
+        "p3"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t65"
+      ],
+      "targetText": "t69 (1440×900 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t65 (1440×900 RGBA8)"
+      ],
+      "role": "post",
+      "owner": null,
+      "reason": "runs after the scene into a render target with one draw",
+      "confidence": "inferred"
+    },
+    {
+      "index": 19,
+      "target": "t65",
+      "programs": [
+        "p34"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t68",
+        "t67",
+        "t69"
+      ],
+      "targetText": "t65 (1440×900 RGBA8)",
+      "programNames": [
+        "ShaderMaterial"
+      ],
+      "inputTexts": [
+        "t68 (512×512 RGBA16F)",
+        "t67 (128×128 RGBA8 LDR_RGB1_0.png)",
+        "t69 (1440×900 RGBA8)"
+      ],
+      "role": "post",
+      "owner": null,
+      "reason": "runs after the scene into a render target with one draw",
+      "confidence": "inferred"
+    },
+    {
+      "index": 20,
+      "target": "t69",
+      "programs": [
+        "p3"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t65"
+      ],
+      "targetText": "t69 (1440×900 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t65 (1440×900 RGBA8)"
+      ],
+      "role": "post",
+      "owner": null,
+      "reason": "runs after the scene into a render target with one draw",
+      "confidence": "inferred"
+    },
+    {
+      "index": 21,
+      "target": "t70",
+      "programs": [
+        "p4"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t69"
+      ],
+      "targetText": "t70 (720×450 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t69 (1440×900 RGBA8)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 8 consecutive passes that never upscale, 1440px → 90px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 22,
+      "target": "t71",
+      "programs": [
+        "p4"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t70"
+      ],
+      "targetText": "t71 (720×450 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t70 (720×450 RGBA8)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 8 consecutive passes that never upscale, 1440px → 90px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 23,
+      "target": "t72",
+      "programs": [
+        "p4"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t71"
+      ],
+      "targetText": "t72 (360×225 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t71 (720×450 RGBA8)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 8 consecutive passes that never upscale, 1440px → 90px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 24,
+      "target": "t73",
+      "programs": [
+        "p4"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t72"
+      ],
+      "targetText": "t73 (360×225 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t72 (360×225 RGBA8)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 8 consecutive passes that never upscale, 1440px → 90px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 25,
+      "target": "t74",
+      "programs": [
+        "p4"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t73"
+      ],
+      "targetText": "t74 (180×113 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t73 (360×225 RGBA8)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 8 consecutive passes that never upscale, 1440px → 90px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 26,
+      "target": "t75",
+      "programs": [
+        "p4"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t74"
+      ],
+      "targetText": "t75 (180×112 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t74 (180×113 RGBA8)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 8 consecutive passes that never upscale, 1440px → 90px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 27,
+      "target": "t76",
+      "programs": [
+        "p4"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t75"
+      ],
+      "targetText": "t76 (90×56 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t75 (180×112 RGBA8)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 8 consecutive passes that never upscale, 1440px → 90px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 28,
+      "target": "t77",
+      "programs": [
+        "p4"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t76"
+      ],
+      "targetText": "t77 (90×56 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t76 (90×56 RGBA8)"
+      ],
+      "role": "blur",
+      "owner": null,
+      "reason": "one of 8 consecutive passes that never upscale, 1440px → 90px: a mip / blur pyramid",
+      "confidence": "inferred"
+    },
+    {
+      "index": 29,
+      "target": "t65",
+      "programs": [
+        "p32",
+        "p30"
+      ],
+      "draws": 7,
+      "inputs": [
+        "t68",
+        "t67",
+        "t71"
+      ],
+      "targetText": "t65 (1440×900 RGBA8)",
+      "programNames": [
+        "ShaderMaterial",
+        "ShaderMaterial"
+      ],
+      "inputTexts": [
+        "t68 (512×512 RGBA16F)",
+        "t67 (128×128 RGBA8 LDR_RGB1_0.png)",
+        "t71 (720×450 RGBA8)"
+      ],
+      "role": "scene",
+      "owner": null,
+      "reason": "7 draw(s) into t65: a scene pass",
+      "confidence": "inferred"
+    },
+    {
+      "index": 30,
+      "target": "t78",
+      "programs": [
+        "p3"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t65"
+      ],
+      "targetText": "t78 (1440×900 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t65 (1440×900 RGBA8)"
+      ],
+      "role": "post",
+      "owner": null,
+      "reason": "runs after the scene into a render target with one draw",
+      "confidence": "inferred"
+    },
+    {
+      "index": 31,
+      "target": "t65",
+      "programs": [
+        "p3",
+        "p21",
+        "p48",
+        "p47"
+      ],
+      "draws": 4,
+      "inputs": [
+        "t78"
+      ],
+      "targetText": "t65 (1440×900 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial",
+        "RawShaderMaterial",
+        "ShaderMaterial",
+        "ShaderMaterial"
+      ],
+      "inputTexts": [
+        "t78 (1440×900 RGBA8)"
+      ],
+      "role": "dom-sync",
+      "owner": null,
+      "reason": "quad pass that carries DOM content into WebGL — it reads u_domXY",
+      "confidence": "inferred"
+    },
+    {
+      "index": 32,
+      "target": "t79",
+      "programs": [
+        "p3"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t65"
+      ],
+      "targetText": "t79 (1440×900 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t65 (1440×900 RGBA8)"
+      ],
+      "role": "post",
+      "owner": null,
+      "reason": "runs after the scene into a render target with one draw",
+      "confidence": "inferred"
+    },
+    {
+      "index": 33,
+      "target": "t78",
+      "programs": [
+        "p19"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t79",
+        "t7",
+        "t67"
+      ],
+      "targetText": "t78 (1440×900 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t79 (1440×900 RGBA8)",
+        "t7 (360×225 RGBA8)",
+        "t67 (128×128 RGBA8 LDR_RGB1_0.png)"
+      ],
+      "role": "distortion",
+      "owner": null,
+      "reason": "screen paint / pointer distortion pass — it reads u_screenPaintTexture",
+      "confidence": "inferred"
+    },
+    {
+      "index": 34,
+      "target": "t65",
+      "programs": [
+        "p3"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t78"
+      ],
+      "targetText": "t65 (1440×900 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t78 (1440×900 RGBA8)"
+      ],
+      "role": "post",
+      "owner": null,
+      "reason": "runs after the scene into a render target with one draw",
+      "confidence": "inferred"
+    },
+    {
+      "index": 35,
+      "target": "t79",
+      "programs": [
+        "p3"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t65"
+      ],
+      "targetText": "t79 (1440×900 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t65 (1440×900 RGBA8)"
+      ],
+      "role": "post",
+      "owner": null,
+      "reason": "runs after the scene into a render target with one draw",
+      "confidence": "inferred"
+    },
+    {
+      "index": 36,
+      "target": "t80",
+      "programs": [
+        "p9"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t79"
+      ],
+      "targetText": "t80 (1440×900 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t79 (1440×900 RGBA8)"
+      ],
+      "role": "antialias",
+      "owner": null,
+      "reason": "anti-aliasing pass (SMAA/FXAA/MSAA) — it reads SMAA_THRESHOLD",
+      "confidence": "inferred"
+    },
+    {
+      "index": 37,
+      "target": "t81",
+      "programs": [
+        "p10"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t80",
+        "t82",
+        "t83"
+      ],
+      "targetText": "t81 (1440×900 RGBA8)",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t80 (1440×900 RGBA8)",
+        "t82 (160×560 RGBA8 smaa-area.png)",
+        "t83 (66×33 RGBA8 smaa-search.png)"
+      ],
+      "role": "antialias",
+      "owner": null,
+      "reason": "anti-aliasing pass (SMAA/FXAA/MSAA) — it reads SMAA_MAX_SEARCH_STEPS",
+      "confidence": "inferred"
+    },
+    {
+      "index": 38,
+      "target": "screen",
+      "programs": [
+        "p11"
+      ],
+      "draws": 1,
+      "inputs": [
+        "t81",
+        "t79"
+      ],
+      "targetText": "the screen",
+      "programNames": [
+        "RawShaderMaterial"
+      ],
+      "inputTexts": [
+        "t81 (1440×900 RGBA8)",
+        "t79 (1440×900 RGBA8)"
+      ],
+      "role": "post",
+      "owner": null,
+      "reason": "one draw to the screen at the end of the chain",
+      "confidence": "inferred"
+    }
+  ],
+  "shaderGroups": [
+    {
+      "owner": "ShaderMaterial",
+      "role": "scene",
+      "fullscreen": false,
+      "points": false,
+      "uniforms": [
+        "u_lightPosition",
+        "u_selfPositionRadius",
+        "u_selfRotation",
+        "u_time",
+        "u_nearPositionRadiusList",
+        "u_nearRotationList",
+        "u_nearColorList",
+        "u_nearTransparencyLumaList",
+        "u_roughness",
+        "u_bgColor",
+        "u_color",
+        "u_matcap",
+        "u_blueNoiseTexture",
+        "u_blueNoiseTexelSize",
+        "u_blueNoiseCoordOffset",
+        "u_sceneTexture",
+        "u_blurredTextures",
+        "u_blurredTextureSizes",
+        "u_sss",
+        "u_sssColor"
+      ],
+      "drivers": [
+        "clock"
+      ],
+      "samplers": [
+        "u_matcap",
+        "u_blueNoiseTexture",
+        "u_sceneTexture",
+        "u_blurredTextures"
+      ]
+    },
+    {
+      "owner": "ShaderMaterial2",
+      "role": "scene",
+      "fullscreen": false,
+      "points": false,
+      "uniforms": [
+        "u_lightPosition",
+        "u_selfPositionRadius",
+        "u_selfRotation",
+        "u_time",
+        "u_nearPositionRadiusList",
+        "u_nearRotationList",
+        "u_nearColorList",
+        "u_nearTransparencyLumaList",
+        "u_roughness",
+        "u_bgColor",
+        "u_color",
+        "u_matcap",
+        "u_blueNoiseTexture",
+        "u_blueNoiseTexelSize",
+        "u_blueNoiseCoordOffset",
+        "u_sceneTexture",
+        "u_blurredTextures",
+        "u_blurredTextureSizes",
+        "u_sss",
+        "u_sssColor"
+      ],
+      "drivers": [
+        "clock"
+      ],
+      "samplers": [
+        "u_matcap",
+        "u_blueNoiseTexture",
+        "u_sceneTexture",
+        "u_blurredTextures"
+      ]
+    },
+    {
+      "owner": "ShaderMaterial3",
+      "role": "scene",
+      "fullscreen": false,
+      "points": false,
+      "uniforms": [
+        "u_lightPosition",
+        "u_selfPositionRadius",
+        "u_selfRotation",
+        "u_time",
+        "u_nearPositionRadiusList",
+        "u_nearRotationList",
+        "u_nearColorList",
+        "u_nearTransparencyLumaList",
+        "u_roughness",
+        "u_bgColor",
+        "u_color",
+        "u_matcap",
+        "u_blueNoiseTexture",
+        "u_blueNoiseTexelSize",
+        "u_blueNoiseCoordOffset",
+        "u_sceneTexture",
+        "u_blurredTextures",
+        "u_blurredTextureSizes",
+        "u_sss",
+        "u_sssColor"
+      ],
+      "drivers": [
+        "clock"
+      ],
+      "samplers": [
+        "u_matcap",
+        "u_blueNoiseTexture",
+        "u_sceneTexture",
+        "u_blurredTextures"
+      ]
+    },
+    {
+      "owner": "ShaderMaterial4",
+      "role": "scene",
+      "fullscreen": false,
+      "points": false,
+      "uniforms": [
+        "u_position",
+        "u_quaternion",
+        "u_scale",
+        "u_domXY",
+        "u_domWH",
+        "u_domPivot",
+        "u_domPadding",
+        "u_texture",
+        "u_depthTexture",
+        "u_colorBg",
+        "u_showRatio",
+        "u_activeRatio",
+        "u_textureSize",
+        "u_shiftXY",
+        "u_focusPos",
+        "u_time",
+        "u_zoomRatio",
+        "u_dofRangeOffset",
+        "u_saturation",
+        "u_brightness",
+        "u_borderRatio",
+        "u_rippleStrength",
+        "u_resolution",
+        "u_globalRadius",
+        "u_blueNoiseTexture",
+        "u_blueNoiseTexelSize",
+        "u_blueNoiseCoordOffset"
+      ],
+      "drivers": [
+        "clock",
+        "viewport"
+      ],
+      "samplers": [
+        "u_texture",
+        "u_depthTexture",
+        "u_blueNoiseTexture"
+      ]
+    },
+    {
+      "owner": "ShaderMaterial5",
+      "role": "scene",
+      "fullscreen": false,
+      "points": false,
+      "uniforms": [
+        "u_clipScale",
+        "u_clipOffset",
+        "u_color0",
+        "u_color1",
+        "u_colorPaint",
+        "u_aspect",
+        "u_smooth",
+        "u_resolution",
+        "u_activeRatio",
+        "u_screenPaintTexture",
+        "u_blueNoiseTexture",
+        "u_blueNoiseTexelSize",
+        "u_blueNoiseCoordOffset"
+      ],
+      "drivers": [
+        "viewport"
+      ],
+      "samplers": [
+        "u_screenPaintTexture",
+        "u_blueNoiseTexture"
+      ]
+    },
+    {
+      "owner": "BlackTunnelMaterial",
+      "role": "scene",
+      "fullscreen": false,
+      "points": false,
+      "uniforms": [
+        "u_time",
+        "u_animationPositionTexture",
+        "u_animationOrientTexture",
+        "u_animationTextureSize",
+        "u_loopLinearBlend",
+        "u_blackTunnelTexture",
+        "u_matcapTexture",
+        "u_envTexture",
+        "u_sunFactor",
+        "u_sunPosition",
+        "u_ambientColor",
+        "u_sunFadeColor",
+        "u_blackTunnelRatio",
+        "u_offsetZ",
+        "u_frameIn",
+        "u_endRatio",
+        "u_alpha",
+        "u_armbTexture",
+        "u_norTexture",
+        "u_bgColor",
+        "u_showRatio",
+        "u_whiteTunnelRatio"
+      ],
+      "drivers": [
+        "clock"
+      ],
+      "samplers": [
+        "u_animationPositionTexture",
+        "u_animationOrientTexture",
+        "u_blackTunnelTexture",
+        "u_matcapTexture",
+        "u_envTexture",
+        "u_armbTexture",
+        "u_norTexture"
+      ]
+    },
+    {
+      "owner": "BlackTunnelMaterial2",
+      "role": "scene",
+      "fullscreen": false,
+      "points": false,
+      "uniforms": [
+        "u_time",
+        "u_animationPositionTexture",
+        "u_animationOrientTexture",
+        "u_animationTextureSize",
+        "u_loopLinearBlend",
+        "u_blackTunnelTexture",
+        "u_matcapTexture",
+        "u_envTexture",
+        "u_sunFactor",
+        "u_sunPosition",
+        "u_ambientColor",
+        "u_sunFadeColor",
+        "u_blackTunnelRatio",
+        "u_offsetZ",
+        "u_frameIn",
+        "u_endRatio",
+        "u_alpha",
+        "u_armbTexture",
+        "u_norTexture",
+        "u_bgColor",
+        "u_showRatio",
+        "u_whiteTunnelRatio"
+      ],
+      "drivers": [
+        "clock"
+      ],
+      "samplers": [
+        "u_animationPositionTexture",
+        "u_animationOrientTexture",
+        "u_blackTunnelTexture",
+        "u_matcapTexture",
+        "u_envTexture",
+        "u_armbTexture",
+        "u_norTexture"
+      ]
+    },
+    {
+      "owner": "BlackTunnelMaterial3",
+      "role": "scene",
+      "fullscreen": false,
+      "points": false,
+      "uniforms": [
+        "u_time",
+        "u_animationPositionTexture",
+        "u_animationOrientTexture",
+        "u_animationTextureSize",
+        "u_loopLinearBlend",
+        "u_blackTunnelTexture",
+        "u_matcapTexture",
+        "u_envTexture",
+        "u_sunFactor",
+        "u_sunPosition",
+        "u_ambientColor",
+        "u_sunFadeColor",
+        "u_blackTunnelRatio",
+        "u_offsetZ",
+        "u_frameIn",
+        "u_endRatio",
+        "u_alpha",
+        "u_armbTexture",
+        "u_norTexture",
+        "u_bgColor",
+        "u_showRatio",
+        "u_whiteTunnelRatio"
+      ],
+      "drivers": [
+        "clock"
+      ],
+      "samplers": [
+        "u_animationPositionTexture",
+        "u_animationOrientTexture",
+        "u_blackTunnelTexture",
+        "u_matcapTexture",
+        "u_envTexture",
+        "u_armbTexture",
+        "u_norTexture"
+      ]
+    },
+    {
+      "owner": "ShaderMaterial6",
+      "role": "scene",
+      "fullscreen": false,
+      "points": false,
+      "uniforms": [
+        "u_position",
+        "u_quaternion",
+        "u_scale",
+        "u_domXYFrom",
+        "u_domWHFrom",
+        "u_domXY",
+        "u_domWH",
+        "u_domPivot",
+        "u_domPadding",
+        "u_showRatio",
+        "u_screenPaintTexture",
+        "u_resolution",
+        "u_color",
+        "u_texture",
+        "u_textureSize",
+        "u_time",
+        "u_radialCenter",
+        "u_globalRadius",
+        "u_aspectScale",
+        "u_blueNoiseTexture",
+        "u_blueNoiseTexelSize",
+        "u_blueNoiseCoordOffset"
+      ],
+      "drivers": [
+        "viewport",
+        "clock"
+      ],
+      "samplers": [
+        "u_screenPaintTexture",
+        "u_texture",
+        "u_blueNoiseTexture"
+      ]
+    },
+    {
+      "owner": "ShaderMaterial7",
+      "role": "scene",
+      "fullscreen": false,
+      "points": false,
+      "uniforms": [
+        "u_scrollY",
+        "u_viewportResolution",
+        "u_aspect",
+        "u_margin",
+        "u_radius",
+        "u_showRatio",
+        "u_hideRatio",
+        "u_colorBg",
+        "u_color0",
+        "u_color1",
+        "u_aoThreshold"
+      ],
+      "drivers": [
+        "viewport"
+      ],
+      "samplers": []
+    },
+    {
+      "owner": "WhiteTunnelMaterial",
+      "role": "scene",
+      "fullscreen": false,
+      "points": false,
+      "uniforms": [
+        "u_time",
+        "u_animationPositionTexture",
+        "u_animationOrientTexture",
+        "u_animationTextureSize",
+        "u_loopLinearBlend",
+        "u_matcapTexture",
+        "u_frameOutRatio",
+        "u_faceLedLight",
+        "u_tintColor",
+        "u_cardPosition",
+        "u_sunPosition",
+        "u_ambientColor",
+        "u_faceLedColor",
+        "u_envTexture",
+        "u_armbTexture",
+        "u_norTexture",
+        "u_bgColor",
+        "u_showRatio",
+        "u_whiteTunnelRatio"
+      ],
+      "drivers": [
+        "clock"
+      ],
+      "samplers": [
+        "u_animationPositionTexture",
+        "u_animationOrientTexture",
+        "u_matcapTexture",
+        "u_envTexture",
+        "u_armbTexture",
+        "u_norTexture"
+      ]
+    },
+    {
+      "owner": "WhiteTunnelMaterial2",
+      "role": "scene",
+      "fullscreen": false,
+      "points": false,
+      "uniforms": [
+        "u_time",
+        "u_animationPositionTexture",
+        "u_animationOrientTexture",
+        "u_animationTextureSize",
+        "u_loopLinearBlend",
+        "u_matcapTexture",
+        "u_frameOutRatio",
+        "u_faceLedLight",
+        "u_tintColor",
+        "u_cardPosition",
+        "u_sunPosition",
+        "u_ambientColor",
+        "u_faceLedColor",
+        "u_envTexture",
+        "u_armbTexture",
+        "u_norTexture",
+        "u_bgColor",
+        "u_showRatio",
+        "u_whiteTunnelRatio"
+      ],
+      "drivers": [
+        "clock"
+      ],
+      "samplers": [
+        "u_animationPositionTexture",
+        "u_animationOrientTexture",
+        "u_matcapTexture",
+        "u_envTexture",
+        "u_armbTexture",
+        "u_norTexture"
+      ]
+    }
+  ],
+  "domSyncDetected": true,
+  "scroll": {
+    "mechanism": "unknown",
+    "wheelRatio": null,
+    "documentHeight": null,
+    "fixedCount": 0,
+    "movingCount": 0,
+    "staticCount": 0,
+    "hasBackgroundTransitions": false
+  },
+  "network": {
+    "requests": 126,
+    "models": 1,
+    "textures": 1,
+    "fonts": 6
+  },
+  "techniques": [
+    {
+      "id": "post-chain",
+      "label": "Ordered WebGL post-processing pipeline",
+      "evidence": "38 passes detected: RawShaderMaterial (distortion) → RawShaderMaterial (blur) → RawShaderMaterial (blur) → RawShaderMaterial (blur) → ShaderMaterial (scene) → RawShaderMaterial (post) → ShaderMaterial (post) → RawShaderMaterial (post)",
+      "query": "three.js custom postprocessing EffectComposer multi pass bloom tone mapping SMAA",
+      "passages": [
+        {
+          "url": "https://developer.mozilla.org/en-US/docs/Games/Techniques/3D_on_the_web/Building_up_a_basic_demo_with_Three.js",
+          "title": "Building up a basic demo with Three.js - Game development | MDN",
+          "source": "mdn",
+          "text": "We use Math.sin, ending up with quite an interesting result. This scales the torus, repeating the process, as sin is a periodic function. We're wrapping the scale value in Math.abs, to pass the absolute values, greater or equal to 0. As sin is between -1 and 1, negative values might render our torus strangely. In this case it looks black half the time.",
+          "score": 0.388,
+          "offset": 15088
+        },
+        {
+          "url": "https://developer.mozilla.org/en-US/docs/Games/Techniques/3D_on_the_web/Building_up_a_basic_demo_with_Three.js",
+          "title": "Building up a basic demo with Three.js - Game development | MDN",
+          "source": "mdn",
+          "text": "# Building up a basic demo with Three.js\nA typical 3D scene in a game — even the simplest one — contains standard items like shapes located in a coordinate system, a camera to view it, lights and materials to make it look better, animations to make it look alive, etc. Three.js, as with any other 3D library, provides built-in helper functions to help you implement common 3D functionality more quickly. In this article, we'll take you through the real basics of using Three.js, including setting up a development environment, structuring the necessary HTML, the fundamental objects of Three, and how to build up a basic demo.",
+          "score": 0.351,
+          "offset": 0
+        },
+        {
+          "url": "https://developer.mozilla.org/en-US/docs/Glossary/Three_js",
+          "title": "Three js - Glossary | MDN",
+          "source": "mdn",
+          "text": "# Three js\nthree.js is a JavaScript-based WebGL engine that can run GPU-powered games and other graphics-powered apps straight from the browser. The three.js library provides many features and APIs for drawing 3D scenes in your browser.",
+          "score": 0.283,
+          "offset": 0
+        }
+      ]
+    },
+    {
+      "id": "dom-webgl-sync",
+      "label": "DOM-to-WebGL quad synchronization",
+      "evidence": "Full-screen / quad shaders sampling DOM or UFX textures",
+      "query": "sync DOM elements with WebGL Three.js quads scroll shader Codrops",
+      "passages": [
+        {
+          "url": "https://developer.mozilla.org/en-US/docs/Games/Techniques/3D_on_the_web/Building_up_a_basic_demo_with_Three.js",
+          "title": "Building up a basic demo with Three.js - Game development | MDN",
+          "source": "mdn",
+          "text": "## Renderer\nA renderer is a tool that displays scenes right in your browser. There are a few renderers: WebGL is the default, and others include WebGPU, Canvas, SVG, CSS, and DOM. They differ in how everything is rendered, so the WebGL implementation will render differently than the CSS one. Despite the variety of ways they achieve the goal, the experience will look the same for the user. Thanks to this approach, a fallback can be used if a desired technology is not supported by the browser. For instance, the WebGPU renderer uses a WebGPU backend by default and a WebGL 2 backend as a fallback.",
+          "score": 1.944,
+          "offset": 3280
+        },
+        {
+          "url": "https://developer.mozilla.org/en-US/docs/Games/Techniques/3D_on_the_web/Building_up_a_basic_demo_with_Three.js",
+          "title": "Building up a basic demo with Three.js - Game development | MDN",
+          "source": "mdn",
+          "text": "## Summary\nNow you know the basics of Three.js; happy experimentation!\nYou can continue reading the 3D Games on the Web documentation if you want to learn more.\nYou could also try learning WebGL and WebGPU, to gain a better understanding of what's going on underneath.\nSee our WebGL documentation and WebGPU documentation for more information.",
+          "score": 1.434,
+          "offset": 17771
+        },
+        {
+          "url": "https://developer.mozilla.org/en-US/docs/Glossary/Three_js",
+          "title": "Three js - Glossary | MDN",
+          "source": "mdn",
+          "text": "# Three js\nthree.js is a JavaScript-based WebGL engine that can run GPU-powered games and other graphics-powered apps straight from the browser. The three.js library provides many features and APIs for drawing 3D scenes in your browser.",
+          "score": 1.256,
+          "offset": 0
+        }
+      ]
+    }
+  ],
+  "synthesisNotes": [
+    "Preserve pass order (distortion → blur → blur → blur → scene → post) in modular R3F / Three.js render targets.",
+    "Keep text/layout semantic in React/Next.js HTML for accessibility and responsiveness, and bind WebGL planes via ResizeObserver/getBoundingClientRect."
+  ]
+}
