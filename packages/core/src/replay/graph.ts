@@ -1008,6 +1008,28 @@ export function postImageTextures(doc: CaptureDoc, bin: Uint8Array): { passes: n
   return { passes: n, roles, textures, shared: textures.filter((t) => scene.has(t)) };
 }
 
+/** Round 70: a shader that draws text from a glyph atlas (MSDF/SDF fonts, digit and character sheets) */
+export const TEXT_SHADER = /(msdf|sdf|glyph|font|digit|char|letter|atlas)/i;
+
+/**
+ * Round 70: images that text programs sample (glyph and digit atlases). Under --own-assets a 32x32 colour grid turns them into
+ * solid quads (igloo.inc's numbers sections ended the intro on white blocks), so they stay as recorded, like lookup tables.
+ */
+export function textAtlasTextures(doc: CaptureDoc, bin: Uint8Array): { textures: number[]; programs: number[] } {
+  const written = new Set<number>();
+  for (const f of doc.snap.framebuffers) for (const a of f.atts) if (a.tex) written.add(a.tex);
+  const textProg = new Set<number>();
+  for (const p of doc.snap.programs) {
+    const fs = p.shaders.map((s) => s.src).join('\n');
+    // the uniform and varying names are the evidence: a sampler or varying named like a glyph/font/digit atlas
+    const names = [...fs.matchAll(/\b(?:uniform\s+sampler2D|varying|in)\s+\w*\s*(\w+)\s*;/g)].map((m) => m[1]).join(' ');
+    if (TEXT_SHADER.test(names) || /median\s*\(/.test(fs)) textProg.add(p.id);
+  }
+  const tex = new Set<number>();
+  for (const d of listDraws(doc, bin)) if (textProg.has(d.program)) for (const i of d.inputs) if (!written.has(i.tex)) tex.add(i.tex);
+  return { textures: [...tex].sort((a, b) => a - b), programs: [...textProg].sort((a, b) => a - b) };
+}
+
 export function placeholderTextures(doc: CaptureDoc, bin: Uint8Array, info?: { lookups: number }, grid = TEX_GRID, keep?: ReadonlySet<number>): number {
   const written = new Set<number>();
   for (const f of doc.snap.framebuffers) for (const a of f.atts) if (a.tex) written.add(a.tex);

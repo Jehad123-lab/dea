@@ -1493,6 +1493,8 @@ export function rebuildPipeline(
     standInCells?: 'grid' | 'adaptive';
     /** Round 62, --own-assets-cost only: a finer (or coarser) grid for the draws reading one vertex buffer (Round 65: or these draws) */
     gridScale?: { buf?: number; draws?: string[]; scale: number };
+    /** Round 70: the stand-in grid for every stand-in (--stand-in-grid; default PROXY_GRID = 16) */
+    proxyGrid?: number;
     /** Round 65, --own-assets-cost only: these draws (standInKey) keep the site's mesh; the rest of a shared buffer stays stand-ins */
     realDraws?: string[];
     sceneNodes?: Map<string, string>;
@@ -2254,7 +2256,8 @@ export function rebuildPipeline(
       info.kept = extra.map((e) => e.name);
       info.dropped = info.dropped.filter((n) => !info.kept.includes(n));
       const gs = opts.gridScale;
-      const g = gs && (gs.buf === pos.buf || gs.draws?.includes(dk)) ? Math.max(2, Math.round(PROXY_GRID * gs.scale)) : PROXY_GRID;
+      const base = opts.proxyGrid ?? PROXY_GRID;
+      const g = gs && (gs.buf === pos.buf || gs.draws?.includes(dk)) ? Math.max(2, Math.round(base * gs.scale)) : base;
       if (g !== PROXY_GRID) info.grid = g;
       const px = (opts.standInCells === 'adaptive' ? proxyMeshAdaptive : proxyMesh)(
         tris,
