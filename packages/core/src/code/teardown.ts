@@ -63,6 +63,8 @@ export interface ShaderSource {
   start: number;
   length: number;
   uniforms: string[];
+  /** the app classes whose code names this shader's variable (`ScreenPaint` passes `frag$n` as its fragmentShader): the class that uses the shader, even when the literal sits in another module */
+  usedBy: string[];
   file: string;
   code: string;
 }
@@ -78,7 +80,7 @@ export interface BundleTeardown {
   shaders: ShaderSource[];
   /** modules/INDEX.tsv: name, start, length */
   modulesIndex: string;
-  /** shaders/INDEX.tsv: file, start, length, owner, uniforms */
+  /** shaders/INDEX.tsv: file, start, length, owner, kind, uniforms, usedBy */
   shadersIndex: string;
   /** class_inventory.txt, in the handbook's reading order (bundle order) */
   inventoryText: string;
@@ -589,14 +591,19 @@ export function teardownBundle(source: string, opts: TeardownOptions = {}): Bund
         start: p.start,
         length: p.code.length,
         uniforms: uniformNames(p.code),
+        usedBy: [],
         file,
         code: `// extracted from ${label} at byte ${p.start} (${p.name}, ${p.kind})\n${p.code}`,
       });
     }
+    // which class uses each shader: the literal often sits in one module (`frag$n`) and the class that hands it to a
+    // material in another (`ScreenPaint`), so the enclosing class of the literal says nothing. The reference does.
+    const users = shaderUsers(text, shaders, classes);
+    for (const s of shaders) s.usedBy = users.get(s.property ?? s.name) ?? [];
   }
   const shadersIndex = [
-    'file\tstart\tlength\towner\tkind\tuniforms',
-    ...shaders.map((s) => `${s.file}\t${s.start}\t${s.length}\t${s.owner ?? s.name}\t${s.kind}\t${s.uniforms.join(',')}`),
+    'file\tstart\tlength\towner\tkind\tuniforms\tusedBy',
+    ...shaders.map((s) => `${s.file}\t${s.start}\t${s.length}\t${s.owner ?? s.name}\t${s.kind}\t${s.uniforms.join(',')}\t${s.usedBy.join(',')}`),
   ].join('\n');
 
   // ---------- 5. the inventory text, in the handbook's format
@@ -615,6 +622,53 @@ export function teardownBundle(source: string, opts: TeardownOptions = {}): Bund
     warnings,
     ms: Date.now() - t0,
   };
+}
+
+/**
+ * The classes that name each shader variable. Every reference to the variable outside the literal itself
+ * (`fragmentShader:frag$n`) is looked up against the class spans, and the innermost app class that encloses it is the
+ * class that uses the shader. One pass over the text with the names in one alternation, so a 400-shader bundle is read once.
+ */
+function shaderUsers(
+  text: string,
+  shaders: Array<{ name: string; property: string | null; start: number; length: number }>,
+  classes: InventoryClass[],
+): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  const props = [...new Set(shaders.map((s) => s.property).filter((p): p is string => Boolean(p && p.length > 2)))];
+  // `fragmentShader`, `vertexShader` and the like name a slot, not a shader: a class naming one says nothing
+  const skip = new Set(['fragmentShader', 'vertexShader', 'uniforms', 'defines', 'material', 'shader', 'code', 'source']);
+  const wanted = props.filter((p) => !skip.has(p));
+  if (!wanted.length) return out;
+  const spans = classes
+    .filter((c) => !c.library)
+    .map((c) => ({ name: c.name, from: c.start, to: c.start + c.bytes }))
+    .sort((a, b) => a.from - b.from);
+  const starts = spans.map((s) => s.from);
+  const enclosing = (at: number): string | null => {
+    // class spans nest, so the innermost holder is the nearest span that starts at or before the reference and contains it
+    let i = starts.length - 1;
+    while (i >= 0 && starts[i] > at) i--;
+    for (let k = 0; k < 64 && i >= 0; k++, i--) {
+      const s = spans[i] as { name: string; from: number; to: number };
+      if (at < s.to) return s.name;
+    }
+    return null;
+  };
+  // the literal's own bytes hold the variable only in the definition, which is that module's, not a class's use
+  const isDefinition = (p: string, at: number) => shaders.some((s) => s.property === p && at >= s.start && at < s.start + s.length);
+  const rx = new RegExp(`(?<![\\w$])(${wanted.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\w$])`, 'g');
+  for (const m of text.matchAll(rx)) {
+    const p = m[1] as string;
+    const at = m.index ?? 0;
+    if (isDefinition(p, at)) continue;
+    const cls = enclosing(at);
+    if (!cls) continue;
+    const list = out.get(p) ?? [];
+    if (!list.includes(cls)) list.push(cls);
+    out.set(p, list);
+  }
+  return out;
 }
 
 /** `## Name extends Parent  (byte 120, 4000 bytes, third-party)` then fields and `- method(params)  [120b]`. */

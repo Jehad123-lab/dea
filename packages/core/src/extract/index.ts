@@ -51,7 +51,7 @@ import { fitTape } from '../replay/tape.ts';
 import type { InspectOptions } from '../see/inspect.ts';
 import type { NetworkSummary } from '../see/network.ts';
 import { currentTimings, overBudget, type StageTiming, Timings, type TimingsDoc, timed, withTimings } from '../timings.ts';
-import { analyzeArchitecture, renderArchitectureMd, researchArchitecture, type TeardownHint } from './architecture.ts';
+import { analyzeArchitecture, detectDomSync, glslTokens, renderArchitectureMd, researchArchitecture, type TeardownHint } from './architecture.ts';
 import { checkFrames, type FrameCheckReport, frameStats, MODULE_PREVIEW, type RebuildDecision, renderFrameCheckMd, shouldRebuild } from './framecheck.ts';
 import { type FullPageResult, type PageStopsResult, pageStopsMd, readFullPage, scorePageStops, stopsSheet } from './fullpage.ts';
 import {
@@ -85,6 +85,7 @@ import {
   setDragStep,
 } from './interaction.ts';
 import { type KitManifest, libraryAdd } from './library.ts';
+import { captureKitFrames, captureSiteFrames, decodeFrames, type PlaybackReport, playbackLine, renderPlaybackMd, scorePlayback } from './motion.ts';
 import { ownAssetsPage, pageIsWorthKeeping } from './pagelayer.ts';
 import { domPageMap } from './pagemap.ts';
 import {
@@ -121,6 +122,7 @@ import {
   type Technique,
 } from './research.ts';
 import { type CanvasScore, canvasLine, compareCanvas } from './score.ts';
+import { probeScroll, type ScrollProbe, summarizeScrollProbe } from './scrollprobe.ts';
 
 /**
  * Round 35: without a recording there is no (a) or (b), but the canvas still gets a score: DEA's own start (the shader
@@ -568,6 +570,9 @@ export interface ExtractOptions extends InspectOptions {
   recoverAssets?: boolean;
   /** the frame-by-frame self-check after the kit renders, and the one rebuild it can trigger (default true) */
   selfCheck?: boolean;
+  /** the playback check (the live site and the kit, frame by frame over time): on by default in a full run, and only in a
+   * --quick run when this is set */
+  playback?: boolean;
   /** skip the live WebGL trace (uniform values and drivers) */
   noTrace?: boolean;
   /** Round 66: how long the live trace watches, in ms (default 10 000). Its uniform series become ramps (replay/ramps.ts): a
@@ -768,20 +773,36 @@ export async function loadTeardownHint(source: string | undefined, url: string):
     >(join(d, 'classes.json'));
     if (!classes?.length) continue;
     const tsv = (await readFile(join(d, 'shaders', 'INDEX.tsv'), 'utf8').catch(() => '')) as string;
-    const shaders = tsv
+    const rows = tsv
       .split('\n')
       .slice(1)
       .map((line) => line.split('\t'))
-      .filter((c) => c.length >= 5 && c[0])
-      .map((c) => ({
-        name: c[0].replace(/\.(vert|frag|chunk)\.glsl$/, ''),
-        owner: c[3] || null,
-        kind: c[4],
-        uniforms: (c[5] ?? '')
-          .split(',')
-          .map((u) => u.trim())
-          .filter(Boolean),
-      }));
+      .filter((c) => c.length >= 5 && c[0]);
+    // Round 74: the fingerprint of each GLSL source, so a recorded program is paired with the teardown shader it runs. Read
+    // from the shader files the teardown wrote (their first line is the byte range they came from).
+    const tokens = await Promise.all(
+      rows.map((c) =>
+        readFile(join(d, 'shaders', c[0] as string), 'utf8')
+          .then((body) => glslTokens(body.split('\n').slice(1).join('\n')))
+          .catch(() => [] as string[]),
+      ),
+    );
+    const shaders = rows.map((c, i) => ({
+      name: (c[0] as string).replace(/\.(vert|frag|chunk)\.glsl$/, ''),
+      file: c[0] as string,
+      owner: c[3] || null,
+      kind: c[4],
+      uniforms: (c[5] ?? '')
+        .split(',')
+        .map((u) => u.trim())
+        .filter(Boolean),
+      // column 7 (Round 74): the app classes whose code names this shader's variable
+      usedBy: (c[6] ?? '')
+        .split(',')
+        .map((u) => u.trim())
+        .filter(Boolean),
+      tokens: tokens[i] ?? [],
+    }));
     const libTsv = (await readFile(join(d, 'libraries.tsv'), 'utf8').catch(() => '')) as string;
     const libraries = libTsv
       .split('\n')
@@ -1427,6 +1448,31 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
   let pageStops: PageStopsResult | null = null;
   let layout: HeroLayout | null = null;
   let standin: Standin | null = null;
+  /** Round 74: the scroll reading a --quick run takes instead of the whole-page layer (read below, outside the try, so the
+   * Next.js kit written in the middle of the run can read the same verdict) */
+  let scrollProbe: ScrollProbe | null = null;
+  // Round 74: the Next.js kit is written long before the architecture report is built at the end of the run, so the two
+  // facts it needs (how the page scrolls, and whether its HTML is mirrored by WebGL quads) are read here, once, and reused.
+  let teardownOnce: TeardownHint | null | undefined;
+  const loadTeardownOnce = async (): Promise<TeardownHint | null> => {
+    if (teardownOnce === undefined) teardownOnce = await loadTeardownHint(opts.teardownDir ?? opts.from?.code, url).catch(() => null);
+    return teardownOnce;
+  };
+  let kitArchitecture: { domSync: ReturnType<typeof detectDomSync>; scroll: ScrollProbe | null } | null = null;
+  const architectureForKit = async () => {
+    if (kitArchitecture) return kitArchitecture;
+    const hint = await loadTeardownOnce();
+    kitArchitecture = {
+      domSync: detectDomSync({
+        passes: passes as Array<{ index: number; programs: string[]; draws: number }>,
+        glslOf: new Map(programs.map((p) => [p.id, p.shaders.join('\n')])),
+        hint,
+        samplers: mods.flatMap((m) => m.textures.map((t) => t.sampler)),
+      }),
+      scroll: scrollProbe,
+    };
+    return kitArchitecture;
+  };
   const rgbHex = (c: string | null | undefined): string | null => {
     const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/.exec(c ?? '');
     if (!m || (m[4] !== undefined && Number(m[4]) < 0.5)) return null;
@@ -2149,11 +2195,46 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
               fullPage = null;
             }
           }
+          // Round 74: no page layer (a --quick run reads no stops) used to leave the architecture saying `Scroll: unknown`
+          // about a site whose every section a virtual scroll moves. One wheel step in a fresh page decides it.
+          if (!layout?.page && !costOnly && !opts.reference && !opts.section && !budgetSkip('scroll probe')) {
+            const doneProbe = mark('scroll probe (one wheel step)');
+            try {
+              const ctx = await (browser as Browser | null)?.newContext({ viewport: vp }).catch(() => null);
+              if (ctx) {
+                const page = await ctx.newPage();
+                await page.goto(url, { waitUntil: 'load', timeout: 45_000 }).catch(() => null);
+                const raw = await probeScroll(page, vp, { settleMs: quick ? 1500 : 2500 }).catch(() => null);
+                await ctx.close().catch(() => {});
+                if (raw) {
+                  scrollProbe = summarizeScrollProbe(raw);
+                  await put('scroll-probe.json', `${JSON.stringify({ raw, verdict: scrollProbe }, null, 2)}\n`);
+                  files.push('scroll-probe.json');
+                  say(
+                    `scroll probe: ${scrollProbe.mechanism}${scrollProbe.wheelRatio != null ? ` (${scrollProbe.wheelRatio} px per wheel px)` : ''} — ${scrollProbe.evidence[scrollProbe.evidence.length - 1] ?? ''}`,
+                  );
+                }
+              }
+            } catch (e) {
+              say(`scroll probe failed: ${(e as Error).message.split('\n')[0]}`);
+            } finally {
+              doneProbe();
+            }
+          }
           if (layout) {
             // ✔ the page's own background, read from the live page
             params = { ...params, background: rgbHex(layout.background) ?? params.background };
             await put('layout.json', `${JSON.stringify(layout, null, 2)}\n`);
-            const pf = projectFiles(target, { mods, title, site: url, threeVersion, hasMotion, heading, layout });
+            const pf = projectFiles(target, {
+              mods,
+              title,
+              site: url,
+              threeVersion,
+              hasMotion,
+              heading,
+              layout,
+              ...(target === 'next' ? { architecture: await architectureForKit() } : {}),
+            });
             for (const f of Object.keys(pf)) await put(f, pf[f]);
             await put('preview/index.html', previewHtml(mods, threeVersion, heroHtml(layout)));
           } else {
@@ -2426,11 +2507,22 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
             replay: params.program === '__replay',
             rebuild: params.program === '__rebuild',
             bothViews: params.program === '__rebuild' && Boolean(replay) && !opts.ownAssets,
+            ...(target === 'next' ? { architecture: await architectureForKit() } : {}),
           });
           for (const f of Object.keys(pf)) await put(f, pf[f]);
         }
         if (standin) {
-          const pf = projectFiles(target, { mods, title, site: url, threeVersion, hasMotion, heading, layout, standin });
+          const pf = projectFiles(target, {
+            mods,
+            title,
+            site: url,
+            threeVersion,
+            hasMotion,
+            heading,
+            layout,
+            standin,
+            ...(target === 'next' ? { architecture: await architectureForKit() } : {}),
+          });
           for (const f of Object.keys(pf)) await put(f, pf[f]);
         } else if (files.includes('standins/particles.js')) {
           await rm(join(out, 'standins'), { recursive: true, force: true });
@@ -2631,6 +2723,39 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
           } finally {
             doneSelf();
           }
+          // ---------- Round 74: the playback check — over time, does the kit move like the site? --------------------------
+          // The self-check above looks at each frame on its own: one still screenshot per state. This one takes a sequence
+          // from each side and asks the question a still cannot answer — whether the kit keeps moving the way the site does
+          // (a rebuild that is right at rest and frozen at play is the failure this catches).
+          let playback: PlaybackReport | null = null;
+          if ((opts.playback || !quick) && !costOnly && !opts.reference && !budgetSkip('playback check') && server) {
+            const donePlayback = mark('playback check (site and kit, frame by frame)', doneScore);
+            try {
+              const program = replay?.rebuild ? '__rebuild' : '__replay';
+              const capture = { frames: 6, intervalMs: 350, settleMs: 3000 };
+              say(`playback check: ${capture.frames} frames of the site, then of the kit (${program === '__rebuild' ? 'editable rebuild' : 'capture replay'})`);
+              const sitePngs = await captureSiteFrames(browser as Browser, url, vp, capture);
+              const kitPngs = await captureKitFrames(browser as Browser, server.url, program, vp, capture);
+              const siteFrames = decodeFrames(sitePngs);
+              const kitFrames = decodeFrames(kitPngs);
+              for (const s of [...siteFrames.skipped, ...kitFrames.skipped]) say(`  playback frame not read: ${s}`);
+              if (siteFrames.frames.length && kitFrames.frames.length) {
+                playback = scorePlayback(siteFrames.frames, kitFrames.frames);
+                await put('motion.json', `${JSON.stringify({ program, ...playback }, null, 2)}\n`);
+                await put(
+                  'motion.md',
+                  renderPlaybackMd(playback, { site: `site (${url})`, kit: program === '__rebuild' ? 'editable rebuild' : 'capture replay' }),
+                );
+                files.push('motion.json', 'motion.md');
+                say(playbackLine(playback));
+                for (const note of playback.notes.slice(1, 3)) say(`  ${note}`);
+              } else say('playback check: no frames came back from the site or the kit');
+            } catch (e) {
+              say(`playback check failed: ${(e as Error).message.split('\n')[0]}`);
+            } finally {
+              donePlayback();
+            }
+          }
           if (frameCheck) {
             const report = {
               frames: renderedFrames.map(({ png: _png, ...f }) => f),
@@ -2647,9 +2772,10 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                   }
                 : null,
               quick,
+              motion: playback,
             };
             await put('self-check.json', `${JSON.stringify(report, null, 2)}\n`);
-            await put('self-check.md', renderFrameCheckMd(frameCheck, rebuildDecision ?? undefined));
+            await put('self-check.md', renderFrameCheckMd(frameCheck, rebuildDecision ?? undefined, playback));
             files.push('self-check.json', 'self-check.md');
           }
         }
@@ -2659,7 +2785,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
           ...(hasMotion ? ['GSAP / CSS Motion'] : []),
           ...(layout?.page?.wheelRatio ? ['Virtual / Smooth Scroll'] : []),
         ];
-        const teardownHint = await loadTeardownHint(opts.teardownDir ?? opts.from?.code, url).catch(() => null);
+        const teardownHint = await loadTeardownOnce();
         if (opts.teardownDir && !teardownHint)
           say(
             `--teardown ${opts.teardownDir}: no classes.json found there; pass a \`dea code\` run, its code/teardown folder, or a teardown bundle folder (the passes are classified from their own evidence only)`,
@@ -2673,12 +2799,18 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
           pageLayer: layout?.page ?? null,
           network: await readNetworkSummary(assetsDir),
           teardown: teardownHint,
+          scroll: scrollProbe ?? null,
         });
         const owned = rawArch.postChain.filter((p) => p.owner).length;
         if (owned) {
           const who = [...new Set(rawArch.postChain.map((p) => p.owner).filter(Boolean))];
           say(`render graph: ${owned} of ${rawArch.postChain.length} pass(es) matched to the app class that owns them (${who.join(', ')})`);
         }
+        const shaderLed = rawArch.postChain.filter((p) => p.shader).length;
+        if (shaderLed) say(`render graph: ${shaderLed} of ${rawArch.postChain.length} pass(es) matched the teardown's GLSL by fingerprint`);
+        say(
+          `DOM-to-WebGL sync: ${rawArch.domSyncDetected ? 'yes' : 'no'}${rawArch.domSync.signals.length ? ` — ${rawArch.domSync.signals.slice(0, 3).join('; ')}` : ''}`,
+        );
         for (const p of rawArch.postChain.filter((x) => x.owner).slice(0, 6))
           say(`  pass ${p.index + 1} ${p.target}: ${p.role} ← ${p.owner} (${p.reason ?? ''})`);
         const arch = !opts.noResearch && rawArch.techniques.length ? await researchArchitecture(rawArch, { maxTechniques: 2 }).catch(() => rawArch) : rawArch;

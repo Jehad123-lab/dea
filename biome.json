@@ -6,7 +6,17 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/node_modules", "!**/.dea", "!**/dist", "!pnpm-lock.yaml", "!**/*.md", "!examples", "!demo/kits"]
+    "includes": [
+      "**",
+      "!**/node_modules",
+      "!**/.dea",
+      "!**/dist",
+      "!pnpm-lock.yaml",
+      "!**/*.md",
+      "!examples",
+      "!demo/kits",
+      "!packages/core/src/wasm/motion.b64.ts"
+    ]
   },
   "formatter": {
     "enabled": true,

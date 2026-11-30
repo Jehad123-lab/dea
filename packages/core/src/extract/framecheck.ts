@@ -4,6 +4,8 @@
 // browser helper reads the numbers from the rendered PNGs.
 
 import type { Page } from 'playwright';
+import type { PlaybackReport } from './motion.ts';
+import { renderPlaybackMd } from './motion.ts';
 
 /** What one rendered frame looks like, as numbers. */
 export interface FrameObservation {
@@ -284,7 +286,7 @@ export function shouldRebuild(input: {
 }
 
 /** The report as markdown, for the run folder. */
-export function renderFrameCheckMd(r: FrameCheckReport, decision?: RebuildDecision): string {
+export function renderFrameCheckMd(r: FrameCheckReport, decision?: RebuildDecision, playback?: PlaybackReport | null): string {
   const L = [
     '# Frame check',
     '',
@@ -302,5 +304,6 @@ export function renderFrameCheckMd(r: FrameCheckReport, decision?: RebuildDecisi
     for (const why of decision.reasons) L.push(`- ${why}`);
     L.push('');
   }
+  if (playback) L.push(renderPlaybackMd(playback).replace(/^# Playback \(frame by frame\)\n\n/, '## Playback (the site against the kit, frame by frame)\n\n'));
   return L.join('\n');
 }

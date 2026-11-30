@@ -329,6 +329,7 @@ common(
     .option('--teardown <dir>', 'a dea code run (or its code/teardown folder) whose class inventory names each render pass')
     .option('--no-recover-assets', 'do not check the saved asset files or fetch back what is missing or corrupt')
     .option('--no-self-check', 'do not run the frame-by-frame self-check after the kit renders')
+    .option('--playback', 'run the playback check (site and kit, frame by frame) in a --quick run too; it runs by default in a full run')
     .option('--no-diff', 'skip the visual diff and research loop')
     .option('--rounds <n>', 'research rounds when the rebuild does not match', '3')
     .option('--library <name>', 'save the result in the local library (~/.dea/library)')
@@ -391,6 +392,7 @@ common(
       teardown?: string;
       recoverAssets: boolean;
       selfCheck: boolean;
+      playback?: boolean;
       quick?: boolean;
       cache: boolean;
       cacheDir?: string;
@@ -474,6 +476,7 @@ common(
                 teardownDir: flags.teardown,
                 recoverAssets: flags.recoverAssets,
                 selfCheck: flags.selfCheck,
+                playback: flags.playback,
                 noReplay: !flags.replay,
                 maxCaptureMb: Number(flags.maxCaptureMb) || undefined,
                 tapeMb: Number(flags.tapeMb) || undefined,
