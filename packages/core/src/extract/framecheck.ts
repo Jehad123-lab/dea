@@ -108,6 +108,28 @@ export function checkFrames(frames: FrameObservation[], opts: FrameCheckOptions 
       blank++;
       continue;
     }
+    // Round 73/74: a module preview draws one shader module alone as the page background, with null samplers and the trace's
+    // last uniform values. Black, white or flat is expected there and is not a broken pass, so it is a warning, never a
+    // blank, and never asks for a rebuild (igloo.inc's MousePosProgressProgress2Shader flat; lusion.co's ShaderMaterial white
+    // at mean luma 252.9 was still an error in Round 73, caught by the white test before the exemption)
+    if (isModulePreview(f.name)) {
+      const look =
+        f.mean <= blackMean
+          ? { code: 'black' as const, what: `black (mean luma ${f.mean.toFixed(1)})` }
+          : f.mean >= whiteMean
+            ? { code: 'white' as const, what: `white (mean luma ${f.mean.toFixed(1)})` }
+            : f.spread < flatSpread
+              ? { code: 'flat' as const, what: `one flat colour (luma spread ${f.spread.toFixed(2)})` }
+              : null;
+      if (look)
+        findings.push({
+          name: f.name,
+          code: look.code,
+          severity: 'warn',
+          detail: `${look.what}: a shader module drawn alone with null samplers and the trace's last uniform values, not a graph pass`,
+        });
+      continue;
+    }
     if (f.bytes != null && f.bytes < 2000 && f.spread < flatSpread) {
       findings.push({ name: f.name, code: 'tiny', severity: 'warn', detail: `${f.bytes} byte image: almost nothing was drawn` });
     }
@@ -122,18 +144,6 @@ export function checkFrames(frames: FrameObservation[], opts: FrameCheckOptions 
       continue;
     }
     if (f.spread < flatSpread) {
-      // Round 73: a module preview draws one shader module alone as the page background, with null samplers and the
-      // trace's last uniform values; flat is expected there and is not a broken pass (igloo.inc's
-      // MousePosProgressProgress2Shader: program 274's pass draws it at uAlpha 0, the preview at 1)
-      if (isModulePreview(f.name)) {
-        findings.push({
-          name: f.name,
-          code: 'flat',
-          severity: 'warn',
-          detail: `one flat colour (luma spread ${f.spread.toFixed(2)}): a shader module drawn alone with null samplers and the trace's last uniform values, not a graph pass`,
-        });
-        continue;
-      }
       blank++;
       findings.push({ name: f.name, code: 'flat', severity: 'error', detail: `the frame is one flat colour (luma spread ${f.spread.toFixed(2)})` });
     }
