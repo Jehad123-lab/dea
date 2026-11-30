@@ -25,6 +25,12 @@ export interface FrameObservation {
   error?: string;
 }
 
+/** Round 73: the frame name a module preview carries (the preview's program parameter is a shader module name) */
+export const MODULE_PREVIEW = ' (module preview)';
+export function isModulePreview(name: string): boolean {
+  return name.endsWith(MODULE_PREVIEW);
+}
+
 export type FrameIssueCode = 'error' | 'blank' | 'flat' | 'stuck' | 'black' | 'white' | 'missing' | 'tiny';
 
 export interface FrameFinding {
@@ -116,6 +122,18 @@ export function checkFrames(frames: FrameObservation[], opts: FrameCheckOptions 
       continue;
     }
     if (f.spread < flatSpread) {
+      // Round 73: a module preview draws one shader module alone as the page background, with null samplers and the
+      // trace's last uniform values; flat is expected there and is not a broken pass (igloo.inc's
+      // MousePosProgressProgress2Shader: program 274's pass draws it at uAlpha 0, the preview at 1)
+      if (isModulePreview(f.name)) {
+        findings.push({
+          name: f.name,
+          code: 'flat',
+          severity: 'warn',
+          detail: `one flat colour (luma spread ${f.spread.toFixed(2)}): a shader module drawn alone with null samplers and the trace's last uniform values, not a graph pass`,
+        });
+        continue;
+      }
       blank++;
       findings.push({ name: f.name, code: 'flat', severity: 'error', detail: `the frame is one flat colour (luma spread ${f.spread.toFixed(2)})` });
     }

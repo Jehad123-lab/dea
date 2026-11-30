@@ -52,7 +52,7 @@ import type { InspectOptions } from '../see/inspect.ts';
 import type { NetworkSummary } from '../see/network.ts';
 import { currentTimings, overBudget, type StageTiming, Timings, type TimingsDoc, timed, withTimings } from '../timings.ts';
 import { analyzeArchitecture, renderArchitectureMd, researchArchitecture, type TeardownHint } from './architecture.ts';
-import { checkFrames, type FrameCheckReport, frameStats, type RebuildDecision, renderFrameCheckMd, shouldRebuild } from './framecheck.ts';
+import { checkFrames, type FrameCheckReport, frameStats, MODULE_PREVIEW, type RebuildDecision, renderFrameCheckMd, shouldRebuild } from './framecheck.ts';
 import { type FullPageResult, type PageStopsResult, pageStopsMd, readFullPage, scorePageStops, stopsSheet } from './fullpage.ts';
 import {
   type HeroLayout,
@@ -2051,7 +2051,8 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
         renderError ??= r.error;
         lastErr = r.error;
         lastPng = r.png;
-        renderedFrames.push({ name: String(p.program ?? 'kit'), png: r.png, ...(r.error ? { error: r.error } : {}) });
+        // Round 73: a program parameter is a shader module drawn alone (helper: not a graph pass), and its frame says so
+        renderedFrames.push({ name: p.program != null ? `${String(p.program)}${MODULE_PREVIEW}` : 'kit', png: r.png, ...(r.error ? { error: r.error } : {}) });
         lastCmp = await compareImages(cmp, original, r.png, uiMask);
         return lastCmp.similarity;
       };

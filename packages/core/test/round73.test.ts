@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { checkFrames, MODULE_PREVIEW } from '../src/extract/framecheck.ts';
 import { gridAdvice, gridFlagLine, gridVariantOpts } from '../src/extract/index.ts';
 import { shaderNames, TEXT_SHADER } from '../src/replay/graph.ts';
 
@@ -37,5 +38,20 @@ describe('Round 73: shaderNames reads whole sampler and varying names', () => {
     expect(shaderNames(fs)).toEqual(['tNumbers', 'uGlyphAtlas', 'vUv', 'vNormal', 'tMap']);
     expect(TEXT_SHADER.test(shaderNames(fs).join(' '))).toBe(true);
     expect(TEXT_SHADER.test(shaderNames('uniform sampler2D tMap;\nvarying vec2 vUv;').join(' '))).toBe(false);
+  });
+});
+
+describe('Round 73: a flat module preview is a warning, not a broken pass', () => {
+  it('igloo.inc MousePosProgressProgress2Shader (luma spread 0.00) warns; a flat kit frame still fails', () => {
+    const r = checkFrames([
+      { name: 'kit', mean: 120, spread: 40, hash: '0123456789abcdef', bytes: 50000 },
+      { name: `MousePosProgressProgress2Shader${MODULE_PREVIEW}`, mean: 90, spread: 0, hash: 'ffffffffffffffff', bytes: 50000 },
+    ]);
+    const f = r.findings.find((x) => x.name.startsWith('MousePos'));
+    expect(f?.severity).toBe('warn');
+    expect(f?.detail).toContain('not a graph pass');
+    expect(r.blank).toBe(0);
+    const bad = checkFrames([{ name: 'kit', mean: 90, spread: 0, hash: 'ffffffffffffffff', bytes: 50000 }]);
+    expect(bad.findings.some((x) => x.code === 'flat' && x.severity === 'error')).toBe(true);
   });
 });
