@@ -42,7 +42,9 @@ const LIBS: Array<[string, RegExp]> = [
   ['ScrollTrigger', /ScrollTrigger|pinSpacing/],
   ['Lenis', /lenis|Lenis/],
   ['React', /react\.production|__REACT_DEVTOOLS_GLOBAL_HOOK__|react-dom/],
-  ['React Three Fiber', /useFrame|__r3f|R3F/],
+  // Round 75: `useFrame` on its own was never evidence (jehaduddin.vercel.app has no useFrame text at all), so only the
+  // marker R3F itself puts on the objects it creates, or its package name, counts here
+  ['React Three Fiber', /__r3f|@react-three\/fiber|react-three-fiber/],
   ['Vue', /__VUE__|createApp\(/],
   ['Framer Motion', /framer-motion|MotionValue/],
   ['Swiper', /new Swiper\(|swiper-wrapper/],

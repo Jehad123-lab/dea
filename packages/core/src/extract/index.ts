@@ -50,6 +50,7 @@ import { buildPageMap, fitScrollTape, pageMapMd, type ScrollTapeFit, tapeMoved }
 import { fitTape } from '../replay/tape.ts';
 import type { InspectOptions } from '../see/inspect.ts';
 import type { NetworkSummary } from '../see/network.ts';
+import { bundleStack, chooseStackTarget, kitThreeRevision, mergeStack, type StackHit, stackDoc, stackLine, stackMd } from '../see/stack.ts';
 import { currentTimings, overBudget, type StageTiming, Timings, type TimingsDoc, timed, withTimings } from '../timings.ts';
 import { analyzeArchitecture, detectDomSync, glslTokens, renderArchitectureMd, researchArchitecture, type TeardownHint } from './architecture.ts';
 import { checkFrames, type FrameCheckReport, frameStats, MODULE_PREVIEW, type RebuildDecision, renderFrameCheckMd, shouldRebuild } from './framecheck.ts';
@@ -2372,6 +2373,8 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
             // a rebuild that never ran scores like a bad one: say why, so a low number is not read as a bad translation
             if (lastErr) say(`(b) did not run, so its score says nothing about the rebuild: ${rebuildErrorText(lastErr)}`);
             await put('preview/rebuild.png', Buffer.from(rebuildPng.slice(rebuildPng.indexOf(',') + 1), 'base64'));
+            // Round 75: the kit's own still, for KitErrorBoundary's fallback (a scene that fails shows this instead of a blank hole)
+            await put('public/rebuild/poster.png', Buffer.from(rebuildPng.slice(rebuildPng.indexOf(',') + 1), 'base64'));
             await put(
               'preview/side-by-side-rebuild.png',
               await sideBySide(cmp, original, rebuildPng, [
@@ -2888,6 +2891,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
     extractedAt,
     replay,
     replayError,
+    ufx: (kitArchitecture as { domSync: { detected: boolean; quads: number; signals: string[] } } | null)?.domSync ?? null,
   });
   const mdI = interaction ? `${mdBase.trimEnd()}\n\n${interactionMd(interaction)}\n` : mdBase;
   const md = (layout as HeroLayout | null)?.page
@@ -3014,6 +3018,40 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
     },
     'run',
   );
+  // ---------- Round 75: kit/stack.json + report/stack.md ---------------------------------------------------------
+  // What the site is built with for the kit's shell, read after the recording is done: the design run's markers (three's own
+  // devtools hook, React's, the DOM) plus the site's own scripts, so a chunk that arrived late counts (igloo.inc loads
+  // three.js in App3D after the first paint). Nothing here decides what a pass does; it decides which shell the kit is
+  // written for, and says why (chapter 13 of the Playback plan).
+  const designStack = ((designRun as { stack?: StackHit[] } | null)?.stack ?? []) as StackHit[];
+  const scriptAssets = (manifest?.network ?? [])
+    .filter((a) => a.kind === 'script' && /^https?:/i.test(a.url))
+    .sort((a, b) => (b.bytes ?? 0) - (a.bytes ?? 0))
+    .slice(0, 3);
+  const bundles: Array<{ url: string; text: string }> = [];
+  for (const a of scriptAssets) {
+    if (bundles.reduce((n, b) => n + b.text.length, 0) > 12_000_000) break;
+    try {
+      const r = await fetch(a.url, { signal: AbortSignal.timeout(10_000) });
+      if (!r.ok) continue;
+      const text = await r.text();
+      if (text.length <= 8_000_000) bundles.push({ url: a.url, text });
+    } catch {
+      /* one unreadable chunk never fails a run: the markers that were already read stay */
+    }
+  }
+  const stackHits = mergeStack(designStack, bundleStack(bundles));
+  const stackTarget = chooseStackTarget(stackHits);
+  const stackReport = stackDoc({
+    site: url,
+    hits: stackHits,
+    target: stackTarget,
+    kitThree: kitThreeRevision(threeVersion || null, Boolean(replay?.rebuild?.kept)),
+  });
+  await put('kit/stack.json', `${JSON.stringify(stackReport, null, 2)}\n`);
+  await put('report/stack.md', stackMd(stackReport));
+  say(stackLine(stackReport));
+
   if (opts.library) await libraryAdd(out, { name: opts.library, tags: opts.tags });
   const driven = mods.flatMap((m) => m.uniforms.filter((u) => u.driverFrom === 'trace').map((u) => `${u.name} ← ${driverText(u.driver as Driver)}`));
   const summary = [
@@ -3027,6 +3065,8 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
       : []),
     ...(givenStages.length ? [`handed in: ${givenStages.join(', ')}`] : []),
     `Extracted ${url} for ${target}: ${files.length} files in ${out}`,
+    // Round 75: what the site is built with and which kit shell that calls for (kit/stack.json, report/stack.md)
+    stackLine(stackReport),
     // Round 67: the kit's timeline (uniform ramps), so extract.md shows whether the kit plays or holds one frame
     ...(replay?.rebuild?.ramps ? [rampsText(replay.rebuild.ramps)] : []),
     `tokens: tokens.css, tailwind.preset.js, tokens.json · motion: ${mdoc?.gsap?.tree.length ?? 0} GSAP timelines/tweens, ${mdoc?.gsap?.scrollTriggers.length ?? 0} ScrollTriggers, ${motion?.css?.keyframes.length ?? 0} keyframes · shaders: ${mods.map((m) => m.name).join(', ') || 'none'}`,
@@ -3283,6 +3323,8 @@ function renderExtractMd(o: {
   extractedAt?: string;
   replay?: ReplayInfo | null;
   replayError?: string | null;
+  /** the DOM-to-WebGL twins the site runs (Lusion's Ufx), when the kit's architecture read found them */
+  ufx?: { detected: boolean; quads?: number; signals?: string[] } | null;
 }): string {
   const run = o.target === 'framer' ? 'Paste `DeaScene.tsx` into a new Code File in Framer.' : '```bash\nnpm install\nnpm run dev\n```';
   const L = [
@@ -3310,6 +3352,13 @@ function renderExtractMd(o: {
       ? `- ✔ \`motion/timeline.js\`: the GSAP timelines and ScrollTriggers read from the live GSAP instance${o.section ? ` (only those touching \`${o.section}\`)` : ''}; \`buildMotion()\` builds them. ≈ Targets that were JavaScript objects are placeholders you pass in.`
       : '- No GSAP motion was alive on the page; `motion/keyframes.css` has the CSS motion.',
     '- ✔ `motion/keyframes.css`: the `@keyframes` the site ships and its transition styles as classes.',
+    // Round 75: the stack the kit shell is chosen from, and the Ufx layer's honest state
+    '- ✔ `kit/stack.json` + `report/stack.md`: what the site is built with (framework, engine and version), read after the recording from its own scripts and runtime markers, with each signal labelled ✔ Verified or ≈ Inferred, and the kit shell it calls for.',
+    ...(o.ufx?.detected
+      ? [
+          `- ≈ Ufx (the site draws its DOM elements again in WebGL${o.ufx.quads ? `, ${o.ufx.quads} quad pass(es)` : ''}${o.ufx.signals?.length ? `: ${o.ufx.signals.slice(0, 2).join('; ')}` : ''}). Ufx: no captured program, so the kit draws nothing on that layer rather than inventing a shader for it.`,
+        ]
+      : []),
   ];
   for (const m of o.mods) {
     const guesses = m.uniforms.filter((u) => u.note?.includes('guess')).map((u) => u.name);
