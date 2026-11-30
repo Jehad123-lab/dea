@@ -1017,10 +1017,13 @@ export const TEXT_SHADER = /(msdf|sdf|glyph|font|digit|char|letter|atlas|num|sco
  */
 /**
  * Round 73: the sampler and varying names a shader declares. The name is the last word before ';'. Round 70's regex let a
- * greedy \w* eat the name, so the group took its last letter (tNumbers -> s)
+ * greedy \w* eat the name, so the group took its last letter (tNumbers -> s). Round 76: every sampler type (2D, 3D, Cube,
+ * 2DArray, integer samplers) and array declarations (uniform sampler2D tGlyphs[4];)
  */
 export function shaderNames(src: string): string[] {
-  return [...src.matchAll(/\b(?:uniform\s+(?:\w+\s+)?sampler2D|(?:flat\s+)?(?:varying|in)\s+(?:\w+\s+)?\w+)\s+(\w+)\s*;/g)].map((m) => m[1]);
+  return [...src.matchAll(/\b(?:uniform\s+(?:\w+\s+)?[iu]?sampler\w*|(?:flat\s+)?(?:varying|in)\s+(?:\w+\s+)?\w+)\s+(\w+)\s*(?:\[[^\]]*\])?\s*;/g)].map(
+    (m) => m[1],
+  );
 }
 
 export function textAtlasTextures(
