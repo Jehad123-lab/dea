@@ -328,6 +328,43 @@ export function gridAdvice(shipped: number | null, cost: Array<{ what: string; c
     : `stand-in grid: ${all}; none gains 0.5, keep ${current} cells`;
 }
 
+/** Round 71: the cache key of a page's advised stand-in grid (one per page, viewport and section; the latest cost run wins) */
+export function gridKey(url: string, vp: unknown, section: string | null): string {
+  return cacheKey('grid', 1, url, vp, section);
+}
+
+/** Round 71: the grid a cost run advised for this page, or null */
+export async function readGrid(cache: Pick<ContentCache, 'get'>, key: string): Promise<{ grid: number; gain: number; kb: number | null; made: string } | null> {
+  const d = await cache.get('grid', key);
+  if (!d) return null;
+  try {
+    const g = JSON.parse(await readFile(join(d, 'grid.json'), 'utf8')) as { grid?: number; gain?: number; kb?: number | null; made?: string };
+    if (!Number.isInteger(g.grid) || (g.grid as number) < 2) return null;
+    return { grid: g.grid as number, gain: g.gain ?? 0, kb: g.kb ?? null, made: g.made ?? 'an earlier run' };
+  } catch {
+    return null;
+  }
+}
+
+/** Round 71: the grid gridAdvice recommends, as data (null when none gains 0.5) */
+export function gridPick(
+  shipped: number | null,
+  cost: Array<{ what: string; canvas: number | null; skipped?: string }>,
+): { grid: number; gain: number; kb: number | null } | null {
+  if (shipped == null) return null;
+  const lines = cost
+    .map((c) => {
+      const g = /on a (\d+)-cell grid/.exec(c.what);
+      const kb = /kit ([+-]\d+) KB/.exec(c.what);
+      return g && c.canvas != null && !c.skipped ? { grid: Number(g[1]), gain: (c.canvas - shipped) * 100, kb: kb ? Number(kb[1]) : null } : null;
+    })
+    .filter((x): x is { grid: number; gain: number; kb: number | null } => x != null);
+  if (!lines.length) return null;
+  const top = Math.max(...lines.map((l) => l.gain));
+  const near = lines.filter((l) => l.gain >= top - 0.2).sort((a, b) => (a.kb ?? a.grid) - (b.kb ?? b.grid) || a.grid - b.grid)[0];
+  return near.gain >= 0.5 ? near : null;
+}
+
 /** Round 70: the --trace-ms hint names a longer trace than the one that ran (it said 180000 after a 180000 run) */
 export function traceHint(ranS: number): string {
   const next = ranS < 150 ? 180 : Math.ceil((ranS + 60) / 30) * 30;
@@ -1442,6 +1479,8 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
       let ownCostVariants: Array<{ what: string; build: () => RbFiles; note?: (f: RbFiles) => string }> = [];
       // Round 67: the kit's uniform-ramp timeline, written to extract.json and extract.md (they never mentioned ramps)
       let rampSummary: RampSummary | null = null;
+      // Round 71: --stand-in-grid, or the grid this page's cost run advised (read before the rebuild)
+      let standInGrid: number | undefined = opts.standInGrid;
       if (recording) {
         say('recorded the WebGL frames behind that screenshot; building the render graph and the replay');
         const doneBuild = mark('build the replay, editable rebuild and scene');
@@ -1568,12 +1607,22 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                 `text atlases kept as recorded: ${atlas.textures.length} image${atlas.textures.length === 1 ? '' : 's'} (${atlas.textures.join(', ')}) sampled by ${atlas.programs.length} text program${atlas.programs.length === 1 ? '' : 's'} (${atlas.programs.join(', ')})`,
               );
           }
+          // Round 71: the stand-in grid: --stand-in-grid, else the grid this page's last cost run advised, else 16
+          if (opts.ownAssets && standInGrid == null && cache) {
+            const cached = await readGrid(cache, gridKey(url, vp, opts.section ?? null)).catch(() => null);
+            if (cached) {
+              standInGrid = cached.grid;
+              say(
+                `stand-in grid: ${cached.grid} cells, advised by this page's cost run of ${cached.made} (+${cached.gain.toFixed(1)} canvas${cached.kb != null ? `, +${cached.kb} KB` : ''}); --stand-in-grid overrides`,
+              );
+            }
+          }
           const rb = rebuildPipeline(rbDoc, rbBin, {
             data: opts.ownAssets ? 'data.bin' : '../replay/capture.bin',
             ownAssets: opts.ownAssets,
             sceneNodes,
             texGrid,
-            ...(opts.standInGrid ? { proxyGrid: opts.standInGrid } : {}),
+            ...(standInGrid ? { proxyGrid: standInGrid } : {}),
           });
           // Round 66: tweened uniforms from the live trace, played from the recorded moment (replay/ramps.ts)
           if (trace) {
@@ -1695,7 +1744,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                   realMaterials,
                   sceneNodes,
                   texGrid: grid,
-                  ...(opts.standInGrid ? { proxyGrid: opts.standInGrid } : {}),
+                  ...(standInGrid ? { proxyGrid: standInGrid } : {}),
                   standInPlace,
                   shellsFromBody,
                   ...rest,
@@ -2139,8 +2188,21 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
               replay.rebuild.ownCost = cost;
               const line = ownCostLine(cB?.score ?? null, cost);
               say(line);
-              const advice = gridAdvice(cB?.score ?? null, cost, opts.standInGrid ?? PROXY_GRID);
+              const advice = gridAdvice(cB?.score ?? null, cost, standInGrid ?? PROXY_GRID);
               if (advice) say(advice);
+              // Round 71: the advised grid is stored for this page; later runs ship it without the flag
+              const pick = gridPick(cB?.score ?? null, cost);
+              if (pick && cache && pick.grid !== (standInGrid ?? PROXY_GRID))
+                await cache
+                  .put(
+                    'grid',
+                    gridKey(url, vp, opts.section ?? null),
+                    { made: new Date().toISOString() },
+                    {
+                      'grid.json': JSON.stringify({ ...pick, made: new Date().toISOString().slice(0, 10) }),
+                    },
+                  )
+                  .catch(() => {});
               currentTimings()?.note(line);
               ownCostVariants = [];
             }
