@@ -329,10 +329,8 @@ export function inputsMd(o: InputsReportInput): string {
       L.push('|---|---|---|---|---|---|---|');
       for (const r of dedupe(rows).slice(0, 200)) {
         // the trace's program label is not the recording's program id, so a uniform is joined by its name
-        const used = r.used === 'clock' ? 'clock' : o.inputs.some((m) => m.uniform === r.uniform) ? '**yes** (from the probe or the name)' : 'no';
-        L.push(
-          `| ${r.program} | \`${esc(r.uniform)}\` | ${r.span} | ${pct(r.r)} | ${r.against ?? '–'} | ${r.k ?? '–'} | ${used ? '**yes** (from the probe or the name)' : 'no'} |`,
-        );
+        const used = r.used === 'clock' ? 'clock' : o.inputs.some((m) => m.uniform === r.uniform) ? '**yes**' : 'no';
+        L.push(`| ${r.program} | \`${esc(r.uniform)}\` | ${r.span} | ${pct(r.r)} | ${r.against ?? '–'} | ${r.k ?? '–'} | ${used} |`);
       }
     } else {
       L.push('The trace moved no uniform either: nothing on this page changed while DEA watched it.');
