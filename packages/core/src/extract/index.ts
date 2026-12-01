@@ -18,6 +18,7 @@ import { type Gap, renderGaps } from '../gaps.ts';
 import { decodeMotion, type GsapNode, gsapModule, type MotionDoc } from '../motion/index.ts';
 import { pool } from '../pool.ts';
 import { REPLAY_CAPTURE_SCRIPT } from '../replay/capture.ts';
+import { motionChannels, renderMotionChannelsMd } from '../replay/channels.ts';
 import { attachDomBoxes, type DomBoxMatch, domQuadsFromMaterials, domSyncLine, keepDomMatches, type RawDomMatch } from '../replay/domsync.ts';
 import {
   animateEntries,
@@ -32,6 +33,7 @@ import {
   textAtlasTextures,
 } from '../replay/graph.ts';
 import { fitInputs, type InputMap, inferInputs, inputsSummary, type ProbeData, type ProbeReport } from '../replay/inputs.ts';
+import { matrixChannelsFromTrace } from '../replay/matrices.ts';
 import { REPLAY_PLAYER } from '../replay/player.ts';
 import { animatedKeys, rampsFromTrace } from '../replay/ramps.ts';
 import {
@@ -306,6 +308,25 @@ export interface RampSummary {
   leftOutPrograms?: number;
   /** Round 68: uniforms whose trace ended at the recorded moment (dropped: nothing to play) */
   ended?: string[];
+  /** Round 78: ramps measured to repeat, with the period each plays at (ms) */
+  loops?: Array<{ uniform: string; period: number }>;
+}
+
+/** Round 78: the kit's matrix time tape in extract.json */
+export interface MatrixSummary {
+  /** channels on the tape */
+  channels: number;
+  /** how many are measured from the trace, and how many come from the recording's timed frames */
+  measured: number;
+  captured: number;
+  /** s the longest channel plays past the recorded moment */
+  forS: number;
+  /** matrix uniforms the trace saw move whose recorded value it never reached */
+  leftOut: string[];
+  /** matrix uniforms whose matrices the trace cannot tell apart (several objects share one modelMatrix) */
+  ambiguous: string[];
+  /** matrix uniforms whose series ended at the recorded moment */
+  ended: string[];
 }
 
 /**
@@ -398,9 +419,24 @@ export function traceHint(ranS: number): string {
 /** Round 67: the extract.md line for the ramps */
 export function rampsText(r: RampSummary): string {
   const out = `${r.leftOut.length ? `; left out: ${r.leftOut.join(', ')}${r.leftOutPrograms ? ` on ${r.leftOutPrograms} programs` : ''} (${traceHint(r.traceS)})` : ''}${r.ended?.length ? `; the trace ended at the recorded moment for ${r.ended.join(', ')}` : ''}`;
+  const loops = r.loops?.length ? `; looping at the measured period: ${r.loops.map((l) => `${l.uniform} (${Math.round(l.period)} ms)`).join(', ')}` : '';
   return r.played
-    ? `timeline: ${r.played} uniform ramps on ${r.programs} programs play ${r.forS} s from the recorded moment (${r.fromS} s on a ${r.traceS} s trace), then hold${out}`
+    ? `timeline: ${r.played} uniform ramps on ${r.programs} programs play ${r.forS} s from the recorded moment (${r.fromS} s on a ${r.traceS} s trace), then hold${loops}${out}`
     : `timeline: none, the kit holds the recorded frame (trace ${r.traceS} s)${out}`;
+}
+
+/** Round 78: the extract.md line for the matrix time tape */
+export function matrixText(m: MatrixSummary): string {
+  if (!m.channels) {
+    const why = m.ambiguous.length
+      ? `; left out (the trace's samples jump between matrices): ${m.ambiguous.join(', ')}`
+      : m.ended.length
+        ? `; stopped at the recorded moment: ${m.ended.join(', ')}`
+        : '';
+    return `matrix time tape: none: the camera and the model matrices are held at the scored frame${why}`;
+  }
+  const out = `${m.ambiguous.length ? `; left out: ${m.ambiguous.join(', ')} (the trace's samples jump between matrices)` : ''}${m.ended.length ? `; stopped at the recorded moment: ${m.ended.join(', ')}` : ''}`;
+  return `matrix time tape: ${m.channels} channel(s) (${m.measured} measured, ${m.captured} captured) play ${m.forS} s past the recorded moment${out}`;
 }
 
 /** Round 67: a key's name in the cost lines, by the draws it owns ("the 44-draw key, material 4") */
@@ -693,6 +729,8 @@ export interface ReplayInfo {
     ownCost?: Array<{ what: string; canvas: number | null; page: number; skipped?: string }>;
     /** Round 67: the uniform ramps the kit plays (its timeline), or why there are none */
     ramps?: RampSummary;
+    /** Round 78: the matrix time tape (view / projection / model matrices over time), or why there is none */
+    matrixTape?: MatrixSummary;
     /** Round 72: images kept as recorded because text programs sample them (glyph/digit atlases), and the ones left out */
     textAtlases?: { textures: number[]; programs: number[]; skipped: Array<{ program: number; uniform: string; tex: number; why: string }> };
   };
@@ -1485,6 +1523,8 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
   let probeReport: ProbeReport | null = null;
   /** P1: the DOM quads of the recording, the elements they were matched to, and how many entries went into pipeline.json */
   let domSync: { quads: number; matched: DomBoxMatch[]; missed: number; boxes: number } | null = null;
+  /** Round 78: the built kit's pipeline, kept for report/motion.md after the scoring is done */
+  let replayPipeline: import('../replay/rebuild.ts').PipelineDoc | null = null;
   /** P1: the scroll tape's measured ratio and stops, for report/inputs.md */
   let tapeInfo: { ratio: number; stops: number } | null = null;
   let interaction: InteractionResult | null = null;
@@ -1619,6 +1659,8 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
       let ownCostVariants: Array<{ what: string; build: () => RbFiles; note?: (f: RbFiles) => string }> = [];
       // Round 67: the kit's uniform-ramp timeline, written to extract.json and extract.md (they never mentioned ramps)
       let rampSummary: RampSummary | null = null;
+      /** Round 78: the matrix time tape, for extract.json, extract.md and report/motion.md */
+      let matrixSummary: MatrixSummary | null = null;
       // Round 72: the text atlases kept as recorded, for extract.json and extract.md (Round 70 only logged them)
       let atlasInfo: ReturnType<typeof textAtlasTextures> | null = null;
       // Round 71: --stand-in-grid, or the grid this page's cost run advised (read before the rebuild)
@@ -1816,6 +1858,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
               leftOut: rr.missedNames,
               leftOutPrograms: rr.missedPrograms,
               ended: rr.endedNames,
+              ...(rr.loops?.length ? { loops: rr.loops.map((l) => ({ uniform: l.uniform, period: l.period })) } : {}),
             };
             if (rr.ramps.length) {
               rb.pipeline.ramps = rr.ramps;
@@ -1836,6 +1879,80 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                 `uniform ramps: ${rr.missedNames.join(', ')} left out on ${rr.missedPrograms} program${rr.missedPrograms === 1 ? '' : 's'}: the trace never reached the recorded value (it ended first; ${traceHint(ran / 1000)})`,
               );
           }
+          // Round 78 (P2): the matrix time tape. Round 66's ramps ended with "camera pose and model matrices are recorded per
+          // frame (a time tape, next round, carries those)": the trace's whole-matrix series are that tape. The recorded matrix is
+          // the anchor (the correction is the identity at the scored frame, so the picture does not move), and only a uniform
+          // the trace reached and then moved on becomes a channel.
+          {
+            const steps = (rb.pipeline.frames[rb.pipeline.frames.length - 1]?.steps ?? []) as Array<{
+              op?: string;
+              material?: number;
+              camera?: number | null;
+              model?: number[];
+              uniforms?: Record<string, unknown>;
+            }>;
+            const nums = (v: unknown): number[] | null =>
+              Array.isArray(v) && (v.length === 9 || v.length === 16) && v.every((x) => typeof x === 'number') ? (v as number[]) : null;
+            // Round 78: every matrix the scored frame holds for a uniform, with where it came from: the camera of the draw
+            // (view / projection) and the draw's ordinal in the frame (a model matrix), so the tape is only applied there
+            const recordedMats = (program: number, uniform: string): Array<{ m: number[]; cam?: number; k?: number }> => {
+              const out: Array<{ m: number[]; cam?: number; k?: number }> = [];
+              let ord = -1;
+              for (const st of steps) {
+                if (st.op !== 'draw' || st.material == null) continue;
+                ord++;
+                const mat = rb.pipeline.materials[st.material];
+                if (mat?.program !== program) continue;
+                const cam = st.camera != null ? rb.pipeline.cameras[st.camera] : null;
+                if (uniform === 'viewMatrix' || uniform === 'projectionMatrix') {
+                  const v = uniform === 'viewMatrix' ? cam?.view : cam?.projection;
+                  const n = nums(v);
+                  if (n) out.push({ m: n, cam: st.camera as number });
+                  continue;
+                }
+                const own = uniform === 'modelMatrix' ? (st.model ?? mat.uniforms?.[uniform]) : (st.uniforms?.[uniform] ?? mat.uniforms?.[uniform]);
+                const n = nums(own);
+                if (n) out.push({ m: n, cam: st.camera ?? undefined, k: ord });
+              }
+              return out;
+            };
+            const mm = trace
+              ? matrixChannelsFromTrace(trace.uniforms, recDoc.snap.programs, recordedMats)
+              : { channels: [], at: null, missed: [], ambiguous: [], ended: [], unmatched: 0 };
+            const fromFrames = rb.pipeline.matrixTape ?? [];
+            // a measured channel wins over the recording's own frames for the same matrix (it is the longer series)
+            const kept = fromFrames.filter((ch) => !mm.channels.some((c) => c.program === ch.program && c.uniform === ch.uniform && c.kind === ch.kind));
+            const all = [...mm.channels, ...kept];
+            if (all.length) rb.pipeline.matrixTape = all;
+            if (mm.channels.length || fromFrames.length || mm.missed.length || mm.ambiguous.length || mm.ended.length) {
+              matrixSummary = {
+                channels: all.length,
+                measured: mm.channels.length,
+                captured: kept.length,
+                forS: all.length ? Math.round(Math.max(...all.map((c) => c.t[c.t.length - 1] ?? 0)) / 100) / 10 : 0,
+                leftOut: mm.missed,
+                ambiguous: mm.ambiguous,
+                ended: mm.ended,
+              };
+              const kinds = ['view', 'projection', 'model', 'modelview', 'other']
+                .map((k) => [k, all.filter((c) => c.kind === k).length] as const)
+                .filter(([, n]) => n);
+              if (all.length)
+                say(
+                  `matrix time tape: ${all.length} channel${all.length === 1 ? '' : 's'} (${kinds.map(([k, n]) => `${n} ${k}`).join(', ')}; ${mm.channels.length} measured from the trace, ${kept.length} from the recording's timed frames) play for ${matrixSummary.forS} s past the recorded moment`,
+                );
+              else say('matrix time tape: none (no camera or model matrix moved past the recorded moment while DEA watched)');
+              if (mm.ambiguous.length)
+                say(
+                  `matrix time tape: ${mm.ambiguous.join(', ')} left out: the trace's samples jump between matrices (one uniform set once per object or camera), so no single series can be followed`,
+                );
+              if (mm.missed.length) {
+                const ranS = Math.max(0, ...(trace?.uniforms ?? []).map((u) => u.series[u.series.length - 1]?.[0] ?? 0)) / 1000;
+                say(`matrix time tape: ${mm.missed.join(', ')} left out: the trace never reached the recorded matrix (${traceHint(ranS)})`);
+              }
+              if (mm.ended.length) say(`matrix time tape: ${mm.ended.join(', ')} stopped moving at the recorded moment: nothing after it to play`);
+            }
+          }
           // Round 64: with --own-assets the stand-ins' arrays go to data.bin, not pipeline.json (packProxies)
           const packed = opts.ownAssets ? packProxies(rb.pipeline, rbBin) : { pipeline: rb.pipeline, bin: rbBin, moved: 0 };
           await put('public/rebuild/pipeline.json', JSON.stringify(compactFrames(packed.pipeline)));
@@ -1853,6 +1970,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
           }
           await put('rebuild/rebuild.js', REBUILD_RUNNER);
           rebuildDoc = { pipeline: rb.pipeline, stats: rb.stats };
+          replayPipeline = rb.pipeline;
           // Round 58: how many outline shells found the body they wrap (the count was only in extract.json before)
           if (rb.stats.outlineShells)
             say(
@@ -2081,6 +2199,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
               stats: rb.stats,
               errors: [],
               ...(rampSummary ? { ramps: rampSummary } : {}),
+              ...(matrixSummary ? { matrixTape: matrixSummary } : {}),
               ...(atlasInfo ? { textAtlases: atlasInfo } : {}),
             },
             boot: bootInfo(recDoc.boot),
@@ -3169,6 +3288,38 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
     `inputs: ${replay?.inputs?.length ?? 0} component(s) measured or read from a name, ${replay?.clocks ?? 0} clock(s)${domSync?.boxes ? `, ${domSync.boxes} live DOM box(es)` : ''} (report/inputs.md)`,
   );
 
+  // ---------- Round 78: kit/motion.json + report/motion.md ------------------------------------------------------------
+  // What the kit moves and what it holds. Every value the live pin freezes is named with where it is and where it came from, so
+  // a kit that scores well and sits still says which of its channels are still (the P2 ask: "nothing pinned is hidden").
+  if (replayPipeline) {
+    const channels = motionChannels(replayPipeline, { site: url, target });
+    await put(
+      'kit/motion.json',
+      `${JSON.stringify(
+        {
+          site: url,
+          at: extractedAt,
+          target,
+          counts: channels.counts,
+          held: channels.held,
+          animated: channels.animated,
+          loops: channels.loops,
+          matrices: channels.matrices,
+          feedback: channels.feedback,
+          inputs: channels.inputs,
+        },
+        null,
+        2,
+      )}\n`,
+    );
+    files.push('kit/motion.json');
+    await put('report/motion.md', renderMotionChannelsMd(channels));
+    files.push('report/motion.md');
+    say(
+      `motion: ${channels.counts.held} held value(s), ${channels.counts.clocks} clock(s), ${channels.counts.ramps} ramp(s) (${channels.counts.loops} looping), ${channels.counts.matrices} matrix channel(s), ${channels.counts.feedback} live feedback pass(es) (report/motion.md)`,
+    );
+  }
+
   if (opts.library) await libraryAdd(out, { name: opts.library, tags: opts.tags });
   const driven = mods.flatMap((m) => m.uniforms.filter((u) => u.driverFrom === 'trace').map((u) => `${u.name} ← ${driverText(u.driver as Driver)}`));
   const summary = [
@@ -3513,6 +3664,8 @@ function renderExtractMd(o: {
             ...(r.rebuild.ownCost?.length ? [`- ${ownCostLine(r.rebuild.canvas ?? null, r.rebuild.ownCost)}`] : []),
             // Round 68: the kit's timeline in extract.md itself (Round 67 put it in the CLI summary only)
             ...(r.rebuild.ramps ? [`- ${rampsText(r.rebuild.ramps)}`] : []),
+            ...(r.rebuild.matrixTape ? [`- ${matrixText(r.rebuild.matrixTape)}`] : []),
+            `- ✔ \`report/motion.md\` + \`kit/motion.json\`: every uniform, matrix and channel the kit moves or **holds**, by name and with its source (captured / measured / decoded / glue), so nothing pinned is hidden.`,
             ...(r.rebuild.textAtlases ? [`- ${atlasText(r.rebuild.textAtlases)}`] : []),
           ]
         : []),

@@ -8,7 +8,9 @@
 // recording (Verified). Vertex buffers and texture pixels are the recorded bytes, named "recorded" in pipeline.json
 // wherever they are used; with --own-assets the site's images become placeholders and large meshes become coarse stand-ins (proxyMesh) or boxes.
 
+import { detectFeedback } from './feedback.ts';
 import { type Arg, type CaptureDoc, type Cmd, numbers, TEX_GRID, type VaoAttr } from './graph.ts';
+import { matrixChannelsFromFrames } from './matrices.ts';
 import { invert, mul } from './scene.ts';
 
 export interface DrawState {
@@ -165,7 +167,14 @@ export interface PipelineDoc {
   scroll?: { n: number; k: number; ratio: number; aligned: boolean; stops: Array<{ sc: number; wh: number; f0: number; f1: number }> };
   clocks: Array<{ program: number; uniform: string; base: number; rate: number }>;
   /** Round 66: tweened uniforms from the live trace (replay/ramps.ts), played from the recorded moment (t in ms from it) */
-  ramps?: Array<{ program: number; uniform: string; t: number[]; v: number[] }>;
+  ramps?: Array<{ program: number; uniform: string; t: number[]; v: number[]; lp?: number }>;
+  /**
+   * Round 78: camera and model matrices as a time tape (replay/matrices.ts), played on the kit's clock instead of holding the
+   * scored frame's camera
+   */
+  matrixTape?: import('./matrices.ts').MatrixChannel[];
+  /** Round 78: the feedback loops read from the recording (replay/feedback.ts), run live on the kit's own render targets */
+  feedback?: import('./feedback.ts').FeedbackPass[];
   /**
    * Round 48: clocks inside uniform blocks (WebGL2 UBOs: igloo.inc keeps its time in block "Global"): a float the frame's
    * upload to buffer `buf` puts at byte `byte`, driven live as base + rate x ms since the start
@@ -2351,6 +2360,18 @@ export function rebuildPipeline(
   stats.cameras = cameras.length;
   stats.renderTargets = targets.size;
 
+  // Round 78: the matrix time tape from the recording's own timed frames (a motion loop: --frames 3 or more), and the feedback
+  // loops from what the frames write and read. Both are read here, where the frames and the cameras are, and both are silent
+  // when the recording holds nothing to carry (2 frames of a still camera).
+  const frameMs = [...doc.frames.map((f) => f.ms ?? 0), ...(doc.tapeFrames ?? []).map((f) => f.ms ?? 0), ...(doc.scrollFrames ?? []).map((f) => f.ms ?? 0)];
+  const programOfMaterial = (mi: number): number | undefined => materials[mi]?.program;
+  const matrixTape = matrixChannelsFromFrames(frames as unknown as Parameters<typeof matrixChannelsFromFrames>[0], cameras, frameMs, programOfMaterial);
+  const feedback = detectFeedback({
+    frames: frames as unknown as Parameters<typeof detectFeedback>[0]['frames'],
+    materials,
+    resources: { framebuffers: doc.snap.framebuffers },
+  });
+
   const pipeline: PipelineDoc = {
     version: 1,
     glVersion: doc.version,
@@ -2407,6 +2428,8 @@ export function rebuildPipeline(
         }
       : {}),
     clocks,
+    ...(matrixTape.length ? { matrixTape } : {}),
+    ...(feedback.length ? { feedback } : {}),
     ...(() => {
       const ts0 = doc.frames[0]?.ts;
       const ts1 = doc.frames[1]?.ts;
