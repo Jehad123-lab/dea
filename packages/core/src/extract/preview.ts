@@ -10,6 +10,7 @@ import { assertNotBotWall } from '../browser/wall.ts';
 import { currentCache } from '../cache.ts';
 import {
   grabCanvasFrame,
+  matchRecordingDom,
   pressListeners,
   pullRecording,
   REPLAY_CAPTURE_SCRIPT,
@@ -19,6 +20,7 @@ import {
   recordTape,
   releaseFrames,
 } from '../replay/capture.ts';
+import type { RawDomMatch } from '../replay/domsync.ts';
 import { type ProbeData, probeInputs } from '../replay/inputs.ts';
 import { currentTimings, overBudget, timed } from '../timings.ts';
 import { type ShaderModule, threeRevision } from './generate.ts';
@@ -1078,6 +1080,8 @@ export async function referenceShot(
   interact = false,
   /** what the scroll tape may add to the recording, in MB */
   tapeMb?: number,
+  /** P1: run the input probe even in a --quick run, on a 45 s budget (the full sweep waits for animation frames) */
+  inputProbe = false,
 ): Promise<{
   /** a frame after each step of the interaction script, on the live site */
   interaction?: Buffer[];
@@ -1089,6 +1093,8 @@ export async function referenceShot(
   interactionState?: Array<StepState | null>;
   /** every float uniform per frame beside the pointer, scroll and window size, while the probe moved them */
   probe?: ProbeData | null;
+  /** P1: which DOM element each recorded quad (u_domXY / u_domWH) was placed from, matched at the recorded moment */
+  domBoxes?: RawDomMatch[] | null;
   png: string;
   atMs: number;
   loader: boolean;
@@ -1380,6 +1386,9 @@ export async function referenceShot(
           if (process.env.DEA_DEBUG_LAYOUT) console.error('layout read failed:', String(e).slice(0, 300));
           return layout;
         });
+        // P1: which element each recorded DOM quad was placed from. Read here, before the tape scrolls the page on, so the
+        // elements are exactly where the recording took them (replay/domsync.ts).
+        const domBoxes = await timed('match the DOM boxes the quads are placed from', () => matchRecordingDom(page).catch(() => null));
         // the tape: more frames of the same recording while the pointer moves and settles (what the site draws and uploads then)
         const tape = interact ? await timed('record the pointer tape', () => recordTape(page).catch((e) => ({ ok: false as const, error: String(e) }))) : null;
         // a page that listens for a press may draw only while the button is held (paint, fluid, drag-to-orbit): a second tape with
@@ -1456,6 +1465,11 @@ export async function referenceShot(
             await ipage.evaluate('window.scrollTo(0, 0)').catch(() => {});
             probe = await timed('input probe (pointer, scroll, resize)', () => probeInputs(ipage).catch(() => null));
             layoutScroll = await timed('first-screen boxes at a few scroll positions', () => readScrollLayouts(ipage, section).catch(() => null));
+          } else if (inputProbe) {
+            // P1: --input-probe in a --quick run. The full sweep counts animation frames and waits for them (minutes on a software
+            // GPU), so this one stops when its 45 s are spent and keeps whatever it saw: report/inputs.md then has measured |r|
+            // values for the pointer and the scroll, which the trace alone cannot give.
+            probe = await timed('input probe (pointer, scroll, resize; --quick budget 45 s)', () => probeInputs(page, { budgetMs: 45_000 }).catch(() => null));
           }
           // the screenshot at the recorded moment is the reference (the replay has that exact frame to match), unless it is a
           // flat loader while the watch had kept a detailed frame (Round 27): then the watched frame is the better reference
@@ -1474,6 +1488,7 @@ export async function referenceShot(
             interactionState,
             layoutScroll,
             probe,
+            domBoxes,
             phase,
           };
         }

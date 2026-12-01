@@ -305,7 +305,7 @@ common(
       'decode a site and write what you can USE: design tokens (CSS, Tailwind, W3C), motion as GSAP and CSS, shaders as three.js modules with a scene for React, vanilla or Framer; then a visual diff with research-and-retry',
     )
     .argument('[url]', 'site to extract')
-    .option('--to <target>', 'react, next, vanilla or framer', 'react')
+    .option('--to <target>', 'react, next, three (vanilla) or framer', 'react')
     .option('--section <selector>', 'keep only motion that touches this CSS selector')
     .option('--own-assets', "placeholders instead of the site's images and large meshes; the kit carries none of the site's recorded bytes")
     .option(
@@ -344,6 +344,11 @@ common(
     .option('--frames <n>', 'consecutive WebGL frames to record (default 2, 2-120): more frames record a motion loop (CPU animation) the rebuild plays')
     .option('--max-capture-mb <mb>', 'the largest recording kept, after compaction (default 64; 128 when the recording carries a scroll tape)')
     .option('--tape-mb <mb>', 'what the scroll tape may add to the recording (default 64): its stops are spread over the whole page within it')
+    .option('--virtual-scroll', "the kit's scroll pane moves its content itself; off by default, so the page scrolls natively")
+    .option(
+      '--input-probe',
+      'run the input probe in a --quick run too (45 s), so report/inputs.md has measured |r| for pointer and scroll (needs the capture taken in this run: a cached one carries no probe)',
+    )
     .option('--no-research', 'do not search free sources for the techniques found')
     .option('--no-page', 'keep to the first screen: do not read the page below it (the whole page is read by default)')
     .option('--batch <file>', 'extract every URL in a text file (one per line)')
@@ -400,10 +405,14 @@ common(
       concurrency: string;
       overlap?: boolean;
       budget?: string;
+      virtualScroll?: boolean;
+      inputProbe?: boolean;
     },
   ) =>
     run(async () => {
-      if (!['react', 'next', 'vanilla', 'framer'].includes(flags.to)) throw new Error('--to must be react, next, vanilla or framer');
+      // `three` is the three.js kit the other commands call `vanilla`: one name for it everywhere (P1)
+      const to = flags.to === 'three' ? 'vanilla' : flags.to;
+      if (!['react', 'next', 'vanilla', 'framer'].includes(to)) throw new Error('--to must be react, next, three (vanilla) or framer');
       const from = Object.fromEntries(
         (flags.from ?? '')
           .split(',')
@@ -448,7 +457,9 @@ common(
               }
               const r = await extract(u, {
                 ...options(flags),
-                to: flags.to as 'react' | 'next' | 'vanilla' | 'framer',
+                to: to as 'react' | 'next' | 'vanilla' | 'framer',
+                virtualScroll: Boolean(flags.virtualScroll),
+                inputProbe: Boolean(flags.inputProbe),
                 section: flags.section,
                 ownAssets: flags.ownAssets,
                 ownAssetsCost: flags.ownAssetsCost,

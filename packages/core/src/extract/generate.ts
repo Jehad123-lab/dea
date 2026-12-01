@@ -5,6 +5,7 @@
 import { declaredUniforms } from '../code/uniforms.ts';
 import type { Driver } from '../debug/trace.ts';
 import { parseShader, THREE_BUILTIN_UNIFORMS } from '../design/shaders.ts';
+import { BUS_SOURCE } from '../kit/bus.source.ts';
 import { nextjsFiles } from './nextjs.ts';
 import { type PageLayer, pageAsLayout, pageIsWorthKeeping } from './pagelayer.ts';
 
@@ -1050,33 +1051,32 @@ export function projectFiles(
   const minor = Number(threeRevision(o.threeVersion));
   const three = `^0.${o.rebuild ? Math.max(170, minor) : threeRevision(o.threeVersion)}.0`;
   if (target === 'vanilla') {
+    // P1: the one input bus every kit ships (runtime/bus.ts). The page creates it at boot, so the editable runner and every
+    // component read the same clock, pointer, scroll, viewport and DOM rectangles.
+    files['runtime/bus.ts'] = BUS_SOURCE;
     files['scene.js'] =
       `// A minimal three.js scene that runs the site's main shader program.\nimport * as THREE from 'three';\n${m ? `import { createMaterial, update } from './${m.file}';` : ''}\n${o.standin ? "import { createParticles } from './standins/particles.js';\n" : ''}\nexport function mountScene(el = document.body) {\n${m ? sceneBody(o.mods, '  ') : '  // no custom shader program was found on the site'}\n${m && o.standin ? `  scene.add(createParticles(THREE, ${JSON.stringify({ spread: o.standin.spread, x: o.standin.x, y: o.standin.y, color: o.standin.color })})); // ≈ technique stand-in, not the site's code\n` : ''}  return () => { renderer.setAnimationLoop(null); window.removeEventListener('resize', onResize); renderer.dispose(); el.removeChild(renderer.domElement); };\n}\n`;
     files['main.js'] =
-      `import './tokens/tokens.css';\nimport './motion/keyframes.css';\nimport { mountScene } from './scene.js';\n${o.hasMotion ? "import { buildMotion } from './motion/timeline.js';\n" : ''}\nmountScene(document.getElementById('scene'));\n${o.hasMotion ? 'buildMotion();\n' : ''}`;
+      `import './tokens/tokens.css';\nimport './motion/keyframes.css';\nimport { getBus } from './runtime/bus';\nimport { mountScene } from './scene.js';\n${o.hasMotion ? "import { buildMotion } from './motion/timeline.js';\n" : ''}\n// P1: the page's inputs live in one bus (runtime/bus.ts); the scene and the editable runner read it, not their own listeners\ngetBus();\nmountScene(document.getElementById('scene'));\n${o.hasMotion ? 'buildMotion();\n' : ''}`;
     files['index.html'] =
       `<!doctype html>\n<html lang="en">\n  <head>\n    <meta charset="utf-8" />\n    <meta name="viewport" content="width=device-width, initial-scale=1" />\n    <title>${o.title} (rebuilt with DEA)</title>\n    <style>html, body { margin: 0; } #scene { position: fixed; inset: 0; z-index: -1; } h1 { font-size: var(--dea-hero-size, 64px); margin: 30vh 8vw 0; }</style>\n  </head>\n  <body>\n    <div id="scene"></div>\n    ${o.layout ? heroHtml(o.layout).replace(/\n/g, '\n    ') : `<h1>${o.heading}</h1>`}\n    <script type="module" src="./main.js"></script>\n  </body>\n</html>\n`;
     files['package.json'] =
       `${JSON.stringify({ name: 'dea-extract', private: true, type: 'module', scripts: { dev: 'vite', build: 'vite build' }, dependencies: { three, gsap: '^3.12.5' }, devDependencies: { vite: '^6.0.0' } }, null, 2)}\n`;
   } else if (target === 'next') {
     const r3fScene = `// The site's main shader program in react-three-fiber (Next.js App Router).
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useMemo } from 'react';
+import { Canvas, useFrame } from '@react-three/fiber';
+import { useMemo } from 'react';
+import { getBus } from '../runtime/bus';
 ${m ? `import { createMaterial, update } from '../${m.file}';` : ''}
-
-const pointer = { x: 0, y: 0 };
 
 function ShaderMesh() {
   const material = useMemo(() => ${m ? 'createMaterial()' : 'null'}, []);
-  const size = useThree((s) => s.size);
-  useEffect(() => {
-    const onMove = (e: PointerEvent) => { pointer.x = e.clientX; pointer.y = e.clientY; };
-    window.addEventListener('pointermove', onMove, { passive: true });
-    return () => window.removeEventListener('pointermove', onMove);
-  }, []);
-  useFrame(({ clock }) => {
+  // P1: the clock, the pointer, the scroll and the viewport come from the page's one input bus (runtime/bus.ts), not from a
+  // listener of this component: the scene and the page read the same numbers.
+  useFrame(() => {
     if (!material) return;
-    ${m ? 'update(material, { time: clock.getElapsedTime(), scrollY: window.scrollY, pointer, width: size.width, height: size.height });' : ''}
+    const s = getBus().read();
+    ${m ? 'update(material, { time: s.time, scrollY: s.scroll.y, pointer: s.pointer, width: s.viewport.w, height: s.viewport.h });' : ''}
   });
   if (!material) return null;
   return ${m?.points ? '<points material={material}><planeGeometry args={[2, 2, 127, 127]} /></points>' : '<mesh material={material}><planeGeometry args={[2, 2]} /></mesh>'};
@@ -1110,13 +1110,16 @@ export default function Scene() {
       }),
     );
   } else if (target === 'react') {
+    // P1: the same input bus as the three and next kits, byte for byte (runtime/bus.ts); the scene reads its clock, pointer,
+    // scroll and viewport from it instead of listening for its own
+    files['runtime/bus.ts'] = BUS_SOURCE;
     files['src/Scene.jsx'] =
-      `// The site's main shader program in react-three-fiber.\nimport { Canvas, useFrame, useThree } from '@react-three/fiber';\nimport { useMemo } from 'react';\n${m ? `import { createMaterial, update } from '../${m.file}';` : ''}\n\nconst pointer = { x: 0, y: 0 };\nif (typeof window !== 'undefined') window.addEventListener('pointermove', (e) => { pointer.x = e.clientX; pointer.y = e.clientY; });\n\nfunction ShaderMesh() {\n  const material = useMemo(() => ${m ? 'createMaterial()' : 'null'}, []);\n  const size = useThree((s) => s.size);\n  useFrame(({ clock }) => {\n    if (!material) return;\n    // the drivers DEA saw on the site: clock, scroll, pointer, viewport\n    ${m ? 'update(material, { time: clock.getElapsedTime(), scrollY: window.scrollY, pointer, width: size.width, height: size.height });' : ''}\n  });\n  if (!material) return null;\n  return ${m?.points ? '<points material={material}><planeGeometry args={[2, 2, 127, 127]} /></points>' : '<mesh material={material}><planeGeometry args={[2, 2]} /></mesh>'};\n}\n\n${o.standin ? `import * as THREE from 'three';\nimport { createParticles } from '../standins/particles.js';\n\n// ≈ technique stand-in (not the site's code)\nfunction Particles() {\n  const points = useMemo(() => createParticles(THREE, ${JSON.stringify({ spread: o.standin.spread, x: o.standin.x, y: o.standin.y, color: o.standin.color })}), []);\n  return <primitive object={points} />;\n}\n\n` : ''}export default function Scene() {\n  return (\n    <Canvas ${m?.fullscreen ? 'orthographic camera={{ left: -1, right: 1, top: 1, bottom: -1, near: 0, far: 1 }}' : 'camera={{ position: [0, 0, 3], fov: 45 }}'} className="dea-scene" style={{ position: 'fixed', inset: 0, zIndex: 0 }}>\n      <ShaderMesh />\n${o.standin ? '      <Particles />\n' : ''}    </Canvas>\n  );\n}\n`;
+      `// The site's main shader program in react-three-fiber.\nimport { Canvas, useFrame } from '@react-three/fiber';\nimport { useMemo } from 'react';\nimport { getBus } from '../runtime/bus';\n${m ? `import { createMaterial, update } from '../${m.file}';` : ''}\n\nfunction ShaderMesh() {\n  const material = useMemo(() => ${m ? 'createMaterial()' : 'null'}, []);\n  useFrame(() => {\n    if (!material) return;\n    // the drivers DEA saw on the site (clock, scroll, pointer, viewport), read from the page's one bus\n    const s = getBus().read();\n    ${m ? 'update(material, { time: s.time, scrollY: s.scroll.y, pointer: s.pointer, width: s.viewport.w, height: s.viewport.h });' : ''}\n  });\n  if (!material) return null;\n  return ${m?.points ? '<points material={material}><planeGeometry args={[2, 2, 127, 127]} /></points>' : '<mesh material={material}><planeGeometry args={[2, 2]} /></mesh>'};\n}\n\n${o.standin ? `import * as THREE from 'three';\nimport { createParticles } from '../standins/particles.js';\n\n// ≈ technique stand-in (not the site's code)\nfunction Particles() {\n  const points = useMemo(() => createParticles(THREE, ${JSON.stringify({ spread: o.standin.spread, x: o.standin.x, y: o.standin.y, color: o.standin.color })}), []);\n  return <primitive object={points} />;\n}\n\n` : ''}export default function Scene() {\n  return (\n    <Canvas ${m?.fullscreen ? 'orthographic camera={{ left: -1, right: 1, top: 1, bottom: -1, near: 0, far: 1 }}' : 'camera={{ position: [0, 0, 3], fov: 45 }}'} className="dea-scene" style={{ position: 'fixed', inset: 0, zIndex: 0 }}>\n      <ShaderMesh />\n${o.standin ? '      <Particles />\n' : ''}    </Canvas>\n  );\n}\n`;
     files['src/App.jsx'] =
       `import { useEffect } from 'react';\nimport Scene from './Scene.jsx';\n${o.layout ? "import Hero from './Hero.jsx';\n" : ''}import '../tokens/tokens.css';\nimport '../motion/keyframes.css';\n${o.hasMotion ? "import { buildMotion } from '../motion/timeline.js';\n" : ''}\nexport default function App() {\n  ${o.hasMotion ? 'useEffect(() => { const tls = buildMotion(); return () => tls.forEach((t) => t.kill()); }, []);' : ''}\n  return (\n    <>\n      <Scene />\n      ${o.layout ? '<Hero />' : `<h1 style={{ fontSize: 'var(--dea-hero-size, 64px)', margin: '30vh 8vw 0' }}>${o.heading}</h1>`}\n    </>\n  );\n}\n`;
     if (o.layout) files['src/Hero.jsx'] = heroJsx(o.layout);
     files['src/main.jsx'] =
-      `import { createRoot } from 'react-dom/client';\nimport App from './App.jsx';\n\ncreateRoot(document.getElementById('root')).render(<App />);\n`;
+      `import { createRoot } from 'react-dom/client';\nimport App from './App.jsx';\nimport { getBus } from '../runtime/bus';\n\n// P1: the page's inputs live in one bus; the editable runner (if this kit has one) reads it through window.__deaBus\ngetBus();\ncreateRoot(document.getElementById('root')).render(<App />);\n`;
     files['index.html'] =
       `<!doctype html>\n<html lang="en">\n  <head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>${o.title} (rebuilt with DEA)</title><style>html, body { margin: 0; }</style></head>\n  <body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body>\n</html>\n`;
     files['vite.config.js'] =

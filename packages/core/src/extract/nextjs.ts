@@ -2,6 +2,7 @@
 // Converts HeroLayout / PageLayer into semantic, responsive sections (flex/grid + fluid clamp() sizing)
 // powered by motion/react (useScroll + useTransform) and Lenis smooth scroll, instead of raw fixed-px DOM dumps.
 
+import { BUS_SOURCE } from '../kit/bus.source.ts';
 import type { HeroLayout } from './generate.ts';
 import type { PageKey } from './pagelayer.ts';
 
@@ -169,8 +170,19 @@ export function nextjsFiles(o: {
   sceneClientSource: string;
   /** what the render graph and the scroll read found: the DOM quads and the scroll mechanism the rebuild reproduces */
   architecture?: {
-    domSync?: { detected: boolean; signals: string[]; quads?: number } | null;
+    domSync?: {
+      detected: boolean;
+      signals: string[];
+      quads?: number;
+      /** P1: the element each recorded quad is placed from (its selector and the alternatives), matched at the recorded moment */
+      boxes?: Array<{ selector: string; selectors?: string[]; rect?: [number, number, number, number] }>;
+    } | null;
     scroll?: { mechanism: 'native' | 'wheel' | 'unknown'; wheelRatio?: number | null; documentHeight?: number | null } | null;
+    /**
+     * P1: `--virtual-scroll` — the pane moves its content itself, the way a site that does not scroll its window does. Off by
+     * default: the kit's page scrolls natively (keyboard, anchors, find-in-page, momentum, a real scrollbar).
+     */
+    virtualScroll?: boolean;
     /** the site's own fragment shader of a DOM quad, when one was extracted (a GLSL file under public/rebuild/shaders) */
     ufxFragment?: string | null;
   } | null;
@@ -178,8 +190,15 @@ export function nextjsFiles(o: {
   const files: Record<string, string> = {};
   const grouped = o.layout ? groupLayoutSections(o.layout) : null;
   const wheelRatio = grouped?.wheelRatio ?? o.architecture?.scroll?.wheelRatio ?? 1;
-  const virtualScroll = o.architecture?.scroll?.mechanism === 'wheel';
+  // P1: a native page unless --virtual-scroll asked for the pane. The mechanism the site uses is recorded and reported, but it
+  // no longer decides the kit's shell: a page that cannot be scrolled the normal way is a broken page (chapter 12).
+  const virtualScroll = Boolean(o.architecture?.virtualScroll);
   const domSync = Boolean(o.architecture?.domSync?.detected);
+  const domBoxes = o.architecture?.domSync?.boxes ?? [];
+
+  // P1: every kit ships the one input bus (runtime/bus.ts), so time, pointer, scroll, viewport and the live DOM rectangles are
+  // read in one place. The same bytes go into the three, react and next kits.
+  files['runtime/bus.ts'] = BUS_SOURCE;
 
   files['package.json'] = `${JSON.stringify(
     {
@@ -318,24 +337,26 @@ export default function SmoothScroll({ children }: { children: ReactNode }) {
   const measuredHeight = o.architecture?.scroll?.documentHeight ?? null;
   const viewportHeight = o.layout?.viewport?.height ?? null;
   const docHeight = measuredHeight != null && (!viewportHeight || measuredHeight > viewportHeight * 1.2) ? measuredHeight : null;
-  if (virtualScroll) {
-    files['components/ScrollPane.tsx'] = `'use client';
+  files['components/ScrollPane.tsx'] = `'use client';
 
-import { createContext, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { getBus } from '../runtime/bus';
 
 /**
- * A virtual scroll, as DEA measured one on the site: the window does not scroll; a wheel step moves the content instead.
- * Measured: ${ratio != null ? `a wheel step of 400 px moved the content ${Math.round(400 * ratio)} px (${ratio} px of page per px of wheel)` : 'a wheel step moved an element rather than the window'}${docHeight ? `, the page is ${docHeight} px tall` : ''}.
+ * The page's scroll (P1 of the Playback plan, chapter 12).
  *
- * The implementation below is DEA's own, not the site's: the site's scroll class was read, not copied. DEA moves the content
- * by one translate3d a frame, easing towards a target with a time-based curve (the same feel at 30, 60 or 144 fps), clamps one
- * wheel event and decays a released drag. The only numbers from the site are the ratio and the height, passed as props.
+ * Native by default: the document scrolls as a document does, so the keyboard, anchors, Ctrl+F, the scrollbar and the browser's
+ * own momentum all work, and the bus reads window.scrollY like any other page input. The pane only makes sure the page is as
+ * tall as the site's was: a kit whose content is shorter than the site's gets a spacer at the end (the measured page height),
+ * never a shorter page than the one it replaces.
  *
- * Round 75 (the Playback plan's chapter 10): a page that cannot be scrolled the normal way is a broken page, so the pane
- *   - drags only with a touch or a pen: a mouse drag selects text, which is what a mouse drag is for;
- *   - takes Space, Page Up, Page Down, the arrow keys, Home and End, like a normal scroller;
- *   - does nothing at all when the content is not taller than the viewport: the wheel, touch and keys stay the browser's.
- * Virtual scroll as the default, with a native page under it, is the next round (chapter 12, P1).
+ * --virtual-scroll turns the other mode on: the content is one fixed block moved by a wheel step, a touch drag or the keys, as a
+ * site that does not scroll its window does. It is opt-in because a page that cannot be scrolled the normal way is a broken
+ * page: before P1 the mere measurement of a wheel scroll switched every kit to this pane.
+ *
+ * The numbers that came from the site (the px of page a wheel px moves, the page height) are props; the pane's easing, limits and
+ * keys are DEA's own. The scroll position it publishes goes through the bus, so motion/react, the Ufx layer and the runner read
+ * the same scroll.
  */
 /** DEA's own smoothing and input limits — not read from the site */
 const EASE = 12;
@@ -343,26 +364,50 @@ const WHEEL_LIMIT = 200;
 const MIN_STEP = 0.1;
 const KEY_STEP = 80;
 
-let scrollPx = 0;
-const listeners = new Set<() => void>();
-const publish = (v: number) => {
-  scrollPx = v;
-  for (const l of listeners) l();
-};
-const subscribe = (l: () => void) => {
-  listeners.add(l);
-  return () => listeners.delete(l);
-};
-
-/** the virtual scroll position in px, shared by every component that needs it (motion/react reads it too) */
+/** the page's scroll in px, from the bus: the same number a native page's window.scrollY gives and a virtual pane publishes */
 export function useScrollPx(): number {
-  return useSyncExternalStore(subscribe, () => scrollPx, () => 0);
+  const [px, setPx] = useState(0);
+  useEffect(() => {
+    const bus = getBus();
+    const read = () => setPx(bus.read().scroll.y);
+    read();
+    return bus.subscribe(read);
+  }, []);
+  return px;
 }
 
 const ScrollContext = createContext<{ moveBy: (px: number) => void }>({ moveBy: () => {} });
 export const useVirtualScroll = () => useContext(ScrollContext);
 
-export default function ScrollPane({ children, ratio = 1, height }: { children: ReactNode; /** px of page per px of wheel, measured on the site */ ratio?: number; /** the page's full height in px, measured on the site */ height?: number | null }) {
+/** a native page: the document scrolls itself; a spacer makes it as tall as the site's page was */
+function NativePane({ children, ratio, height }: { children: ReactNode; ratio: number; height?: number | null }) {
+  const content = useRef<HTMLDivElement>(null);
+  const [gap, setGap] = useState(0);
+  useEffect(() => {
+    const bus = getBus();
+    bus.setRatio(ratio);
+    const fit = () => {
+      const h = content.current ? content.current.getBoundingClientRect().height : 0;
+      setGap(height && h > 0 && height > h + 2 ? Math.round(height - h) : 0);
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    if (content.current) ro.observe(content.current);
+    window.addEventListener('resize', fit);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', fit);
+    };
+  }, [height, ratio]);
+  return (
+    <>
+      <div ref={content}>{children}</div>
+      {gap > 0 ? <div aria-hidden style={{ height: gap }} /> : null}
+    </>
+  );
+}
+
+function VirtualPane({ children, ratio, height }: { children: ReactNode; ratio: number; height?: number | null }) {
   const content = useRef<HTMLDivElement>(null);
   const state = useRef({ current: 0, target: 0, max: 0, velocity: 0, drag: null as null | { y: number }, samples: [] as Array<{ t: number; y: number }> });
   // the measured props, read inside the one effect that runs for the life of the component
@@ -370,6 +415,8 @@ export default function ScrollPane({ children, ratio = 1, height }: { children: 
   measured.current = { ratio, height };
 
   useEffect(() => {
+    const bus = getBus();
+    bus.setRatio(measured.current.ratio);
     const clamp = (v: number) => Math.max(0, Math.min(state.current.max, v));
     const measure = () => {
       const documented = measured.current.height;
@@ -454,7 +501,8 @@ export default function ScrollPane({ children, ratio = 1, height }: { children: 
       const d = st.target - st.current;
       st.current += Math.abs(d) < MIN_STEP ? d : d * (1 - Math.exp(-EASE * dt));
       if (content.current) content.current.style.transform = 'translate3d(0px, ' + -st.current + 'px, 0px)';
-      publish(st.current);
+      // the page's scroll IS this pane: the bus is told where it is, and measures the DOM boxes again as they move
+      bus.setScroll(st.current, st.max);
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -487,8 +535,34 @@ export default function ScrollPane({ children, ratio = 1, height }: { children: 
     </ScrollContext.Provider>
   );
 }
+
+export default function ScrollPane({
+  children,
+  virtual = false,
+  ratio = 1,
+  height,
+}: {
+  children: ReactNode;
+  /** --virtual-scroll: the content moves, the window does not (off by default: the document scrolls) */
+  virtual?: boolean;
+  /** px of page per px of wheel, measured on the site */
+  ratio?: number;
+  /** the page's full height in px, measured on the site */
+  height?: number | null;
+}) {
+  return virtual ? (
+    <VirtualPane ratio={ratio} height={height}>
+      {children}
+    </VirtualPane>
+  ) : (
+    <NativePane ratio={ratio} height={height}>
+      {children}
+    </NativePane>
+  );
+}
 `;
 
+  if (virtualScroll) {
     files['components/DomRange.tsx'] = `'use client';
 
 import { useEffect, useRef, useState, type RefObject } from 'react';
@@ -540,9 +614,15 @@ export function useDomRange(ref: RefObject<HTMLElement | null>): DomRangeValues 
   }
 
   if (domSync) {
+    // P1: the quad's rectangle is the element's live rectangle, read through the bus on scroll and on resize (the element each
+    // recorded rectangle was matched to at the recorded moment, pipeline.json "domBoxes"); the recorded numbers are the fallback.
+    const _boxTargets = domBoxes.length
+      ? domBoxes.map((b) => ({ selector: b.selector, selectors: b.selectors ?? [b.selector] }))
+      : [{ selector: '.dea-section', selectors: ['.dea-section', '.dea-header'] }];
     files['components/UfxOverlay.tsx'] = `'use client';
 
 import { useEffect, useRef } from 'react';
+import { getBus } from '../runtime/bus';
 
 /**
  * The DOM-to-WebGL sync the site runs (Lusion's Ufx): every watched DOM element gets a WebGL twin, a quad placed on the
@@ -552,6 +632,10 @@ import { useEffect, useRef } from 'react';
  * Round 75 removed the DEA-written tint that used to run here by default. It was DEA's own colour (a blue wash) over a layer
  * the site never had, outside the post chain, and it changed the page for no captured reason. A site whose program was not
  * captured gets no twin, and the report says: Ufx: no captured program.
+ *
+ * P1: the rectangle comes from the element itself. Each target is registered with the input bus, which measures it with
+ * getBoundingClientRect() when the page scrolls or resizes, so u_domXY / u_domWH follow the element instead of replaying the
+ * one moment the recording holds.
  */
 const VERT = \`#version 300 es
 in vec2 position;
@@ -577,12 +661,21 @@ function compile(gl: WebGL2RenderingContext, type: number, src: string): WebGLSh
   return s;
 }
 
+export interface UfxTarget {
+  /** the element the recorded rectangle was matched to */
+  selector: string;
+  /** the selector and the alternatives, tried in order */
+  selectors?: string[];
+  /** the recorded rectangle (left, top, w, h): the element sitting on it is followed when the kit page has no such selector */
+  rect?: number[];
+}
+
 export default function UfxOverlay({
-  targets = ['.dea-section'],
+  targets = [{ selector: '.dea-section' }],
   fragment,
 }: {
-  /** the DOM elements that get a WebGL twin (a CSS selector each) */
-  targets?: string[];
+  /** the DOM elements that get a WebGL twin (a CSS selector each, as matched from the recording) */
+  targets?: UfxTarget[];
   /** the site's own fragment shader, captured (it must read v_uv and write outColor); without it nothing is drawn */
   fragment?: string | null;
 }) {
@@ -621,13 +714,25 @@ export default function UfxOverlay({
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
-    let watched: HTMLElement[] = [];
-    const collect = () => {
-      watched = [...new Set(opts.current.targets.flatMap((t) => [...document.querySelectorAll<HTMLElement>(t)]))];
+    // P1: the bus owns the rectangles. One key per target; the first selector that finds an element is the one measured.
+    const bus = getBus();
+    const keys = opts.current.targets.map((_, i) => 'ufx-' + i);
+    // one element per target, looked up once: the site's selector when the kit page carries it, otherwise the element that sits
+    // on the recorded rectangle (a kit's markup is DEA's own, so the site's ids are usually not there)
+    const found: Array<Element | null> = [];
+    const resolve = (t: UfxTarget, i: number) => {
+      const have = found[i];
+      if (have && have.isConnected) return have;
+      let el: Element | null = null;
+      for (const s of [t.selector, ...(t.selectors ?? [])]) {
+        el = document.querySelector(s);
+        if (el) break;
+      }
+      if (!el && t.rect) el = bus.elementForRect(t.rect);
+      found[i] = el;
+      return el;
     };
-    collect();
-    const mo = new MutationObserver(collect);
-    mo.observe(document.body, { childList: true, subtree: true });
+    const offs = opts.current.targets.map((t, i) => bus.box(keys[i] as string, () => resolve(t, i)));
 
     // a lost context is prevented and said, never silently drawn over (Round 75, same rule as the runner)
     let alive = true;
@@ -653,12 +758,14 @@ export default function UfxOverlay({
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniform2f(uRes, w, h);
-      for (const el of watched) {
-        const r = el.getBoundingClientRect();
+      const s = bus.read();
+      for (const key of keys) {
+        const r = s.dom[key];
+        if (!r || !r.live) continue;
         // testViewport: an off-screen twin is not drawn
-        if (r.bottom < 0 || r.top > h || r.width < 2 || r.height < 2) continue;
-        gl.uniform2f(uXY, r.left, r.top);
-        gl.uniform2f(uWH, r.width, r.height);
+        if (r.y + r.h < 0 || r.y > h || r.w < 2 || r.h < 2) continue;
+        gl.uniform2f(uXY, r.x, r.y);
+        gl.uniform2f(uWH, r.w, r.h);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
       }
       raf = requestAnimationFrame(draw);
@@ -668,7 +775,7 @@ export default function UfxOverlay({
       alive = false;
       cancelAnimationFrame(raf);
       canvas.removeEventListener('webglcontextlost', onLost);
-      mo.disconnect();
+      for (const off of offs) off();
       gl.deleteProgram(program);
       gl.deleteBuffer(buffer);
     };
@@ -695,10 +802,13 @@ export default function UfxOverlay({
 `;
   }
 
+  // P1: the section's timeline is driven by the bus's scroll, the same number the pane publishes and the runner reads, instead of
+  // motion/react's own window listener (which a virtual page never moves).
   files['components/MotionSection.tsx'] = `'use client';
 
-import { motion, useScroll, useTransform } from 'motion/react';
-import { useRef, type ReactNode } from 'react';
+import { motion, useMotionValue, useTransform } from 'motion/react';
+import { useEffect, type ReactNode } from 'react';
+import { getBus } from '../runtime/bus';
 
 type Keyframe = [number, number, number, number, number, number];
 
@@ -713,8 +823,14 @@ export default function MotionSection({
   className?: string;
   style?: React.CSSProperties;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const { scrollY } = useScroll();
+  // the scroll the bus reads (native window scroll, or the pane's own): one number for the whole page
+  const scrollY = useMotionValue(0);
+  useEffect(() => {
+    const bus = getBus();
+    const read = () => scrollY.set(bus.read().scroll.y);
+    read();
+    return bus.subscribe(read);
+  }, [scrollY]);
   const hasKf = Boolean(keyframes && keyframes.length >= 2);
   const inputRange = hasKf ? keyframes!.map((k) => k[0]) : [0, 1];
   const opacityRange = hasKf ? keyframes!.map((k) => k[5]) : [1, 1];
@@ -725,7 +841,6 @@ export default function MotionSection({
 
   return (
     <motion.div
-      ref={ref}
       className={className}
       style={hasKf ? { ...style, opacity, y } : style}
       initial={hasKf ? undefined : { opacity: 0, y: 18 }}
@@ -932,10 +1047,17 @@ export default class KitErrorBoundary extends Component<Props, State> {
 }
 `;
 
+  // P1: the page scrolls natively unless --virtual-scroll asked otherwise; the pane publishes the scroll to the bus either way,
+  // and its height prop is the measured page height (the spacer that keeps the kit's page as tall as the site's).
+  const paneProps = `ratio={${ratio ?? 1}}${docHeight ? ` height={${Math.round(docHeight)}}` : ''}${virtualScroll ? ' virtual' : ''}`;
+  const ufxTargets = domBoxes.length
+    ? `[${domBoxes.map((b) => `{ selector: ${JSON.stringify(b.selector)}, selectors: ${JSON.stringify(b.selectors ?? [b.selector])}, rect: ${JSON.stringify(b.rect ?? null)} }`).join(', ')}]`
+    : "['.dea-section', '.dea-header'].map((s) => ({ selector: s }))";
   files['app/layout.tsx'] = `import type { Metadata } from 'next';
 import './globals.css';
-${virtualScroll ? "import ScrollPane from '../components/ScrollPane';" : "import SmoothScroll from '../components/SmoothScroll';"}
-${domSync ? "import UfxOverlay from '../components/UfxOverlay';\n" : ''}\nexport const metadata: Metadata = {
+import ScrollPane from '../components/ScrollPane';
+${domSync ? "import UfxOverlay from '../components/UfxOverlay';" : ''}
+export const metadata: Metadata = {
   title: ${JSON.stringify(`${o.title} (rebuilt with DEA)`)},
 };
 
@@ -943,12 +1065,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <body>
-        ${virtualScroll ? `<ScrollPane ratio={${ratio ?? 1}}${docHeight ? ` height={${Math.round(docHeight)}}` : ''}>{children}</ScrollPane>` : '<SmoothScroll>{children}</SmoothScroll>'}${
+        {/* ${virtualScroll ? '--virtual-scroll: the content moves and the window does not' : 'native page scroll: the keyboard, anchors, find-in-page and the scrollbar all work'} */}
+        <ScrollPane ${paneProps}>{children}</ScrollPane>${
           domSync
             ? `
-        {/* the DOM-to-WebGL twins the site runs: every section box is drawn again as a WebGL quad on its own rect (Ufx).
-            Without the site's captured program this draws nothing and says so in the report: Ufx: no captured program. */}
-        <UfxOverlay targets={['.dea-section', '.dea-header']} />`
+        {/* the DOM-to-WebGL twins the site runs: the elements the recorded rectangles were matched to are drawn again as WebGL
+            quads, each on its own live rectangle (P1). Without the site's captured program this draws nothing and the report
+            says: Ufx: no captured program. */}
+        <UfxOverlay targets={${ufxTargets}} />`
             : ''
         }
       </body>

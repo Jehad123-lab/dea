@@ -7,6 +7,7 @@
 // Kept as a string so bundlers cannot inject helpers into it.
 
 import type { Page } from 'playwright';
+import { DOM_BOX_MATCH, DOMP_RECT4, DOMP_WH, DOMP_XY } from './domsync.ts';
 import type { CaptureDoc } from './graph.ts';
 
 export const REPLAY_CAPTURE_SCRIPT = String.raw`(() => {
@@ -815,6 +816,35 @@ export const REPLAY_CAPTURE_SCRIPT = String.raw`(() => {
   if (C2) wrap(C2, '2');
 
   // ---- handing the recording over -------------------------------------------------------------------------------------
+  // ---- P1: the DOM element each quad is placed from ---------------------------------------------------------------
+  // The recorded uniforms say where a quad was placed (u_domXY / u_domWH), not which element those numbers came from. At the
+  // recorded moment the page still has the elements in place, so the match is made here, once: the rectangular element with
+  // the best intersection over union wins, and its CSS selector is kept so the kit can read the rectangle live. The name
+  // lists and the matcher are DEA's own code (see replay/domsync.ts); the browser answers the geometry.
+  const rectOf = (u) => {
+    const name = String(u.name).toLowerCase();
+    const v = Array.isArray(u.v) ? u.v.map(Number) : typeof u.v === 'number' ? [u.v] : [];
+    if (${JSON.stringify(DOMP_RECT4)}.indexOf(name) >= 0 && v.length >= 4) return { k: 'rect4', n: u.name, v };
+    if (${JSON.stringify(DOMP_XY)}.indexOf(name) >= 0 && v.length >= 2) return { k: 'xy', n: u.name, v };
+    if (${JSON.stringify(DOMP_WH)}.indexOf(name) >= 0 && v.length >= 2) return { k: 'wh', n: u.name, v };
+    return null;
+  };
+  CAP.domRects = () => {
+    const I = CAP.target; const R = I && I.rec;
+    if (!R || !R.snap || !R.snap.programs) return [];
+    const out = [];
+    for (const p of R.snap.programs) {
+      let r4 = null, xy = null, wh = null;
+      for (const u of p.uniforms) { const m = rectOf(u); if (!m) continue; if (m.k === 'rect4' && !r4) r4 = m; else if (m.k === 'xy' && !xy) xy = m; else if (m.k === 'wh' && !wh) wh = m; }
+      if (r4) { if (r4.v[2] >= 2 && r4.v[3] >= 2) out.push({ program: p.id, xy: null, wh: null, x: r4.v[0], y: r4.v[1], w: r4.v[2], h: r4.v[3] }); continue; }
+      if (!xy || !wh) continue;
+      if (wh.v[0] >= 2 && wh.v[1] >= 2) out.push({ program: p.id, xy: xy.n, wh: wh.n, x: xy.v[0], y: xy.v[1], w: wh.v[0], h: wh.v[1] });
+    }
+    return out;
+  };
+  const deaDomMatch = ${DOM_BOX_MATCH.replace(/^function\s+deaDomMatch/, 'function')};
+  CAP.domMatch = () => { try { return deaDomMatch(CAP.domRects()); } catch (e) { err('domMatch: ' + e); return []; } };
+
   CAP.result = () => {
     const I = CAP.target; if (!I || !I.rec) return null;
     const R = I.rec; const gl = I.gl; const c = gl.canvas;
@@ -1222,6 +1252,17 @@ export async function pressListeners(page: Page): Promise<number> {
 /** Let the page's animation frames run again after a recording. */
 export async function releaseFrames(page: Page): Promise<void> {
   await page.evaluate(() => (window as unknown as { __DEA_CAP__?: { release: () => void } }).__DEA_CAP__?.release()).catch(() => {});
+}
+
+/**
+ * P1: which DOM element each recorded quad was placed from, read while the page still stands at the recorded moment (see
+ * replay/domsync.ts). A page whose recorder is gone answers nothing, and the kit keeps the recorded rectangles.
+ */
+export async function matchRecordingDom(page: Page): Promise<import('./domsync.ts').RawDomMatch[] | null> {
+  const r = await page
+    .evaluate(() => (window as unknown as { __DEA_CAP__?: { domMatch?: () => unknown } }).__DEA_CAP__?.domMatch?.() ?? null)
+    .catch(() => null);
+  return Array.isArray(r) ? (r as import('./domsync.ts').RawDomMatch[]) : null;
 }
 
 /** Pull the recording out of the page: the JSON description and the binary (buffers, textures, typed arrays). */
