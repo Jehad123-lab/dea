@@ -81,16 +81,20 @@ describe('extract: files you can use', () => {
   it('writes a project per target', () => {
     const m = shaderModule(prog, { last: {}, textureDir: '/textures', ownAssets: false, textureName: () => 'noise.png' });
     const o = { mods: [m], title: 'Site', site: 'https://x.test', threeVersion: '170', hasMotion: true, heading: 'Hello' };
+    // P1: every kit ships the one input bus beside its own files
     expect(Object.keys(projectFiles('react', o)).sort()).toEqual([
       'index.html',
       'package.json',
+      'runtime/bus.ts',
       'src/App.jsx',
       'src/Scene.jsx',
       'src/main.jsx',
       'vite.config.js',
     ]);
     expect(projectFiles('react', o)['src/Scene.jsx']).toContain('orthographic');
-    expect(Object.keys(projectFiles('vanilla', o)).sort()).toEqual(['index.html', 'main.js', 'package.json', 'scene.js']);
+    expect(Object.keys(projectFiles('vanilla', o)).sort()).toEqual(['index.html', 'main.js', 'package.json', 'runtime/bus.ts', 'scene.js']);
+    // the same bus, byte for byte, in every target
+    expect(projectFiles('vanilla', o)['runtime/bus.ts']).toBe(projectFiles('react', o)['runtime/bus.ts']);
     expect(JSON.parse(projectFiles('vanilla', o)['package.json']).dependencies.three).toBe('^0.170.0');
     const framer = projectFiles('framer', o)['DeaScene.tsx'];
     expect(framer).toContain('addPropertyControls');

@@ -57,6 +57,30 @@ export interface ProbeReport {
   exercised: { pointer: boolean; scroll: boolean; resize: boolean };
   /** uniforms that changed during the probe but match no input (animated on their own) */
   unexplained: string[];
+  /**
+   * P1: every uniform that moved while the probe watched, kept even below the |r| ≥ 0.9 bar and with the best |r| any
+   * candidate reached. report/inputs.md is written from this, so a uniform that nearly followed the pointer is visible
+   * instead of absent.
+   */
+  scanned?: ScannedInput[];
+}
+
+/** one row of the probe's table: a uniform that moved, and what it came nearest to following */
+export interface ScannedInput {
+  program: number;
+  uniform: string;
+  component: number;
+  /** how far the value moved during the probe (max − min) */
+  span: number;
+  status: 'input' | 'clock' | 'below-threshold' | 'rejected' | 'flat';
+  /** the best |r| any candidate reached (null when no candidate could be fitted at all) */
+  r: number | null;
+  kind?: InputKind;
+  axis?: InputMap['axis'];
+  /** the easing of the best candidate */
+  k?: number;
+  /** why a fit with a high r was still not used */
+  why?: string;
 }
 
 const sleep = (page: Page, ms: number) => page.waitForTimeout(ms);
@@ -67,8 +91,12 @@ const sleep = (page: Page, ms: number) => page.waitForTimeout(ms);
  * too few frames in it): the pointer rests; sweeps x then y (the training sweep); stays still for a control window; then
  * sweeps again in a different order and range (y then x, narrower), which a pointer fit must predict without having seen it.
  */
-export async function probeInputs(page: Page): Promise<ProbeData | null> {
+export async function probeInputs(page: Page, opts: { budgetMs?: number } = {}): Promise<ProbeData | null> {
   const vp = page.viewportSize() ?? { width: 1440, height: 900 };
+  // P1: a --quick run may ask for the probe too, with a wall-clock budget (the full sweep counts animation frames and waits for
+  // them; on a software GPU that is minutes). The budget is checked before every step, so the probe stops where it got to.
+  const started0 = Date.now();
+  const budget = opts.budgetMs ?? Number.POSITIVE_INFINITY;
   const started = await page.evaluate('window.__DEA_CAP__ && window.__DEA_CAP__.probeStart ? window.__DEA_CAP__.probeStart() : false').catch(() => false);
   if (!started) return null;
   const { width: w, height: h } = vp;
@@ -76,10 +104,13 @@ export async function probeInputs(page: Page): Promise<ProbeData | null> {
   const frames = () => page.evaluate('window.__DEA_CAP__.probeFrames()').catch(() => -1) as Promise<number>;
   /** wait until `n` more animation frames were drawn (or `capMs` passed) */
   const wait = async (n: number, capMs = 4000) => {
+    const left = budget - (Date.now() - started0);
+    if (left <= 0) throw new Error('the probe budget is spent');
     const f0 = await frames();
-    if (f0 < 0) return sleep(page, 160);
+    if (f0 < 0) return sleep(page, Math.min(160, left));
     const t0 = Date.now();
-    while (Date.now() - t0 < capMs && (await frames()) < f0 + n) await sleep(page, 40);
+    const cap = Math.min(capMs, left);
+    while (Date.now() - t0 < cap && (await frames()) < f0 + n) await sleep(page, 40);
   };
   try {
     await mark('rest');
@@ -556,6 +587,7 @@ export function fitInputs(probe: ProbeData, opts: { minR?: number } = {}): Probe
   ];
   const inputs: InputMap[] = [];
   const unexplained: string[] = [];
+  const scanned: ScannedInput[] = [];
   const legs = pointerLegs(sig);
   // the phase of every frame (rest, sweep1, control, sweep2, scroll, resize), when the probe was counted in frames
   const phase: Array<string | null> | null = probe.phases?.length
@@ -593,6 +625,18 @@ export function fitInputs(probe: ProbeData, opts: { minR?: number } = {}): Probe
       if (u.length < 8) continue;
       const uSpan = span(u);
       if (uSpan <= Math.max(1e-6, Math.abs(Math.max(...u.map(Math.abs))) * 1e-5)) continue;
+      // P1: every uniform that moved gets a row, whatever comes of it (report/inputs.md), with the best |r| reached
+      const row = (status: ScannedInput['status'], best?: { r: number; kind: InputKind; axis?: InputMap['axis']; k: number } | null, why?: string) =>
+        scanned.push({
+          program,
+          uniform,
+          component: c,
+          span: round(uSpan, 6),
+          status,
+          r: best ? round(best.r, 3) : null,
+          ...(best ? { kind: best.kind, ...(best.axis ? { axis: best.axis } : {}), k: best.k } : {}),
+          ...(why ? { why } : {}),
+        });
       // a value that only grows and follows time is a clock, not an input
       const ts = rows.filter((_, i) => keep[i]).map((r) => r[0] / 1000);
       const mono = u.every((v, i) => i === 0 || v >= u[i - 1] - 1e-9);
@@ -609,9 +653,12 @@ export function fitInputs(probe: ProbeData, opts: { minR?: number } = {}): Probe
           r: round(ct.r, 4),
           source: 'measured',
         });
+        row('clock', { r: Math.abs(ct.r), kind: 'clock', k: 1 });
         continue;
       }
       let best: { m: InputMap; r: number } | null = null;
+      // the best candidate at any r, kept for the report: a uniform that nearly followed the pointer is not nothing
+      let bestAny: { r: number; kind: InputKind; axis?: InputMap['axis']; k: number } | null = null;
       for (const cand of candidates) {
         const sAll = cand.s;
         for (const k of cand.kind === 'viewport' ? [1] : EASES) {
@@ -620,6 +667,7 @@ export function fitInputs(probe: ProbeData, opts: { minR?: number } = {}): Probe
           if (span(x) <= 1e-9) continue;
           const f = corr(x, u);
           const r = Math.abs(f.r);
+          if (!bestAny || r > bestAny.r + 0.002) bestAny = { r, kind: cand.kind, ...(cand.axis ? { axis: cand.axis } : {}), k };
           // a tie goes to the input with less easing (listed first)
           if (r >= minR && (!best || r > best.r + 0.002))
             best = {
@@ -641,6 +689,7 @@ export function fitInputs(probe: ProbeData, opts: { minR?: number } = {}): Probe
       }
       if (best && best.m.kind === 'pointer' && Math.abs(best.m.scale) * span(ease(best.m.axis === 'y' ? sig.py : sig.px, best.m.k)) > 2.5 * span(u)) {
         unexplained.push(`${uniform}[${c}] (program ${program}; a pointer fit steeper than the values it was fitted to)`);
+        row('rejected', bestAny, 'a pointer fit steeper than the values it was fitted to');
         best = null;
       }
       if (best && (best.m.kind === 'pointer' || best.m.kind === 'pointer-velocity')) {
@@ -665,6 +714,7 @@ export function fitInputs(probe: ProbeData, opts: { minR?: number } = {}): Probe
           unexplained.push(
             `${uniform}[${c}] (program ${program}; it matched the first sweep but not the second sweep or the still window, so it is time, not pointer)`,
           );
+          row('rejected', bestAny, 'it matched the first sweep but not the second sweep or the still window (time, not pointer)');
           best = null;
         }
       }
@@ -682,10 +732,14 @@ export function fitInputs(probe: ProbeData, opts: { minR?: number } = {}): Probe
           best.m.hi = Math.max(...sig.scroll);
         }
         inputs.push(best.m);
-      } else unexplained.push(`${uniform}[${c}] (program ${program})`);
+        row('input', bestAny ?? { r: best.r, kind: best.m.kind, ...(best.m.axis ? { axis: best.m.axis } : {}), k: best.m.k });
+      } else {
+        unexplained.push(`${uniform}[${c}] (program ${program})`);
+        row(bestAny && bestAny.r >= minR ? 'rejected' : 'below-threshold', bestAny);
+      }
     }
   }
-  return { inputs, frames: env.length, exercised, unexplained };
+  return { inputs, frames: env.length, exercised, unexplained, scanned };
 }
 
 const POINTER = /mouse|pointer|cursor|touch/i;

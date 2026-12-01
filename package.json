@@ -20,6 +20,7 @@
     "build": "pnpm --filter dea-cli --filter dea-mcp run build",
     "build:wasm": "node scripts/build-motion-wasm.mjs",
     "check:wasm": "node scripts/build-motion-wasm.mjs --check",
+    "check:bus": "node scripts/build-kit-bus.mjs --check",
     "pack:smoke": "pnpm build && node scripts/pack-smoke.mjs",
     "check:release": "node scripts/check-release.mjs"
   },

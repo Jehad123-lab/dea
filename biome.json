@@ -15,7 +15,8 @@
       "!**/*.md",
       "!examples",
       "!demo/kits",
-      "!packages/core/src/wasm/motion.b64.ts"
+      "!packages/core/src/wasm/motion.b64.ts",
+      "!packages/core/src/kit/bus.source.ts"
     ]
   },
   "formatter": {

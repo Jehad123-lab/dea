@@ -388,8 +388,19 @@ a small project that builds:
   the pointer, the viewport). Textures carry the site's wrap and filter; render-target inputs are marked.
 - `pipeline.js`: the render passes of one recorded frame, in order, with each render target's size and type and the
   textures each pass read, so a multi-pass site (simulation → scene → bloom → composite) can be rebuilt in order.
-- A minimal scene for `--to react` (react-three-fiber + Vite), `--to vanilla` (three.js + Vite) or `--to framer`
-  (a Framer code component). Textures go to `public/textures/`; `--own-assets` writes same-size placeholders.
+- A minimal scene for `--to react` (react-three-fiber + Vite), `--to three` (the three.js kit; `vanilla` is the same target)
+  or `--to framer` (a Framer code component). Textures go to `public/textures/`; `--own-assets` writes same-size placeholders.
+- `runtime/bus.ts`: the one input bus every kit ships, byte for byte. It is the single source of truth for the clock, the
+  pointer, the scroll, the viewport size and the live rectangle of each DOM element a WebGL quad is placed from; the
+  runner, `components/MotionSection.tsx` and `components/UfxOverlay.tsx` read it instead of listening for their own events.
+  `getBus().read()`, `getBus().subscribe(fn)` and `getBus().box(key, selector)` are the whole interface.
+- `components/ScrollPane.tsx`: the page scrolls natively by default (the keyboard, anchors, find-in-page, the scrollbar and
+  the browser's own momentum all work), with the measured page height as a spacer when the kit's content is shorter.
+  `--virtual-scroll` puts the content on a moving pane instead, for a site that scrolls its content rather than its window.
+- `report/inputs.md`: what the rebuilt page runs on — the pointer, the scroll, the time, the viewport and the DOM boxes —
+  and every uniform that moved while DEA watched, including the ones that missed `|r| >= 0.9` with the best `|r|` they
+  reached. A full run takes the scripted input probe; `--quick` reads the live trace, or takes the probe too with
+  `--input-probe`.
 - `dea-kit.json` (what is inside, for the library) and a provenance note on every kit: the source URL, the date, and
   that the site's code, shaders, fonts and assets belong to their owners.
 
