@@ -173,6 +173,26 @@ export interface PipelineDoc {
   uboClocks?: Array<{ buf: number; byte: number; base: number; rate: number }>;
   /** uniforms that follow the pointer, scroll or window size: value = scale × eased input + offset */
   inputs: import('./inputs.ts').InputMap[];
+  /**
+   * P1 (replay/domsync.ts): the DOM element each quad is placed from. The recorded rectangle is the fallback; `selector` is
+   * resolved at runtime and the rectangle is read from that element through the input bus, on scroll and on resize.
+   */
+  domBoxes?: Array<{
+    key: string;
+    /** index into `materials` */
+    material: number;
+    program: number;
+    /** the uniforms the rectangle is written to (a vec2 each), when the program names them */
+    xy: string | null;
+    wh: string | null;
+    selector: string;
+    /** the selector and the alternatives, tried in order */
+    selectors: string[];
+    /** left, top, width, height at the recorded moment (CSS px) */
+    rect: [number, number, number, number];
+    /** intersection over union of the recorded rectangle and the element's, measured at the recorded moment */
+    iou: number;
+  }>;
   /** the window size (CSS px) when the recording was made */
   viewport: { w: number; h: number } | null;
   toneMappingExposure: number | null;

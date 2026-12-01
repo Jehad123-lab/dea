@@ -18,6 +18,7 @@ import { type Gap, renderGaps } from '../gaps.ts';
 import { decodeMotion, type GsapNode, gsapModule, type MotionDoc } from '../motion/index.ts';
 import { pool } from '../pool.ts';
 import { REPLAY_CAPTURE_SCRIPT } from '../replay/capture.ts';
+import { attachDomBoxes, type DomBoxMatch, domQuadsFromMaterials, domSyncLine, keepDomMatches, type RawDomMatch } from '../replay/domsync.ts';
 import {
   animateEntries,
   buildGraph,
@@ -74,6 +75,7 @@ import {
   tokenFiles,
   withScroll,
 } from './generate.ts';
+import { inputsMd } from './inputsreport.ts';
 import {
   classifyInputs,
   diffStates,
@@ -611,6 +613,19 @@ export interface ExtractOptions extends InspectOptions {
   maxCaptureMb?: number;
   /** what the scroll tape may add to the recording, in MB (default 64): its stops are spread over the page to reach the end within it */
   tapeMb?: number;
+  /**
+   * P1: the kit's scroll pane moves its content itself (a wheel step, a touch drag, the keys) instead of the page scrolling.
+   * Off by default: the kit's page scrolls natively, so the keyboard, anchors, find-in-page, the scrollbar and the browser's own
+   * momentum work. A site that scrolls its content rather than its window is *measured* as such (scroll-probe.json, report/stack)
+   * and its kit still gets a native page unless this is set.
+   */
+  virtualScroll?: boolean;
+  /**
+   * P1: run the input probe in a --quick run too (a full run always takes it). The probe moves the pointer, scrolls and resizes
+   * while every float uniform is sampled beside it; --quick keeps it to a 45 s budget, so report/inputs.md has measured |r|
+   * values for the pointer and the scroll instead of the trace's coarser reading.
+   */
+  inputProbe?: boolean;
 }
 
 /** What the recording and replay of the site's WebGL frames gave. */
@@ -903,6 +918,8 @@ async function referenceFor(
           }
         : null;
       const probe = existsSync(join(d, 'probe.json')) ? (JSON.parse(await readFile(join(d, 'probe.json'), 'utf8')) as ProbeData) : null;
+      // P1: the DOM elements the recorded quads were placed from (a run made before P1 has none: the kit keeps the rectangles)
+      const domBoxes = existsSync(join(d, 'dom.json')) ? (JSON.parse(await readFile(join(d, 'dom.json'), 'utf8')) as RawDomMatch[]) : null;
       const interaction: Buffer[] = [];
       for (let i = 0; existsSync(join(d, `interaction-${i}.png`)); i++) interaction.push(await readFile(join(d, `interaction-${i}.png`)));
       say(`reusing the reference screenshot and the recorded frames from ${m.made} (cache; --no-cache takes them again)`);
@@ -917,6 +934,7 @@ async function referenceFor(
         ...(m.env ? { env: m.env } : {}),
         ...(record ? { recording, ...(m.recordingError ? { recordingError: m.recordingError } : {}) } : {}),
         ...(interact ? { probe, interaction: interaction.length ? interaction : undefined, phase: m.phase ?? null } : {}),
+        ...(domBoxes ? { domBoxes } : {}),
       };
     } catch {
       /* a damaged entry: take it again */
@@ -931,7 +949,7 @@ async function referenceFor(
       ? `taking the reference screenshot: watching until the page settles (up to ${Math.round(ms / 1000)} s), the frame with the most detail`
       : 'taking the reference screenshot (after the intro, the frame with the most detail)',
   );
-  const r = await referenceShot(browser, url, vp, ms, opts.section ?? null, record, smart, frames, interact, opts.tapeMb);
+  const r = await referenceShot(browser, url, vp, ms, opts.section ?? null, record, smart, frames, interact, opts.tapeMb, Boolean(opts.inputProbe));
   // a capture whose recording failed is not kept: the next run tries again
   if (cache && r.png && (!record || r.recording)) {
     const files: Record<string, string | Uint8Array> = {
@@ -944,6 +962,7 @@ async function referenceFor(
       if (r.recording.canvasPng) files['canvas.png'] = Buffer.from(r.recording.canvasPng.slice(r.recording.canvasPng.indexOf(',') + 1), 'base64');
     }
     if (r.probe) files['probe.json'] = JSON.stringify(r.probe);
+    if (r.domBoxes) files['dom.json'] = JSON.stringify(r.domBoxes);
     for (const [i, b] of (r.interaction ?? []).entries()) files[`interaction-${i}.png`] = b;
     await cache
       .put(
@@ -1445,6 +1464,10 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
   /** set when the recording was over the cap and its read-only images were halved to fit */
   let replayFitNote: string | null = null;
   let probeReport: ProbeReport | null = null;
+  /** P1: the DOM quads of the recording, the elements they were matched to, and how many entries went into pipeline.json */
+  let domSync: { quads: number; matched: DomBoxMatch[]; missed: number; boxes: number } | null = null;
+  /** P1: the scroll tape's measured ratio and stops, for report/inputs.md */
+  let tapeInfo: { ratio: number; stops: number } | null = null;
   let interaction: InteractionResult | null = null;
   let pageStops: PageStopsResult | null = null;
   let layout: HeroLayout | null = null;
@@ -1459,20 +1482,31 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
     if (teardownOnce === undefined) teardownOnce = await loadTeardownHint(opts.teardownDir ?? opts.from?.code, url).catch(() => null);
     return teardownOnce;
   };
-  let kitArchitecture: { domSync: ReturnType<typeof detectDomSync>; scroll: ScrollProbe | null } | null = null;
+  let kitArchitecture:
+    | (ReturnType<typeof detectDomSync> & { boxes: Array<{ selector: string; selectors: string[]; rect: [number, number, number, number] }> })
+    | null = null;
+  let kitArchitectureOut: {
+    domSync: ReturnType<typeof detectDomSync> & { boxes: Array<{ selector: string; selectors: string[]; rect: [number, number, number, number] }> };
+    scroll: ScrollProbe | null;
+    virtualScroll: boolean;
+  } | null = null;
   const architectureForKit = async () => {
-    if (kitArchitecture) return kitArchitecture;
+    if (kitArchitectureOut) return kitArchitectureOut;
     const hint = await loadTeardownOnce();
+    const dom = detectDomSync({
+      passes: passes as Array<{ index: number; programs: string[]; draws: number }>,
+      glslOf: new Map(programs.map((p) => [p.id, p.shaders.join('\n')])),
+      hint,
+      samplers: mods.flatMap((m) => m.textures.map((t) => t.sampler)),
+    });
+    // P1: the elements the recorded rectangles were matched to (read from the recording), so the kit's Ufx layer and the runner
+    // follow each element live instead of replaying the recorded rectangle
     kitArchitecture = {
-      domSync: detectDomSync({
-        passes: passes as Array<{ index: number; programs: string[]; draws: number }>,
-        glslOf: new Map(programs.map((p) => [p.id, p.shaders.join('\n')])),
-        hint,
-        samplers: mods.flatMap((m) => m.textures.map((t) => t.sampler)),
-      }),
-      scroll: scrollProbe,
+      ...dom,
+      boxes: (domSync?.matched ?? []).map((m) => ({ selector: m.selector, selectors: m.selectors, rect: m.rect })),
     };
-    return kitArchitecture;
+    kitArchitectureOut = { domSync: kitArchitecture, scroll: scrollProbe, virtualScroll: Boolean(opts.virtualScroll) };
+    return kitArchitectureOut;
   };
   const rgbHex = (c: string | null | undefined): string | null => {
     const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/.exec(c ?? '');
@@ -1600,6 +1634,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
             recDoc.scrollFrames = allFrames.slice(recDoc.scroll.from);
             recDoc.frames = allFrames.slice(0, recDoc.scroll.from);
             scrollFit = fitScrollTape(recDoc, binU8, { stops: recDoc.scroll.stops });
+            if (scrollFit) tapeInfo = { ratio: scrollFit.ratio, stops: scrollFit.stops.length };
             if (scrollFit) {
               pageMap = buildPageMap(url, scrollFit, { mechanism: recDoc.scroll.mechanism, stops: recDoc.scroll.stops as never });
               if (tapeMoved(scrollFit)) recDoc.scroll.fit = scrollFit;
@@ -1721,6 +1756,16 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
             texGrid,
             ...(standInGrid ? { proxyGrid: standInGrid } : {}),
           });
+          // P1: which element each quad is placed from. The recording holds the rectangle's numbers; the element was matched
+          // in the page at the recorded moment, and pipeline.json carries its selector so the kit reads the rectangle live
+          // (runtime/bus.ts) instead of replaying one moment's coordinates for ever.
+          {
+            const quads = domQuadsFromMaterials(rb.pipeline.materials);
+            const kept = keepDomMatches((ref && 'domBoxes' in ref && ref.domBoxes) || []);
+            const boxes = attachDomBoxes(rb.pipeline, kept.kept);
+            domSync = { quads: quads.length, matched: kept.kept, missed: kept.missed.length, boxes };
+            if (quads.length) say(domSyncLine(kept.kept, kept.missed.length, quads.length));
+          }
           // Round 66: tweened uniforms from the live trace, played from the recorded moment (replay/ramps.ts)
           if (trace) {
             const lastSteps = (rb.pipeline.frames[rb.pipeline.frames.length - 1]?.steps ?? []) as Array<{
@@ -3051,6 +3096,59 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
   await put('kit/stack.json', `${JSON.stringify(stackReport, null, 2)}\n`);
   await put('report/stack.md', stackMd(stackReport));
   say(stackLine(stackReport));
+
+  // ---------- P1: kit/dom-sync.json + report/inputs.md ---------------------------------------------------------------
+  // Which element each DOM quad is placed from, and every input the kit runs on: what the probe measured (or the trace, when the
+  // probe did not run), including the uniforms that missed the |r| ≥ 0.9 bar, with the best r they reached.
+  if (domSync?.quads) {
+    await put(
+      'kit/dom-sync.json',
+      `${JSON.stringify(
+        {
+          site: url,
+          at: extractedAt,
+          quads: domSync.quads,
+          boxes: domSync.boxes,
+          matched: domSync.matched.map((m) => ({
+            program: m.program,
+            xy: m.xy,
+            wh: m.wh,
+            selector: m.selector,
+            selectors: m.selectors,
+            tag: m.tag,
+            id: m.id,
+            classes: m.classes,
+            rect: m.rect,
+            matched: m.matched,
+            iou: m.iou,
+          })),
+          unmatched: domSync.missed,
+        },
+        null,
+        2,
+      )}\n`,
+    );
+    files.push('kit/dom-sync.json');
+  }
+  const inputsMdText = inputsMd({
+    site: url,
+    target,
+    at: extractedAt,
+    quick: Boolean(quick),
+    probe: probeReport,
+    inputs: replay?.inputs ?? [],
+    clocks: replay?.clocks ?? 0,
+    scroll: scrollProbe,
+    tape: tapeInfo,
+    dom: domSync ? { quads: domSync.quads, matched: domSync.matched, missed: domSync.missed } : null,
+    trace: trace ? { uniforms: trace.uniforms, durationMs: trace.durationMs } : null,
+    virtualScroll: Boolean(opts.virtualScroll),
+  });
+  await put('report/inputs.md', inputsMdText);
+  files.push('report/inputs.md');
+  say(
+    `inputs: ${replay?.inputs?.length ?? 0} component(s) measured or read from a name, ${replay?.clocks ?? 0} clock(s)${domSync?.boxes ? `, ${domSync.boxes} live DOM box(es)` : ''} (report/inputs.md)`,
+  );
 
   if (opts.library) await libraryAdd(out, { name: opts.library, tags: opts.tags });
   const driven = mods.flatMap((m) => m.uniforms.filter((u) => u.driverFrom === 'trace').map((u) => `${u.name} ← ${driverText(u.driver as Driver)}`));

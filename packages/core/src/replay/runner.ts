@@ -47,6 +47,14 @@ const EQUATION = { 32774: 100, 32778: 101, 32779: 102, 32775: 103, 32776: 104 };
 const DEPTH = { 512: 0, 519: 1, 513: 2, 515: 3, 514: 4, 518: 5, 516: 6, 517: 7 };
 const TYPED = { 5126: Float32Array, 5131: Uint16Array, 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5124: Int32Array, 5125: Uint32Array };
 
+// P1 (the Playback plan's input bus): every kit ships runtime/bus.ts, which owns the clock, the pointer, the scroll, the
+// viewport and the live DOM rectangles, and puts itself on window.__deaBus. The runner reads them there instead of
+// registering wheel/scroll/pointer listeners of its own: one page, one reading of its inputs, so the scene, the page scroll
+// and the DOM quads cannot disagree. A page without a bus (a Framer component carries this file alone) keeps the
+// runner's own listeners below, which the bus then makes unnecessary.
+const deaBus = () => (typeof window === 'undefined' ? null : window.__deaBus || null);
+
+
 export function createRebuild(canvas, data, options = {}) {
   const THREE = options.THREE || THREE_NS;
   const p = data.pipeline;
@@ -577,13 +585,35 @@ export function createRebuild(canvas, data, options = {}) {
   const inputsOf = new Map();
   for (const m of inputs) { if (!inputsOf.has(m.program)) inputsOf.set(m.program, []); inputsOf.get(m.program).push(m); }
   const live = { x: 0.5, y: 0.5, px: 0.5, py: 0.5, vx: 0, vy: 0, scroll: 0, wheel: 0, wheelSeen: false, width: p.viewport ? p.viewport.w : p.canvas.cssW || p.canvas.w, height: p.viewport ? p.viewport.h : p.canvas.cssH || p.canvas.h };
+  // P1: the live rectangle of each DOM quad (pipeline.json "domBoxes"), by the key the bus knows it under
+  const boxes = p.domBoxes || [];
+  const liveBoxes = {};
+  const boxFrame = (b, U) => {
+    const d = liveBoxes[b.key];
+    const r = d && d.live ? d : null;
+    if (!r) return false;
+    // the recorded rectangle is the fallback: an element that is not on the kit's page leaves the quad where it was recorded
+    if (b.xy && b.wh && U[b.xy] && U[b.wh]) {
+      U[b.xy].value = [r.x, r.y];
+      U[b.wh].value = [r.w, r.h];
+    } else {
+      // a single vec4 rectangle uniform (Lusion's u_ufxRect): x, y, w, h
+      for (const n of Object.keys(U)) {
+        if (!/^(u_?)?(ufx|dom)?_?rect$/i.test(n) && !/u_domXYWH/i.test(n)) continue;
+        if (Array.isArray(U[n].value) && U[n].value.length >= 4) U[n].value = [r.x, r.y, r.w, r.h];
+      }
+    }
+    return true;
+  };
   // start where the recording was: the eased state of each input begins at its recorded value
   const eased = new Map();
   const live0 = Object.assign({}, live);
   const signalOf = (m, L = live) => {
     if (m.kind === 'pointer') return m.axis === 'y' ? L.y : L.x;
     if (m.kind === 'pointer-velocity') return m.axis === 'y' ? L.vy : L.vx;
-    if (m.kind === 'scroll') return m.lo != null ? Math.min(m.hi, Math.max(m.lo, L.scroll)) : L.scroll;
+    // P1: the scroll is passed as it is (page px x the measured ratio, on the bus): the range the probe happened to see is not a
+    // limit, so scrolling past the recorded extent still moves the page
+    if (m.kind === 'scroll') return L.scroll;
     if (m.kind === 'viewport') return m.axis === 'height' ? L.height : m.axis === 'aspect' ? L.width / L.height : L.width;
     return 0;
   };
@@ -594,7 +624,9 @@ export function createRebuild(canvas, data, options = {}) {
   const delta = (m, e, e2) => {
     if (scrollFrame && m.kind === 'scroll') return 0;
     const cl = (v, lo, hi) => (lo != null && hi != null ? Math.min(hi, Math.max(lo, v)) : v);
-    const d = m.scale * (cl(e, m.lo, m.hi) - cl(signalOf(m, live0), m.lo, m.hi)) + (m.axis2 ? m.scale2 * (cl(e2 == null ? 0.5 : e2, m.lo2, m.hi2) - cl(0.5, m.lo2, m.hi2)) : 0);
+    // a scroll is never held inside the range the probe saw (P1): the page keeps scrolling past it
+    const cr = (v, lo, hi) => (m.kind === 'scroll' ? v : cl(v, lo, hi));
+    const d = m.scale * (cr(e, m.lo, m.hi) - cr(signalOf(m, live0), m.lo, m.hi)) + (m.axis2 ? m.scale2 * (cl(e2 == null ? 0.5 : e2, m.lo2, m.hi2) - cl(0.5, m.lo2, m.hi2)) : 0);
     // and never by more than the value was seen to move while the probe watched
     return m.span != null ? Math.max(-m.span, Math.min(m.span, d)) : d;
   };
@@ -855,7 +887,9 @@ export function createRebuild(canvas, data, options = {}) {
     return v[lo] + (v[hi] - v[lo]) * ((ms - t[lo]) / (t[hi] - t[lo] || 1));
   };
   const animate = options.animate !== false;
-  const t0 = performance.now();
+  // P1: the clock is the bus's when the page has one (the same ms the kit's components read), performance.now() otherwise
+  const nowMs = () => { const b = deaBus(); if (b) { const s = b.read ? b.read() : null; if (s && typeof s.ms === 'number') return s.ms; } return performance.now(); };
+  const t0 = nowMs();
   const passOff = new Set();
   const draw = (step) => {
     const mi = step.material;
@@ -866,11 +900,14 @@ export function createRebuild(canvas, data, options = {}) {
     for (const [k, v] of Object.entries(step.uniforms)) { setUniform(U, k, bl && bl.step.uniforms && k in bl.step.uniforms ? lerpV(v, bl.step.uniforms[k], bl.w) : v); dirty[mi].add(k); }
     // a uniform the site sets only while the pointer moves (a splat's point and force): set from the live pointer
     if (tape && step.frame >= RF && step.frame < SB && step.tk) for (const a of tape.info.uniforms || []) if (a.p === m.program && U[a.n] && step.tk[a.n] === a.k) { const lv = tape.uniform(a.p, a.n, a.k); if (lv) { setUniform(U, a.n, lv); dirty[mi].add(a.n); } }
-    if (animate) for (const c of clocks) if (c.program === m.program && U[c.uniform]) { U[c.uniform].value = c.base + c.rate * (performance.now() - t0); dirty[mi].add(c.uniform); }
+    if (animate) for (const c of clocks) if (c.program === m.program && U[c.uniform]) { U[c.uniform].value = c.base + c.rate * (nowMs() - t0); dirty[mi].add(c.uniform); }
     // Round 66: tweened uniforms (pipeline.json "ramps") play from the recorded moment and hold their last value; they win over
     // the steady pin, which holds everything else at the recorded frame
-    if (animate && ramps.length) for (const r of ramps) if (r.program === m.program && U[r.uniform] && typeof U[r.uniform].value === 'number') { U[r.uniform].value = rampAt(r, performance.now() - t0); dirty[mi].add(r.uniform); }
+    if (animate && ramps.length) for (const r of ramps) if (r.program === m.program && U[r.uniform] && typeof U[r.uniform].value === 'number') { U[r.uniform].value = rampAt(r, nowMs() - t0); dirty[mi].add(r.uniform); }
     if (animate) applyInputs(m.program, U, dirty[mi]);
+    // P1: a DOM quad's rectangle is read from its element (through the bus) every frame it draws, not replayed from the moment
+    // it was recorded: scroll the page and the twin follows the element it belongs to
+    if (animate && boxes.length) for (const b of boxes) if (b.material === mi && boxFrame(b, U)) for (const n of b.xy && b.wh ? [b.xy, b.wh] : Object.keys(U)) dirty[mi].add(n);
     const obj = objectOf(step);
     if (animate) applyMatrices(step, obj, U, dirty[mi]);
     obj.material.uniformsNeedUpdate = true;
@@ -921,7 +958,7 @@ export function createRebuild(canvas, data, options = {}) {
       // Round 48: clocks inside uniform blocks (pipeline.json "uboClocks"): the recorded time is replaced by real time
       if (animate && p.uboClocks) {
         const cur2 = raw.get(b.buf);
-        for (const c of p.uboClocks) if (c.buf === b.buf && cur2 && c.byte + 4 <= cur2.byteLength) new DataView(cur2.buffer, cur2.byteOffset, cur2.byteLength).setFloat32(c.byte, c.base + c.rate * (performance.now() - t0), true);
+        for (const c of p.uboClocks) if (c.buf === b.buf && cur2 && c.byte + 4 <= cur2.byteLength) new DataView(cur2.buffer, cur2.byteOffset, cur2.byteLength).setFloat32(c.byte, c.base + c.rate * (nowMs() - t0), true);
       }
       uboDirty.add(b.buf);
       bufferChanged(b.buf);
@@ -1019,7 +1056,7 @@ export function createRebuild(canvas, data, options = {}) {
         // already spent on this frame. The jump from the last frame back to the first is blended only when the loop closes
         // on itself (pipeline.json loop.closed, or options.smoothWrap); options.smooth false shows the frames as recorded
         if (looping && f < RF && !blend && options.smooth !== false) {
-          const now = performance.now();
+          const now = nowMs();
           if (!loopNext) loopNext = now + p.loop.ms[f];
           const nx = (f + 1) % RF;
           const w = 1 - (loopNext - now) / p.loop.ms[f];
@@ -1031,7 +1068,7 @@ export function createRebuild(canvas, data, options = {}) {
         if (looping && f < RF) {
           // the next frame once this one has been up as long as it was on the site (a slow display skips none: each frame's
           // uploads run in order); a fast one shows it again meanwhile
-          const now = performance.now();
+          const now = nowMs();
           if (!loopNext) loopNext = now + p.loop.ms[f];
           if (now >= loopNext) {
             frame = (f + 1) % RF;
@@ -1063,19 +1100,61 @@ export function createRebuild(canvas, data, options = {}) {
       };
       raf = requestAnimationFrame(loop);
       if (options.listen !== false && typeof window !== 'undefined') {
-        // real pointer, touch, scroll and window size drive the measured uniforms
-        const onMove = (e) => { const t = e.touches ? e.touches[0] : e; if (t) setInput({ x: t.clientX / innerWidth, y: t.clientY / innerHeight }); };
-        let wheel = 0, native = false;
-        const ratio = (scrollTape && scrollTape.info.ratio) || 1;
-        const onWheel = (e) => { wheel = Math.max(0, wheel + e.deltaY); if (!native) setInput({ scroll: wheel, wheel }); else setInput({ wheel }); };
-        const onScroll = () => { if (scrollY >= Math.max(40, innerHeight * 0.2)) native = true; if (native) setInput({ scroll: scrollY, wheel: scrollY * ratio }); };
-        const onResize = () => { setInput({ width: innerWidth, height: innerHeight }); if (options.resize !== false) api.fit(); };
-        addEventListener('pointermove', onMove, { passive: true });
-        addEventListener('touchmove', onMove, { passive: true });
-        addEventListener('wheel', onWheel, { passive: true });
-        addEventListener('scroll', onScroll, { passive: true });
-        addEventListener('resize', onResize);
-        unlisten = () => { for (const [n, f] of [['pointermove', onMove], ['touchmove', onMove], ['wheel', onWheel], ['scroll', onScroll], ['resize', onResize]]) removeEventListener(n, f); };
+        const bus = deaBus();
+        if (bus) {
+          // the recorded scroll tape is keyed by wheel px; a page that scrolls natively is converted with the measured ratio
+          try { if (bus.setRatio) bus.setRatio((scrollTape && scrollTape.info.ratio) || 1); } catch (e) {}
+          // P1: the page's inputs come from the bus (runtime/bus.ts): pointer, scroll, viewport — and with them the DOM
+          // rectangles of the quads, registered here so this scene follows its elements. The runner adds no wheel, scroll
+          // or pointer listener of its own: one page, one reading.
+          const offs = [];
+          for (const b of boxes) {
+            try {
+              // the site's selector when the kit page carries it, otherwise the element sitting on the recorded rectangle: a
+              // kit's markup is DEA's own, so the site's ids are usually not there. Looked up once, and again only if it leaves.
+              let el = null;
+              offs.push(bus.box(b.key, () => {
+                if (el && el.isConnected) return el;
+                el = null;
+                for (const s of b.selectors || [b.selector]) { const q = document.querySelector(s); if (q) { el = q; break; } }
+                if (!el && b.rect && bus.elementForRect) el = bus.elementForRect(b.rect);
+                return el;
+              }));
+            } catch (e) { fail('dom box ' + b.key + ': ' + ((e && e.message) || String(e))); }
+          }
+          let lastW = 0, lastH = 0;
+          const off = bus.subscribe((s) => {
+            try {
+              const p2 = s.pointer || {};
+              const vp2 = s.viewport || { w: innerWidth, h: innerHeight };
+              setInput({ x: p2.x, y: p2.y, scroll: s.scroll ? s.scroll.y : 0, wheel: s.scroll ? s.scroll.wheel : 0, width: vp2.w, height: vp2.h });
+              const d = s.dom || {};
+              for (const k of Object.keys(d)) liveBoxes[k] = d[k];
+              // the drawing buffer follows the window, as the page's own canvas would
+              if ((vp2.w !== lastW || vp2.h !== lastH) && lastW) {
+                if (options.resize !== false) api.fit();
+                else resize(vp2.w * (options.pixelRatio || 1), vp2.h * (options.pixelRatio || 1));
+              }
+              lastW = vp2.w;
+              lastH = vp2.h;
+            } catch (e) { fail('bus input: ' + ((e && e.message) || String(e))); }
+          });
+          unlisten = () => { off(); for (const f of offs) { try { f(); } catch (e) {} } };
+        } else {
+          // a page without the bus (a Framer code component carries this file alone): its own listeners, as before
+          const onMove = (e) => { const t = e.touches ? e.touches[0] : e; if (t) setInput({ x: t.clientX / innerWidth, y: t.clientY / innerHeight }); };
+          let wheel = 0, native = false;
+          const ratio = (scrollTape && scrollTape.info.ratio) || 1;
+          const onWheel = (e) => { wheel = Math.max(0, wheel + e.deltaY); if (!native) setInput({ scroll: wheel, wheel }); else setInput({ wheel }); };
+          const onScroll = () => { if (scrollY >= Math.max(40, innerHeight * 0.2)) native = true; if (native) setInput({ scroll: scrollY, wheel: scrollY * ratio }); };
+          const onResize = () => { setInput({ width: innerWidth, height: innerHeight }); if (options.resize !== false) api.fit(); };
+          addEventListener('pointermove', onMove, { passive: true });
+          addEventListener('touchmove', onMove, { passive: true });
+          addEventListener('wheel', onWheel, { passive: true });
+          addEventListener('scroll', onScroll, { passive: true });
+          addEventListener('resize', onResize);
+          unlisten = () => { for (const [n, f] of [['pointermove', onMove], ['touchmove', onMove], ['wheel', onWheel], ['scroll', onScroll], ['resize', onResize]]) removeEventListener(n, f); };
+        }
       }
     },
     stop() {
@@ -1226,6 +1305,10 @@ export async function mountRebuild(el = document.body, options = {}) {
     setPassEnabled(i, on) { return current.setPassEnabled(i, on); },
     setUniform(idx, name, v) { return current.setUniform(idx, name, v); },
   };
+
+  // a handle for the page: DEA's own live check (and anyone in the console) reads the mounted rebuild here, beside the kit's
+  // error list on window.__deaKit (Round 75). The uniform sets are the live ones every frame writes.
+  try { if (typeof window !== 'undefined') { const k = (window.__deaKit = window.__deaKit || {}); k.rebuild = ctl; } } catch (e) {}
   return ctl;
 }
 `;
