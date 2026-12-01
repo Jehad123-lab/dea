@@ -345,7 +345,10 @@ common(
     .option('--max-capture-mb <mb>', 'the largest recording kept, after compaction (default 64; 128 when the recording carries a scroll tape)')
     .option('--tape-mb <mb>', 'what the scroll tape may add to the recording (default 64): its stops are spread over the whole page within it')
     .option('--virtual-scroll', "the kit's scroll pane moves its content itself; off by default, so the page scrolls natively")
-    .option('--input-probe', 'run the input probe in a --quick run too (45 s), so report/inputs.md has measured |r| for pointer and scroll')
+    .option(
+      '--input-probe',
+      'run the input probe in a --quick run too (45 s), so report/inputs.md has measured |r| for pointer and scroll (needs the capture taken in this run: a cached one carries no probe)',
+    )
     .option('--no-research', 'do not search free sources for the techniques found')
     .option('--no-page', 'keep to the first screen: do not read the page below it (the whole page is read by default)')
     .option('--batch <file>', 'extract every URL in a text file (one per line)')

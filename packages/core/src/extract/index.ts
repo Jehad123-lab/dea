@@ -623,7 +623,8 @@ export interface ExtractOptions extends InspectOptions {
   /**
    * P1: run the input probe in a --quick run too (a full run always takes it). The probe moves the pointer, scrolls and resizes
    * while every float uniform is sampled beside it; --quick keeps it to a 45 s budget, so report/inputs.md has measured |r|
-   * values for the pointer and the scroll instead of the trace's coarser reading.
+   * values for the pointer and the scroll instead of the trace's coarser reading. The probe belongs to the capture stage: a
+   * capture reused from the cache carries the probe it was made with, so a new one needs the capture taken again.
    */
   inputProbe?: boolean;
 }
