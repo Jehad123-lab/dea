@@ -1,6 +1,7 @@
 // The editable-rebuild runner written into every kit that has a recording (rebuild/rebuild.js): builds the recorded
 // render graph from pipeline.json as three.js objects. Plain JavaScript; three.js is its only dependency.
 
+import { MATRIX_RUNTIME } from './matrices.ts';
 import { SCROLL_RUNTIME } from './scrolltape.ts';
 import { TAPE_RUNTIME } from './tape.ts';
 
@@ -15,8 +16,8 @@ export const REBUILD_RUNNER = String.raw`// DEA editable rebuild (three.js). Bui
 //   const rb = createRebuild(canvas, data);         // or mountRebuild(element)
 //   rb.renderFrames();                              // the recorded frames once (the picture DEA scored)
 //   rb.start();                                     // live: the simulation runs on from the recorded moment, clock
-//                                                   // uniforms follow real time, the camera holds the scored frame,
-//                                                   // pointer / scroll / window-size uniforms follow live input
+//                                                   // uniforms follow real time, cameras and model matrices follow the
+//                                                   // matrix time tape, pointer / scroll / window-size uniforms follow live input
 //   rb.setInput({ x: 0.7, y: 0.4 });                // drive the input yourself (x, y in 0..1, scroll in px, width, height)
 //   rb.resize(1280, 720);                           // drawing buffer, screen-sized render targets and camera aspect
 //   rb.materials[3].uniforms.uIntensity.value = 2;  // any uniform; blend, depth and side are material properties
@@ -26,6 +27,7 @@ export const REBUILD_RUNNER = String.raw`// DEA editable rebuild (three.js). Bui
 import * as THREE_NS from 'three';
 ${TAPE_RUNTIME}
 ${SCROLL_RUNTIME}
+${MATRIX_RUNTIME}
 
 export async function loadPipeline(base = './rebuild/') {
   const root = new URL(base, location.href);
@@ -689,9 +691,12 @@ export function createRebuild(canvas, data, options = {}) {
     if (!inputTouched || !matIn.size) return;
     const L = matIn.get(step._ord);
     if (!L || L.program !== p.materials[step.material].program) return;
+    // Round 78: a matrix the time tape carries is left to the tape (the tape is the measured series of the real matrix; a fit
+    // over a few input samples is not)
+    const covered = tapeCover.get(L.program);
     const dv = (m) => { const k = m.program + '|' + m.uniform + '|' + m.component; const e = eased.get(k); if (e == null) return NaN; return delta(m, e, eased.get(k + '|2')); };
     const cam = step.camera != null ? cameras[step.camera] : null;
-    const mv = (name) => L.items.filter((x) => x.name === name);
+    const mv = (name) => (covered && covered.has(name) ? [] : L.items.filter((x) => x.name === name));
     if (cam) {
       if (!cam._rec) cam._rec = { view: cam.matrixWorldInverse.elements.slice(), proj: cam.projectionMatrix.elements.slice() };
       for (const x of mv('viewMatrix')) { const d = dv(x.m); if (Number.isFinite(d)) cam.matrixWorldInverse.elements[x.m.component] = cam._rec.view[x.m.component] + d; }
@@ -741,8 +746,40 @@ export function createRebuild(canvas, data, options = {}) {
       el.forEach((v, c) => { const k = 'M' + step._ord + '|' + n + '|' + c; const st = follow.get(k); if (st) follow.set(k, { b: st.b, w: v }); });
     }
   };
-  const applyInputs = (programId, U, dirtySet) => {
-    if (!inputTouched) return;
+  // Round 78: the matrix time tape. A camera's view and projection, or a draw's model matrix, is set from its measured series at
+  // the kit's own clock: the recorded matrix plus what the series says moved since (mtAt, replay/matrices.ts). An affine matrix
+  // turns as a rotation between two samples, so nothing shears; a projection keeps the aspect the kit resized to.
+  const applyMatrixTape = (step, obj, U, dirtySet) => {
+    if (!matrixTape.length) return;
+    const prog = p.materials[step.material].program;
+    const list = matrixOf.get(prog);
+    if (!list) return;
+    const ms = nowMs() - t0;
+    const cam = step.camera != null ? cameras[step.camera] : null;
+    for (const ch of list) {
+      if (ch.kind === 'projection' && (size.w !== base.w || size.h !== base.h)) continue;
+      const v = mtAt(ch, ms);
+      if (!v) continue;
+      if (ch.kind === 'view') {
+        if (!cam || (ch.cam != null && ch.cam !== step.camera)) continue;
+        cam.matrixWorldInverse.fromArray(v);
+        cam.matrixWorld.copy(cam.matrixWorldInverse).invert();
+        cam.matrix.copy(cam.matrixWorld);
+      } else if (ch.kind === 'projection') {
+        if (!cam || (ch.cam != null && ch.cam !== step.camera)) continue;
+        cam.projectionMatrix.fromArray(v);
+        cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+      } else if (ch.kind === 'model' || ch.kind === 'modelview') {
+        if (ch.k !== -1 && ch.k !== step._ord) continue;
+        obj.matrixWorld.fromArray(v);
+        obj.matrix.copy(obj.matrixWorld);
+      } else {
+        const u = U[ch.uniform];
+        if (u) { u.value = v; dirtySet.add(ch.uniform); }
+      }
+    }
+  };
+  const applyInputs = (programId, U, dirtySet) => {    if (!inputTouched) return;
     const list = inputsOf.get(programId);
     if (!list) return;
     for (const m of list) {
@@ -760,6 +797,8 @@ export function createRebuild(canvas, data, options = {}) {
   };
   const setInput = (o) => {
     inputTouched = true;
+    if (o.x != null && Number.isFinite(+o.x) && Math.abs(+o.x - live.x) > 1e-4) pointerMoved = true;
+    if (o.y != null && Number.isFinite(+o.y) && Math.abs(+o.y - live.y) > 1e-4) pointerMoved = true;
     if (o.wheel != null) live.wheelSeen = true;
     for (const k of ['x', 'y', 'scroll', 'wheel', 'width', 'height']) if (o[k] != null && Number.isFinite(+o[k])) live[k] = +o[k];
   };
@@ -876,10 +915,28 @@ export function createRebuild(canvas, data, options = {}) {
   // ---- steps -----------------------------------------------------------------------------------------------------------
   const clocks = p.clocks || [];
   const ramps = p.ramps || [];
-  // Round 66: replay/ramps.ts rampAt (linear between samples, held at both ends)
-  const rampAt = (r, ms) => {
+  // Round 78: the matrix time tape (replay/matrices.ts): cameras and model matrices over time, each anchored on the recorded
+  // matrix, so the scored frame is unchanged and the camera keeps moving after it
+  const matrixTape = p.matrixTape || [];
+  const matrixOf = new Map();
+  const tapeCover = new Map();
+  for (const ch of matrixTape) {
+    if (!matrixOf.has(ch.program)) matrixOf.set(ch.program, []);
+    matrixOf.get(ch.program).push(ch);
+    const s = tapeCover.get(ch.program) || new Set();
+    s.add(ch.uniform);
+    tapeCover.set(ch.program, s);
+  }
+  // Round 78: a feedback loop (a paint simulation) runs live on the live render targets; its pointer uniforms follow the live
+  // pointer instead of the recorded tape, and until the pointer has moved the recorded values stay (the picture DEA scored)
+  const feedbackPasses = new Set((p.feedback || []).map((f) => f.pass));
+  let pointerMoved = false;
+  // Round 66: replay/ramps.ts rampAt (linear between samples, held at both ends; Round 78: a looping ramp wraps at its period)
+  const rampAt = (r, msIn) => {
     const t = r.t, v = r.v;
+    let ms = msIn;
     if (!t.length) return 0;
+    if (r.lp && r.lp > 0 && ms > t[t.length - 1]) { const end = t[t.length - 1]; ms = end - r.lp + ((ms - end) % r.lp); }
     if (ms <= t[0]) return v[0];
     if (ms >= t[t.length - 1]) return v[v.length - 1];
     let lo = 0, hi = t.length - 1;
@@ -898,18 +955,23 @@ export function createRebuild(canvas, data, options = {}) {
     for (const k of dirty[mi]) if (!(k in step.uniforms)) setUniform(U, k, m.uniforms[k]);
     dirty[mi].clear();
     for (const [k, v] of Object.entries(step.uniforms)) { setUniform(U, k, bl && bl.step.uniforms && k in bl.step.uniforms ? lerpV(v, bl.step.uniforms[k], bl.w) : v); dirty[mi].add(k); }
-    // a uniform the site sets only while the pointer moves (a splat's point and force): set from the live pointer
-    if (tape && step.frame >= RF && step.frame < SB && step.tk) for (const a of tape.info.uniforms || []) if (a.p === m.program && U[a.n] && step.tk[a.n] === a.k) { const lv = tape.uniform(a.p, a.n, a.k); if (lv) { setUniform(U, a.n, lv); dirty[mi].add(a.n); } }
+    // a uniform the site sets only while the pointer moves (a splat's point and force): set from the live pointer. Round 78: a
+    // feedback loop's pass does not replay the recorded pointer tape at all (see below)
+    if (tape && !feedbackPasses.has(step.pass) && step.frame >= RF && step.frame < SB && step.tk) for (const a of tape.info.uniforms || []) if (a.p === m.program && U[a.n] && step.tk[a.n] === a.k) { const lv = tape.uniform(a.p, a.n, a.k); if (lv) { setUniform(U, a.n, lv); dirty[mi].add(a.n); } }
     if (animate) for (const c of clocks) if (c.program === m.program && U[c.uniform]) { U[c.uniform].value = c.base + c.rate * (nowMs() - t0); dirty[mi].add(c.uniform); }
     // Round 66: tweened uniforms (pipeline.json "ramps") play from the recorded moment and hold their last value; they win over
     // the steady pin, which holds everything else at the recorded frame
     if (animate && ramps.length) for (const r of ramps) if (r.program === m.program && U[r.uniform] && typeof U[r.uniform].value === 'number') { U[r.uniform].value = rampAt(r, nowMs() - t0); dirty[mi].add(r.uniform); }
     if (animate) applyInputs(m.program, U, dirty[mi]);
+    // Round 78: a feedback loop's pointer uniforms follow the live pointer (the splat lands where the mouse is, not where the
+    // tape went). Its simulation passes already run every frame on the live render targets; this is the input they read.
+    if (animate && feedbackPasses.has(step.pass) && pointerMoved && tape) for (const a of tape.info.uniforms || []) if (a.p === m.program && U[a.n]) { const lv = tape.uniform(a.p, a.n); if (lv) { setUniform(U, a.n, lv); dirty[mi].add(a.n); } }
     // P1: a DOM quad's rectangle is read from its element (through the bus) every frame it draws, not replayed from the moment
     // it was recorded: scroll the page and the twin follows the element it belongs to
     if (animate && boxes.length) for (const b of boxes) if (b.material === mi && boxFrame(b, U)) for (const n of b.xy && b.wh ? [b.xy, b.wh] : Object.keys(U)) dirty[mi].add(n);
     const obj = objectOf(step);
     if (animate) applyMatrices(step, obj, U, dirty[mi]);
+    if (animate) applyMatrixTape(step, obj, U, dirty[mi]);
     obj.material.uniformsNeedUpdate = true;
     const cm = m.state.colorMask;
     maskOverride = cm.some(Boolean) && !cm.every(Boolean) ? cm : null;
@@ -1036,6 +1098,10 @@ export function createRebuild(canvas, data, options = {}) {
     uniforms: uniformSets,
     passes: p.passes,
     inputs,
+    /** Round 78: the matrix channels the kit plays (view / projection / model over time) */
+    matrixTape,
+    /** Round 78: the feedback loops the kit runs live */
+    feedback: p.feedback || [],
     renderFrames(n = RF) {
       for (let k = 0; k < n; k++) {
         if (animate) stepInputs();

@@ -16,6 +16,11 @@ export interface Ramp {
   /** ms from the recorded moment (negative: before it) */
   t: number[];
   v: number[];
+  /**
+   * Round 78: the measured loop period in ms, when the series repeats. The ramp then plays round and round from the recorded
+   * moment instead of reaching its last value and holding there (a pulse, a scan, a breathing glow).
+   */
+  lp?: number;
 }
 
 /** Keep the points a straight line between neighbours misses by more than `eps` (and both ends). */
@@ -45,10 +50,16 @@ export function thinSeries(s: Array<[number, number]>, eps: number): Array<[numb
   return s.filter((_, i) => keep[i]);
 }
 
-/** A ramp's value at `ms` from the recorded moment: linear between samples, held before the first and after the last. */
-export function rampAt(r: Pick<Ramp, 't' | 'v'>, ms: number): number {
+/** A ramp's value at `ms` from the recorded moment: linear between samples, held before the first; a looping ramp wraps at its measured period after its last sample. */
+export function rampAt(r: Pick<Ramp, 't' | 'v'> & { lp?: number }, msIn: number): number {
   const { t, v } = r;
+  let ms = msIn;
   if (!t.length) return 0;
+  // Round 78: a looping ramp never ends: past the last sample it replays the last measured period, so it keeps moving
+  if (r.lp && r.lp > 0 && ms > t[t.length - 1]) {
+    const end = t[t.length - 1];
+    ms = end - r.lp + ((ms - end) % r.lp);
+  }
   if (ms <= t[0]) return v[0];
   if (ms >= t[t.length - 1]) return v[v.length - 1];
   let lo = 0;
@@ -60,6 +71,55 @@ export function rampAt(r: Pick<Ramp, 't' | 'v'>, ms: number): number {
   }
   const w = (ms - t[lo]) / (t[hi] - t[lo] || 1);
   return v[lo] + (v[hi] - v[lo]) * w;
+}
+
+/**
+ * Round 78: the period a series repeats at, measured. The series is put on a uniform grid and compared with itself shifted by
+ * a candidate number of steps (Pearson r over the overlapping part); a period needs at least two whole repeats in the series
+ * and |r| >= 0.9. The shortest period that correlates as well as the best is returned, so a full cycle is not reported as two.
+ */
+export function detectLoop(t: number[], v: number[], opts: { minR?: number; maxPeriods?: number } = {}): { period: number; r: number; cycles: number } | null {
+  const n = t.length;
+  if (n < 8) return null;
+  const step = median(t.slice(1).map((x, i) => x - t[i]));
+  if (!(step > 0)) return null;
+  // t need not start at 0; the grid starts at the first sample
+  const span = t[n - 1] - t[0];
+  const m = Math.max(4, Math.round(span / step) + 1);
+  if (m < 8) return null;
+  const g: number[] = [];
+  for (let i = 0; i < m; i++) {
+    const ms = t[0] + i * step;
+    g.push(rampAt({ t, v }, ms));
+  }
+  const mean = g.reduce((a, b) => a + b, 0) / m;
+  const dev = g.map((x) => x - mean);
+  const corr = (lag: number): number => {
+    let sxy = 0;
+    let sxx = 0;
+    let syy = 0;
+    for (let i = 0; i + lag < m; i++) {
+      sxy += dev[i] * dev[i + lag];
+      sxx += dev[i] * dev[i];
+      syy += dev[i + lag] * dev[i + lag];
+    }
+    return sxx > 1e-12 && syy > 1e-12 ? sxy / Math.sqrt(sxx * syy) : 0;
+  };
+  const maxLag = Math.floor(m / (opts.maxPeriods ?? 2));
+  let best = { lag: 0, r: 0 };
+  for (let lag = 4; lag <= maxLag; lag++) {
+    const r = corr(lag);
+    if (r > best.r) best = { lag, r };
+  }
+  if (!best.lag || best.r < (opts.minR ?? 0.9)) return null;
+  const minR = Math.max(opts.minR ?? 0.9, best.r - 0.02);
+  let lag = best.lag;
+  for (let k = 4; k <= best.lag; k++)
+    if (corr(k) >= minR) {
+      lag = k;
+      break;
+    }
+  return { period: Math.round(lag * step), r: Math.round(best.r * 1000) / 1000, cycles: Math.round((m / lag) * 10) / 10 };
 }
 
 const median = (xs: number[]) => {
@@ -93,6 +153,8 @@ export function rampsFromTrace(
   missedPrograms: number;
   /** Round 68: uniforms whose trace ended at the recorded moment (under 1 s or 2 points left): dropped, not played */
   endedNames: string[];
+  /** Round 78: ramps measured to repeat, with the period each plays at */
+  loops?: Array<{ program: number; uniform: string; period: number; r: number }>;
 } {
   const byKey = new Map<string, number[]>();
   for (const p of programs) {
@@ -131,7 +193,7 @@ export function rampsFromTrace(
   }
   if (!cand.length) return { ramps: [], at: null, missed, unmatched, missedNames, missedPrograms: missedProgs.size, endedNames: [] };
   const at = median(cand.map((c) => c.near));
-  const all = cand.map((c) => {
+  const all: Ramp[] = cand.map((c) => {
     const vs = c.s.map((x) => x[1]);
     const thin = thinSeries(c.s, (Math.max(...vs) - Math.min(...vs)) * 0.002);
     return { program: c.program, uniform: c.uniform, t: thin.map((x) => Math.round(x[0] - at)), v: thin.map((x) => x[1]) };
@@ -144,7 +206,24 @@ export function rampsFromTrace(
     if (!ok && !endedNames.includes(r.uniform)) endedNames.push(r.uniform);
     return ok;
   });
-  return { ramps, at: ramps.length ? at : null, missed, unmatched, missedNames, missedPrograms: missedProgs.size, endedNames };
+  // Round 78: a ramp that repeats plays round and round at its measured period instead of holding its last value. The loop
+  // is measured on the part the kit plays (from the recorded moment on); two whole cycles have to be in the series.
+  const loops: Array<{ program: number; uniform: string; period: number; r: number }> = [];
+  for (const r of ramps) {
+    const keep = r.t.map((x, i) => [x, r.v[i]] as [number, number]).filter(([x]) => x >= 0);
+    if (keep.length < 8) continue;
+    const l = detectLoop(
+      keep.map(([x]) => x),
+      keep.map(([, y]) => y),
+      { minR: 0.9 },
+    );
+    if (!l) continue;
+    // a period has to fit at least twice in what was measured, and be shorter than the ramp (not the whole series)
+    if (l.period <= 0 || l.period * 2 > keep[keep.length - 1][0]) continue;
+    r.lp = l.period;
+    loops.push({ program: r.program, uniform: r.uniform, period: l.period, r: l.r });
+  }
+  return { ramps, at: ramps.length ? at : null, missed, unmatched, missedNames, missedPrograms: missedProgs.size, endedNames, loops };
 }
 
 /** Round 66: "program|uniform" for every recorded program's uniform the trace saw animate (a tween, not an input) */

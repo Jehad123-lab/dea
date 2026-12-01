@@ -45,6 +45,11 @@ export interface UniformTrace {
   max: number;
   /** [ms since the trace started, first component]; Round 66: up to 1400 samples (150 ms apart: 210 s), was 160 (24 s) */
   series: Array<[number, number]>;
+  /**
+   * Round 78: a matrix uniform's whole value over time ([ms, 9 or 16 elements]), so a camera or model matrix can be a time
+   * tape like a scalar ramp (replay/matrices.ts). Only matrices whose value changed are kept, at most 1400 samples.
+   */
+  seriesM?: Array<[number, number[]]>;
   /** Round 66: shaderKey of the program's sources, so a trace uniform finds its program in a recording */
   programKey?: string;
   driver: Driver;
@@ -103,12 +108,22 @@ export const TRACE_INIT_SCRIPT = String.raw`(() => {
         else if (/v$/.test(n)) v = Array.prototype.slice.call(a[1], 0, 16);
         else v = Array.prototype.slice.call(a, 1);
         let u = T.uniforms[key];
-        if (!u) { u = T.uniforms[key] = { p: l.p, n: l.n, fn: n, calls: 0, first: v, last: v, min: Infinity, max: -Infinity, series: [], st: stackNow(), lt: -1e9 }; }
+        if (!u) { u = T.uniforms[key] = { p: l.p, n: l.n, fn: n, calls: 0, first: v, last: v, min: Infinity, max: -Infinity, series: [], st: stackNow(), lt: -1e9, mt: -1e9, ms: null }; }
         u.calls++; u.last = v;
         const x = +v[0];
         if (x < u.min) u.min = x; if (x > u.max) u.max = x;
         const t = now();
         if (t - u.lt >= 150 && u.series.length < 1400) { u.series.push([t, x]); u.lt = t; }
+        // Round 78: a matrix's whole value over time (a camera that pulls back, a model that turns), so it can be played as a
+        // time tape. Unchanged values are not stored: a static matrix costs one sample.
+        if (/Matrix/.test(n)) {
+          let moved = !u.ms || u.ms.length !== v.length;
+          if (!moved) for (let i = 0; i < v.length; i++) if (v[i] !== u.ms[i]) { moved = true; break; }
+          if (moved && t - u.mt >= 150 && (u.seriesM ? u.seriesM.length : 0) < 1400) {
+            (u.seriesM || (u.seriesM = [])).push([t, v.slice()]);
+            u.ms = v.slice(); u.mt = t;
+          }
+        }
         brk('uniform:' + l.n);
       });
     }
@@ -420,6 +435,10 @@ export async function traceWebGL(url: string, opts: TraceOptions = {}): Promise<
       min: Number.isFinite(u.min) ? u.min : 0,
       max: Number.isFinite(u.max) ? u.max : 0,
       series: u.series ?? [],
+      // Round 78: a matrix uniform's whole value over time, for the matrix time tape
+      ...(Array.isArray(u.seriesM) && u.seriesM.length
+        ? { seriesM: (u.seriesM as Array<[number, number[]]>).map(([ms, v]) => [Number(ms), (v ?? []).map(Number)] as [number, number[]]) }
+        : {}),
       programKey: keys.get(u.p),
       driver: { kind: 'unknown' },
       setBy: setByCache.get(sk) ?? null,
