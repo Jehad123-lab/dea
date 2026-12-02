@@ -1,5 +1,5 @@
 {
-  "schema": "dea.scoreboard/1",
+  "schema": "dea.scoreboard/2",
   "tolerance": 0.01,
   "sites": [
     {
@@ -11,6 +11,33 @@
         "canvas": 0.88,
         "rebuildPage": 0.95,
         "rebuildCanvas": 0.88
+      },
+      "motion": {
+        "measuredAt": "2026-12-02",
+        "runId": "20261201-225812-lusion-co-76ae173f",
+        "grid": 16,
+        "clockMs": 800,
+        "modes": {
+          "idle": {
+            "ssim": 0.704,
+            "motionRatio": 0.0,
+            "held": 271,
+            "moved": 271
+          },
+          "pointer": {
+            "ssim": 0.051,
+            "motionRatio": 0.0,
+            "held": null,
+            "moved": 0
+          },
+          "scroll": {
+            "ssim": 0.045,
+            "motionRatio": 0.0,
+            "held": null,
+            "moved": 0
+          }
+        },
+        "read": "the kit holds the hero still while the site animates (271 cells moved on the site, none on the kit); under the pointer and the wheel the two sides are not the same picture, so held is not read there"
       }
     },
     {
@@ -32,6 +59,33 @@
         "page": 1,
         "rebuildPage": 1,
         "rebuildCanvas": 1
+      },
+      "motion": {
+        "measuredAt": "2026-12-02",
+        "runId": "20261201-230602-threejs-org-098b48b9",
+        "grid": 16,
+        "clockMs": 250,
+        "modes": {
+          "idle": {
+            "ssim": 0.874,
+            "motionRatio": 0.0,
+            "held": 425,
+            "moved": 425
+          },
+          "pointer": {
+            "ssim": 0.857,
+            "motionRatio": 0.0,
+            "held": 384,
+            "moved": 384
+          },
+          "scroll": {
+            "ssim": 0.861,
+            "motionRatio": 0.0,
+            "held": 418,
+            "moved": 418
+          }
+        },
+        "read": "the kit is a still of the cube while the site spins it: every cell the site moved, the kit held, in all three modes"
       }
     },
     {

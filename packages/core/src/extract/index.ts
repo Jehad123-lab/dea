@@ -19,6 +19,7 @@ import { decodeMotion, type GsapNode, gsapModule, type MotionDoc } from '../moti
 import { pool } from '../pool.ts';
 import { REPLAY_CAPTURE_SCRIPT } from '../replay/capture.ts';
 import { motionChannels, renderMotionChannelsMd } from '../replay/channels.ts';
+import { clockLine } from '../replay/clock.ts';
 import { attachDomBoxes, type DomBoxMatch, domQuadsFromMaterials, domSyncLine, keepDomMatches, type RawDomMatch } from '../replay/domsync.ts';
 import {
   animateEntries,
@@ -34,6 +35,7 @@ import {
 } from '../replay/graph.ts';
 import { fitInputs, type InputMap, inferInputs, inputsSummary, type ProbeData, type ProbeReport } from '../replay/inputs.ts';
 import { matrixChannelsFromTrace } from '../replay/matrices.ts';
+import { compareModes, type MotionModesReport, modeScores, motionModesLine, renderMotionModesMd } from '../replay/modes.ts';
 import { REPLAY_PLAYER } from '../replay/player.ts';
 import { animatedKeys, rampsFromTrace } from '../replay/ramps.ts';
 import {
@@ -53,7 +55,18 @@ import { buildPageMap, fitScrollTape, pageMapMd, type ScrollTapeFit, tapeMoved }
 import { fitTape } from '../replay/tape.ts';
 import type { InspectOptions } from '../see/inspect.ts';
 import type { NetworkSummary } from '../see/network.ts';
-import { bundleStack, chooseStackTarget, kitThreeRevision, mergeStack, type StackHit, stackDoc, stackLine, stackMd } from '../see/stack.ts';
+import {
+  bundleStack,
+  chooseStackTarget,
+  kitThreeRevision,
+  mergeStack,
+  resolveKitTarget,
+  type StackHit,
+  stackDoc,
+  stackLine,
+  stackMd,
+  type TargetChoice,
+} from '../see/stack.ts';
 import { currentTimings, overBudget, type StageTiming, Timings, type TimingsDoc, timed, withTimings } from '../timings.ts';
 import { analyzeArchitecture, detectDomSync, glslTokens, renderArchitectureMd, researchArchitecture, type TeardownHint } from './architecture.ts';
 import { checkFrames, type FrameCheckReport, frameStats, MODULE_PREVIEW, type RebuildDecision, renderFrameCheckMd, shouldRebuild } from './framecheck.ts';
@@ -556,7 +569,8 @@ export function ownCostLine(shipped: number | null, cost: Array<{ what: string; 
 export const UNRECORDED_CANVAS_NOTE = "(DEA's own shader-module draft, not (a) or (b): nothing was recorded, so this is not a rebuild score)";
 
 export interface ExtractOptions extends InspectOptions {
-  to?: Target;
+  /** `auto` (the default since P3) reads the stack evidence and picks three/react/next; or name the shell */
+  to?: Target | 'auto';
   /**
    * rough and fast: one recorded frame, a reference watch that stops when the page settles (20 s cap), no motion
    * decode, a 10 s trace (Round 66; --trace-ms for longer), no parameter sweep, no research, no build check. Labelled QUICK in every report.
@@ -612,6 +626,9 @@ export interface ExtractOptions extends InspectOptions {
   /** the playback check (the live site and the kit, frame by frame over time): on by default in a full run, and only in a
    * --quick run when this is set */
   playback?: boolean;
+  /** P3: the three-mode comparison (idle, pointer, scroll on one shared fixed clock, 16-cell grid). On by default when the
+   * playback check runs; `false` turns it off */
+  motionModes?: boolean;
   /** skip the live WebGL trace (uniform values and drivers) */
   noTrace?: boolean;
   /** Round 66: how long the live trace watches, in ms (default 10 000). Its uniform series become ramps (replay/ramps.ts): a
@@ -1191,7 +1208,11 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
   // Round 33: run.json's startedAt is the start of the run (it was stamped while writing, 149 ms before finishedAt)
   const runStartedAt = new Date().toISOString();
   givenStages.length = 0;
-  const target = opts.to ?? 'react';
+  // P3: `--to auto` is the default. The shell the run actually builds is resolved after the design run has read the
+  // page's own markers (below); until then the builder's name for the three.js page is the safe provisional value.
+  const requestedTarget = opts.to ?? 'auto';
+  let target: Target = requestedTarget === 'auto' ? 'react' : String(requestedTarget) === 'three' ? 'vanilla' : (requestedTarget as Target);
+  let targetChoice: TargetChoice | null = null;
   const say = (s: string) => opts.onProgress?.(s);
   const texGrid = opts.ownAssetsGrid != null && Number.isFinite(opts.ownAssetsGrid) ? Math.max(2, Math.min(64, Math.round(opts.ownAssetsGrid))) : TEX_GRID;
   if (opts.ownAssetsGrid != null && !opts.ownAssets) say('--own-assets-grid does nothing without --own-assets: ignored');
@@ -1298,7 +1319,19 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
   const designRun = await readJson<{
     page?: { headings?: Array<{ level: number; text: string }>; title?: string };
     meta?: { title?: string; finalUrl?: string };
+    stack?: StackHit[];
   }>(join(designDir, 'run.json'));
+  // P3: `--to auto` (the default) picks the kit shell from the stack evidence the design run already read: three's own
+  // devtools hook, React's marker, Next.js's streamed scripts, Svelte's scope classes, Framer's generator. An explicit
+  // --to is never overruled. The full bundle read after the recording (Round 75) still writes kit/stack.json, and if the
+  // two disagree the report says so instead of rebuilding the kit with another shell behind the user's back.
+  targetChoice = resolveKitTarget(requestedTarget, designRun?.stack ?? []);
+  target = targetChoice.target;
+  if (targetChoice.auto)
+    say(
+      `--to auto: the page's own markers pick the ${targetChoice.target === 'vanilla' ? 'three' : targetChoice.target} kit${targetChoice.needsYourCall ? ' (the closest shell, not a match: the signals are missing or mixed)' : ''}`,
+    );
+  else if (targetChoice.picked !== 'three' || targetChoice.target !== 'vanilla') say(`--to ${targetChoice.target}: the shell you asked for`);
   const motion = motionDir ? await readJson<MotionDoc>(join(motionDir, 'motion.json')) : null;
   const programs = (await readJson<ProgramSource[]>(join(assetsDir, 'assets', 'programs.json'))) ?? [];
 
@@ -1507,6 +1540,8 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
   let domSync: { quads: number; matched: DomBoxMatch[]; missed: number; boxes: number } | null = null;
   /** Round 78: the built kit's pipeline, kept for report/motion.md after the scoring is done */
   let replayPipeline: import('../replay/rebuild.ts').PipelineDoc | null = null;
+  /** P3: the three-mode comparison (idle, pointer, scroll on one shared fixed clock), for extract.json and extract.md */
+  let motionModes: MotionModesReport | null = null;
   /** P1: the scroll tape's measured ratio and stops, for report/inputs.md */
   let tapeInfo: { ratio: number; stops: number } | null = null;
   let interaction: InteractionResult | null = null;
@@ -2924,6 +2959,38 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
               donePlayback();
             }
           }
+          // ---------- P3: the same input script on both sides, on one fixed clock ----------------------------------
+          // The playback check above compares two sequences taken on two clocks. This one puts both pages on the same
+          // clock, freezes them, and plays the same idle / pointer / scroll script at the same fixed steps, scoring each
+          // pair on a 16 x 16 grid. A held cell is one the site moved and the kit did not; the scoreboard keeps the three
+          // modes' numbers beside the still-frame ones.
+          if (opts.motionModes !== false && (opts.playback || !quick) && !costOnly && !opts.reference && !budgetSkip('motion modes') && server) {
+            const doneModes = mark('motion modes (idle, pointer, scroll on one fixed clock)', doneScore);
+            try {
+              const program = replay?.rebuild ? '__rebuild' : '__replay';
+              say(
+                `motion modes: the same idle / pointer / scroll script on both sides, ${program === '__rebuild' ? 'editable rebuild' : 'capture replay'} on a shared fixed clock`,
+              );
+              motionModes = await compareModes(browser as Browser, {
+                url,
+                kitBase: server.url,
+                program,
+                viewport: vp,
+                settleMs: quick ? 2000 : 3000,
+                onProgress: say,
+              });
+              await put('motion-modes.json', `${JSON.stringify(motionModes, null, 2)}\n`);
+              await put('motion-modes.md', renderMotionModesMd(motionModes));
+              files.push('motion-modes.json', 'motion-modes.md');
+              say(motionModesLine(motionModes));
+              if (motionModes.console.kit.length) say(`  the kit logged ${motionModes.console.kit.length} console error(s) while the scripts ran`);
+              if (motionModes.console.site.length) say(`  the site logged ${motionModes.console.site.length} console error(s) while the scripts ran`);
+            } catch (e) {
+              say(`motion modes failed: ${(e as Error).message.split('\n')[0]}`);
+            } finally {
+              doneModes();
+            }
+          }
           if (frameCheck) {
             const report = {
               frames: renderedFrames.map(({ png: _png, ...f }) => f),
@@ -3057,6 +3124,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
     replay,
     replayError,
     ufx: (kitArchitecture as { domSync: { detected: boolean; quads: number; signals: string[] } } | null)?.domSync ?? null,
+    motionModes,
   });
   const mdI = interaction ? `${mdBase.trimEnd()}\n\n${interactionMd(interaction)}\n` : mdBase;
   const md = (layout as HeroLayout | null)?.page
@@ -3156,6 +3224,18 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                   ...(replay.rebuild.textAtlases ? { textAtlases: replay.rebuild.textAtlases } : {}),
                 }
               : null,
+            // P3: the three-mode motion scores (idle, pointer, scroll) on a 16 x 16 grid, read by dea scoreboard
+            ...(motionModes
+              ? {
+                  motionModes: {
+                    grid: motionModes.grid,
+                    clock: motionModes.clock,
+                    kit: motionModes.kit,
+                    modes: modeScores(motionModes),
+                    consoleErrors: { site: motionModes.console.site.length, kit: motionModes.console.kit.length },
+                  },
+                }
+              : {}),
           }
         : null,
       quick: Boolean(quick),
@@ -3206,7 +3286,27 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
     }
   }
   const stackHits = mergeStack(designStack, bundleStack(bundles));
-  const stackTarget = chooseStackTarget(stackHits);
+  const evidenceTarget = chooseStackTarget(stackHits);
+  // P3: the report names the shell this run actually built. With --to auto that is the design run's pick; with an explicit
+  // --to it is what the user asked for. When the later bundle read disagrees, it is said here, not silently acted on.
+  const stackTarget: typeof evidenceTarget = targetChoice
+    ? targetChoice.auto
+      ? {
+          ...evidenceTarget,
+          value: targetChoice.picked,
+          source: evidenceTarget.value === targetChoice.picked ? 'auto' : `auto (${targetChoice.picked}; the design run's markers)`,
+          why:
+            evidenceTarget.value === targetChoice.picked
+              ? targetChoice.why
+              : `${targetChoice.why} — the bundle read after the recording says ${evidenceTarget.value}; pass --to ${evidenceTarget.value} to build that shell`,
+        }
+      : {
+          ...evidenceTarget,
+          value: targetChoice.picked,
+          source: `you (--to ${target})`,
+          why: `you chose the ${target} shell; the site's own evidence reads ${evidenceTarget.value}`,
+        }
+    : evidenceTarget;
   const stackReport = stackDoc({
     site: url,
     hits: stackHits,
@@ -3575,6 +3675,8 @@ function renderExtractMd(o: {
   replayError?: string | null;
   /** the DOM-to-WebGL twins the site runs (Lusion's Ufx), when the kit's architecture read found them */
   ufx?: { detected: boolean; quads?: number; signals?: string[] } | null;
+  /** P3: motion on one shared clock — idle, pointer and scroll, scored on a 16 x 16 grid */
+  motionModes?: MotionModesReport | null;
 }): string {
   const run = o.target === 'framer' ? 'Paste `DeaScene.tsx` into a new Code File in Framer.' : '```bash\nnpm install\nnpm run dev\n```';
   const L = [
@@ -3739,6 +3841,24 @@ function renderExtractMd(o: {
       'The page score compares colour layout, not text or motion: a high score means the first screen reads the same, not that the code is identical. The canvas score looks only at the 3D picture, so text and colour cannot carry it: read it to judge the effect itself.',
     );
   } else L.push('Skipped (`--no-diff`).');
+  if (o.motionModes) {
+    const m = o.motionModes;
+    L.push('', '## Motion on the same clock (idle, pointer, scroll)', '');
+    L.push(
+      `The live site and the kit were each put on the same shared clock, frozen, and driven through the same three input scripts — one screenshot per fixed step on both sides. Each pair of frames is scored on a ${m.grid} x ${m.grid} grid: SSIM per cell, movement per cell on each side, and \`held\` cells (the site moved them, the kit did not).`,
+      '',
+      `| mode | frames | SSIM (cells) | kit moves, of the site | held cells | of moved |`,
+      `|---|---|---|---|---|`,
+    );
+    for (const mode of m.modes)
+      L.push(
+        `| ${mode.mode} | ${mode.frames} | ${(mode.grid.cellSsim * 100).toFixed(1)}% | ${mode.grid.motionRatio != null ? `${(mode.grid.motionRatio * 100).toFixed(0)}%` : 'n/a'} | ${mode.grid.held} | ${mode.grid.moved} |`,
+      );
+    L.push('', `- ${clockLine(m.kitClock, { site: m.siteClock })}`);
+    for (const n of m.notes.slice(0, 3)) L.push(`- ${n}`);
+    L.push(`- ✔ \`motion-modes.json\` + \`motion-modes.md\`: every frame's grid, the held cells and the script each side was given.`);
+    L.push('');
+  }
   if (o.build) {
     L.push('', '## Does it build?', '');
     if (o.build.skipped) L.push(`Not checked: ${o.build.skipped}.`);

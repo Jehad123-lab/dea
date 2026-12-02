@@ -334,7 +334,11 @@ export {
 } from './extract/research.ts';
 export { type CanvasScore, canvasLine, canvasScore, type ScoreFilesResult, scoreFiles } from './extract/score.ts';
 export {
+  heldCells,
   judgeSite,
+  type MotionModeScore,
+  metricValue,
+  motionCell,
   parseScoreboardFile,
   type RunScores,
   readRunScores,
