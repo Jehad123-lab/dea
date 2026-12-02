@@ -55,6 +55,13 @@ export interface UniformTrace {
    * position and rotation, a light) can be played as a ramp like a scalar; only vectors whose value changed are kept.
    */
   seriesV?: Array<[number, number[]]>;
+  /**
+   * Round 81: a uniform set once per draw of its program (one value per object: `u_selfPositionRadius` on lusion.co) carries a
+   * different value per draw, so the one series above cannot hold it. One measured series per object instead, each up to 96
+   * components, tracked by value: a site that sorts its draws moves an object from one draw ordinal to another between
+   * frames, so an ordinal is not an identity and the values are followed as one is.
+   */
+  tracks?: Array<{ s: Array<[number, number[]]> }>;
   /** Round 66: shaderKey of the program's sources, so a trace uniform finds its program in a recording */
   programKey?: string;
   driver: Driver;
@@ -90,8 +97,102 @@ export const TRACE_INIT_SCRIPT = String.raw`(() => {
     debugger; // DEA breakpoint: the caller's frame is one up
   };
   let pN = 0;
-  const pid = new WeakMap(), loc = new WeakMap(), src = new WeakMap(), texN = { n: 0 }, tid = new WeakMap(), bound = new WeakMap();
+  const pid = new WeakMap(), loc = new WeakMap(), src = new WeakMap(), texN = { n: 0 }, tid = new WeakMap(), bound = new WeakMap(), cur = new WeakMap();
   const P = (gl, p) => { let id = pid.get(p); if (!id) { id = 'p' + ++pN; pid.set(p, id); T.programs[id] = { id, shaders: [], stack: null }; } return id; };
+  // Round 81: a uniform a site sets once per object (u_selfPositionRadius, u_nearRotationList) carries a different value for
+  // every draw of its program, so one series per (program, uniform) jumps between objects. Draws are grouped into frames (a
+  // requestAnimationFrame callback starts one; a page without rAF starts one after an 8 ms gap with no draw), each frame's
+  // values are matched to a track per object by value (lusion.co sorts its draws, so a draw ordinal is not an identity: the
+  // same object moves from one number to another between frames), and every track is sampled every 100 ms, so each object
+  // keeps its own measured series.
+  const FR = { n: 0, draws: new Map(), per: new Map(), lastDraw: -1e9, lastRaf: -1e9, raf: false };
+  const sameVals = (a, b) => { if (!a || !b || a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
+  const valDiff = (a, b) => { if (!a || !b || a.length !== b.length) return 1e9; let d = 0; for (let i = 0; i < a.length; i++) { const x = Math.abs(a[i] - b[i]); if (x > d) d = x; } return d; };
+  // a rotation is the same rotation negated (q and -q): two quaternions are compared as rotations, so the sign flip a slerp
+  // takes does not read as a jump to another object
+  const isQuat = (v) => v.length === 4 && Math.abs(Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2] + v[3] * v[3]) - 1) < 0.1;
+  const objDiff = (a, b) => {
+    const d = valDiff(a, b);
+    if (d === 1e9 || !isQuat(a) || !isQuat(b)) return d;
+    let m = 0;
+    for (let i = 0; i < 4; i++) { const x = Math.abs(a[i] + b[i]); if (x > m) m = x; }
+    return Math.min(d, m);
+  };
+  const flushFrame = () => {
+    if (!FR.per.size) return;
+    FR.per.forEach((m, key) => {
+      if (m.size < 2) return;
+      const vals = [];
+      m.forEach((e) => vals.push(e));
+      let differs = false;
+      for (let i = 1; i < vals.length && !differs; i++) differs = !sameVals(vals[0].v, vals[i].v);
+      if (!differs) return; // one value for every draw of the program: an ordinary uniform, not a per-draw one
+      const u = T.uniforms[key];
+      if (!u) return;
+      u.pd = 1;
+      if (!u.tr) u.tr = [];
+      // how far a value may move between two frames: half the closest gap between this frame's values (objects sit apart, an
+      // object does not jump), so two objects are never merged and one object is not split
+      var span = 0;
+      for (var c = 0; c < vals[0].v.length; c++) {
+        var lo = vals[0].v[c], hi = vals[0].v[c];
+        for (var j = 1; j < vals.length; j++) { var x = vals[j].v[c]; if (x < lo) lo = x; if (x > hi) hi = x; }
+        if (hi - lo > span) span = hi - lo;
+      }
+      var gaps = [];
+      for (var i = 0; i < vals.length; i++) {
+        var near = Infinity;
+        for (var j2 = 0; j2 < vals.length; j2++) if (j2 !== i) { var dd = objDiff(vals[i].v, vals[j2].v); if (dd < near) near = dd; }
+        if (near < Infinity) gaps.push(near);
+      }
+      gaps.sort(function (a, b) { return a - b; });
+      var thr = Math.max(Math.min(gaps.length ? gaps[gaps.length >> 1] * 0.4 : span * 0.1, span * 0.5), 1e-6);
+      // every (value, track) pair within the threshold, shortest first: a global assignment, so an object that swapped its draw
+      // number with another is still followed rather than split by whichever came first in the list
+      var pairs = [];
+      for (var vi = 0; vi < vals.length; vi++)
+        for (var ti = 0; ti < u.tr.length; ti++) {
+          var tr0 = u.tr[ti];
+          var pred = tr0.p && tr0.v ? tr0.v.map(function (z, q) { return z + (z - tr0.p[q]); }) : tr0.v;
+          var d0 = objDiff(pred, vals[vi].v);
+          if (d0 <= thr) pairs.push([d0, vi, ti]);
+        }
+      pairs.sort(function (a, b) { return a[0] - b[0]; });
+      var gotV = {}, gotT = {}, link = {};
+      for (var pi = 0; pi < pairs.length; pi++) {
+        var pr = pairs[pi];
+        if (gotV[pr[1]] || gotT[pr[2]]) continue;
+        gotV[pr[1]] = 1;
+        gotT[pr[2]] = 1;
+        link[pr[1]] = pr[2];
+      }
+      vals.forEach((e, vi2) => {
+        var pick = link[vi2];
+        var tr;
+        if (pick != null) tr = u.tr[pick];
+        else {
+          if (u.tr.length >= 64) return;
+          tr = { v: null, p: null, s: [], t: -1e9 };
+          u.tr.push(tr);
+        }
+        if (tr.v) tr.p = tr.v;
+        tr.v = e.v;
+        if (tr.s.length >= 240) return;
+        if ((u.dn || 0) >= 3000) return;
+        if (e.t - tr.t < 100) return;
+        tr.s.push([e.t, e.v]);
+        tr.t = e.t;
+        u.dn = (u.dn || 0) + 1;
+      });
+    });
+    FR.per.clear();
+  };
+  const newFrame = () => { if (FR.n) flushFrame(); FR.n++; FR.draws.clear(); };
+  const raf0 = window.requestAnimationFrame;
+  if (typeof raf0 === 'function')
+    window.requestAnimationFrame = function (cb) {
+      return raf0.call(window, function (ts) { const t = now(); if (FR.raf && t - FR.lastRaf > 4) newFrame(); FR.raf = true; FR.lastRaf = t; return cb(ts); });
+    };
   const wrap = (proto) => {
     if (!proto) return;
     const f = (name, after) => {
@@ -110,7 +211,7 @@ export const TRACE_INIT_SCRIPT = String.raw`(() => {
         const key = l.p + '|' + l.n;
         let v;
         if (/Matrix/.test(n)) v = Array.prototype.slice.call(a[2], 0, 16);
-        else if (/v$/.test(n)) v = Array.prototype.slice.call(a[1], 0, 16);
+        else if (/v$/.test(n)) v = Array.prototype.slice.call(a[1], 0, 96);
         else v = Array.prototype.slice.call(a, 1);
         let u = T.uniforms[key];
         if (!u) { u = T.uniforms[key] = { p: l.p, n: l.n, fn: n, calls: 0, first: v, last: v, min: Infinity, max: -Infinity, series: [], st: stackNow(), lt: -1e9, mt: -1e9, vt: -1e9, ms: null, vs: null }; }
@@ -131,7 +232,7 @@ export const TRACE_INIT_SCRIPT = String.raw`(() => {
         }
         // Round 80: a vector's whole value over time (a vec4 that drifts), so it can play as a ramp. Capped at 64 components
         // (a uniform4fv array of 16 vec4s); a uniform the site never changes costs one sample.
-        if (!/Matrix/.test(n) && v.length >= 2 && v.length <= 64) {
+        if (!/Matrix/.test(n) && v.length >= 2 && v.length <= 16) {
           let movedV = !u.vs || u.vs.length !== v.length;
           if (!movedV) for (let i = 0; i < v.length; i++) if (v[i] !== u.vs[i]) { movedV = true; break; }
           if (movedV && t - u.vt >= 150 && (u.seriesV ? u.seriesV.length : 0) < 1400) {
@@ -139,9 +240,25 @@ export const TRACE_INIT_SCRIPT = String.raw`(() => {
             u.vs = v.slice(); u.vt = t;
           }
         }
+        // Round 81: this draw's value for this uniform, kept per frame so the frame end can tell a per-draw uniform from one
+        // that merely moves (a moving uniform has one value for all of a program's draws in the frame)
+        if (v.length >= 1 && v.length <= 96) {
+          let pf = FR.per.get(key);
+          if (!pf) { pf = new Map(); FR.per.set(key, pf); }
+          pf.set(FR.draws.get(l.p) || 0, { v, t });
+        }
         brk('uniform:' + l.n);
       });
     }
+    f('useProgram', function (a) { cur.set(this, a[0] || null); });
+    const drew = function () {
+      const p = cur.get(this);
+      const id = p && pid.get(p);
+      if (id) FR.draws.set(id, (FR.draws.get(id) || 0) + 1);
+      const t = now();
+      if (!FR.raf && t - FR.lastDraw > 8) newFrame();
+      FR.lastDraw = t;
+    };
     f('bindTexture', function (a) { bound.set(this, a[1]); });
     const up = function (name) { return function (a) {
       if (a[1] !== 0 || T.uploads.length >= 300) return;
@@ -159,8 +276,8 @@ export const TRACE_INIT_SCRIPT = String.raw`(() => {
     }; };
     f('texImage2D', up('texImage2D'));
     f('texSubImage2D', up('texSubImage2D'));
-    f('drawElements', function () { brk('drawElements'); });
-    f('drawArrays', function () { brk('drawArrays'); });
+    f('drawElements', function () { drew.call(this); brk('drawElements'); });
+    f('drawArrays', function () { drew.call(this); brk('drawArrays'); });
   };
   wrap(window.WebGLRenderingContext && WebGLRenderingContext.prototype);
   wrap(window.WebGL2RenderingContext && WebGL2RenderingContext.prototype);
@@ -458,6 +575,14 @@ export async function traceWebGL(url: string, opts: TraceOptions = {}): Promise<
       ...(Array.isArray(u.seriesV) && u.seriesV.length
         ? { seriesV: (u.seriesV as Array<[number, number[]]>).map(([ms, v]) => [Number(ms), (v ?? []).map(Number)] as [number, number[]]) }
         : {}),
+      // Round 81: a uniform set once per draw, one measured series per object (tracked by value across frames; walked at the end)
+      ...(u.pd && u.tr && u.tr.length >= 2
+        ? {
+            tracks: (u.tr as Array<{ s: Array<[number, number[]]> }>)
+              .filter((d) => d.s.length >= 2)
+              .map((d) => ({ s: d.s.map(([ms, v]) => [Number(ms), (v ?? []).map(Number)] as [number, number[]]) })),
+          }
+        : {}),
       programKey: keys.get(u.p),
       driver: { kind: 'unknown' },
       setBy: setByCache.get(sk) ?? null,
@@ -582,7 +707,7 @@ export function renderTraceMd(doc: TraceDoc, run: RunDoc): string {
           .map((x) => round(x))
           .join(
             ', ',
-          )}${u.last.length > 4 ? ' …' : ''} | ${round(u.min)} … ${round(u.max)} | ${driverText(u.driver)} | ${u.calls} | ${u.setBy ? `\`${u.setBy}\`` : '–'} |`,
+          )}${u.last.length > 4 ? ' …' : ''} | ${round(u.min)} … ${round(u.max)} | ${driverText(u.driver)}${u.tracks?.length ? `, set per draw: ${u.tracks.length} object(s) tracked${(u.tracks[0].s[0]?.[1].length ?? 0) > 1 ? ` of ${u.tracks[0].s[0][1].length} components` : ''}` : ''} | ${u.calls} | ${u.setBy ? `\`${u.setBy}\`` : '–'} |`,
       );
     L.push('');
   }

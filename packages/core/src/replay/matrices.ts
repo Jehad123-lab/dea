@@ -39,6 +39,11 @@ export interface MatrixChannel {
   kind: MatrixKind;
   /** which draw's copy of this uniform it is (the frame's draw ordinal): 0 for a camera matrix, -1 for any draw */
   k: number;
+  /**
+   * Round 81: `k` is the draw's ordinal inside its own program (a per-draw model matrix), not the frame's ordinal. A site that
+   * sorts its draws moves an object from one frame ordinal to another, so only the per-program number stays with it.
+   */
+  pk?: boolean;
   /** for a camera matrix, the camera of the recording it belongs to (a program can draw with more than one) */
   cam?: number;
   /** elements: 16 for a mat4, 9 for a mat3 */
