@@ -37,7 +37,7 @@
             "moved": 0
           }
         },
-        "read": "the kit holds the hero still while the site animates (271 cells moved on the site, none on the kit); under the pointer and the wheel the two sides are not the same picture, so held is not read there"
+        "read": "the kit holds the hero still while the site animates (271 cells moved on the site, none on the kit); under the pointer and the wheel the two sides are not the same picture, so held is not read there. Round 80 re-ran the three modes on a kit rebuilt from a 150 s trace (matrix tape playing 70.8 s past the recorded moment, 5 camera channels measured from the trace) with the harness fixes below: idle read 79.5% with 278 of 278 moved cells held on one readable run, and on every later run the kit's WebGL context was lost mid-mode on this box (SwiftShader), which the harness now reports by name instead of reading blank frames as held — so pointer and scroll have no number newer than the one recorded here. The kit does move on its own (live: mean luma 4.5 over 4 s, about 1 luma a fixed step): the site's per-object drift lives in uniforms set once per draw, which no single measured series can carry, and the next step is a per-draw tape"
       }
     },
     {

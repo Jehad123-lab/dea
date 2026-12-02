@@ -12,7 +12,7 @@
 import type { Browser, BrowserContext, Page } from 'playwright';
 import { decodeFrames, type PlaybackFrame } from '../extract/motion.ts';
 import { decodePng } from '../extract/png.ts';
-import { type ClockState, clockLine, freezeClock, installSharedClock, readClock, SHARED_CLOCK_STEP_MS } from './clock.ts';
+import { type ClockState, clockLine, freezeClock, installSharedClock, readClock, SHARED_CLOCK_STEP_MS, stepClock } from './clock.ts';
 import { GRID_CELLS, type GridModeSummary, type Rect, scoreGridSequence } from './grid.ts';
 import { INPUT_MODES, type InputMode, inputScript, type ModePlan, modePlan, runInputScript, scriptInputs, scriptLine } from './inputscript.ts';
 
@@ -26,8 +26,10 @@ export interface ModeScore {
   /** the clock after the last step of this mode */
   clock: ClockState | null;
   grid: GridModeSummary;
+  /** how far each side could scroll in this mode and how far it went: the site scrolling past the kit's page is not the kit holding still */
+  coverage?: { site: { max: number; scrollY: number }; kit: { max: number; scrollY: number } };
   /** each frame's own numbers, in order */
-  perFrame: Array<{ frame: number; mean: number; min: number; held: number; moved: number; comparable: boolean }>;
+  perFrame: Array<{ frame: number; mean: number; min: number; held: number; moved: number; comparable: boolean; outOfRange?: boolean }>;
   notes: string[];
   ms: number;
 }
@@ -40,6 +42,8 @@ export interface MotionModesReport {
   siteClock: ClockState | null;
   kitClock: ClockState | null;
   modes: ModeScore[];
+  /** whether each side's canvas was a picture when the first mode started (a flat canvas is not "holding still") */
+  ready?: { site: boolean; kit: boolean };
   /** the site's own console errors and page errors while the scripts ran, and the kit's */
   console: { site: string[]; kit: string[] };
   notes: string[];
@@ -76,6 +80,8 @@ interface SideRun {
   pngs: Array<Buffer | null>;
   states: ClockState[];
   plan: ModePlan;
+  dom: Array<{ scrollY: number; max: number; innerHeight: number }>;
+  crashed?: string;
 }
 
 /** Open one page with the shared clock installed before its scripts, let it settle, and freeze it. */
@@ -102,9 +108,50 @@ async function openWithClock(
   await page.goto(url, { waitUntil: 'load', timeout: 60_000 }).catch(() => null);
   if (opts.kit) await page.waitForFunction('window.__deaReady === true', undefined, { timeout: 120_000 }).catch(() => {});
   await page.waitForTimeout(opts.settleMs);
-  if (opts.kit) await waitForDrawing(page, 25_000);
+  // the kit uploads its textures and compiles its shaders on its first frames: wait (in real time, on the page's own
+  // frames) until its canvas is a picture, not a flat colour under the page's heading. A site with a long preloader is
+  // settled by siteSettleMs first; this is the short check that its hero has arrived.
+  await waitForDrawing(page, opts.kit ? 45_000 : 5_000);
   await freezeClock(page);
   return { context, page, console: consoleErrors };
+}
+
+/**
+ * Whether a page's canvas is a picture yet: read from the middle of the canvas, away from the page's headings and its
+ * bottom line, and not one flat colour. Reading the whole canvas rect would count the page's own text drawn over a blank
+ * canvas as a picture (measured on lusion.co: a white canvas under "We create" read as drawn), and hiding the page's DOM
+ * to get around that is DEA reaching into the page while it renders.
+ */
+async function canvasDrawing(page: Page): Promise<{ box: Rect | null; drawing: boolean }> {
+  const box = await page
+    .evaluate(() => {
+      const c = document.querySelector('canvas');
+      if (!c) return null;
+      const r = c.getBoundingClientRect();
+      return r.width >= 16 && r.height >= 16 ? { x: r.x, y: r.y, w: r.width, h: r.height } : null;
+    })
+    .catch(() => null);
+  if (!box) return { box: null, drawing: false };
+  const clip = { x: box.x + box.w * 0.3, y: box.y + box.h * 0.4, width: Math.max(8, box.w * 0.4), height: Math.max(8, box.h * 0.35) };
+  const png = await page.screenshot({ type: 'png', clip }).catch(() => null);
+  if (!png) return { box, drawing: false };
+  try {
+    const { width, height, rgba } = decodePng(new Uint8Array(png));
+    let sum = 0;
+    let sum2 = 0;
+    const n = width * height;
+    for (let i = 0; i < n; i++) {
+      const l = 0.2126 * rgba[i * 4] + 0.7152 * rgba[i * 4 + 1] + 0.0722 * rgba[i * 4 + 2];
+      sum += l;
+      sum2 += l * l;
+    }
+    const mean = sum / n;
+    const spread = Math.sqrt(Math.max(0, sum2 / n - mean * mean));
+    // a dark panel that is drawn is not "one flat colour": its spread is in the shading, so 3 luma levels of spread count
+    return { box, drawing: spread > 3 };
+  } catch {
+    return { box, drawing: false };
+  }
 }
 
 /**
@@ -115,38 +162,25 @@ async function openWithClock(
 async function waitForDrawing(page: Page, timeoutMs: number): Promise<boolean> {
   const t0 = Date.now();
   while (Date.now() - t0 < timeoutMs) {
-    const box = await page
-      .evaluate(() => {
-        const c = document.querySelector('canvas');
-        if (!c) return null;
-        const r = c.getBoundingClientRect();
-        return r.width >= 8 && r.height >= 8 ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
-      })
-      .catch(() => null);
-    if (box) {
-      const png = await page.screenshot({ type: 'png', clip: box }).catch(() => null);
-      if (png) {
-        try {
-          const { width, height, rgba } = decodePng(new Uint8Array(png));
-          let sum = 0;
-          let sum2 = 0;
-          const n = width * height;
-          for (let i = 0; i < n; i++) {
-            const l = 0.2126 * rgba[i * 4] + 0.7152 * rgba[i * 4 + 1] + 0.0722 * rgba[i * 4 + 2];
-            sum += l;
-            sum2 += l * l;
-          }
-          const mean = sum / n;
-          const spread = Math.sqrt(Math.max(0, sum2 / n - mean * mean));
-          if (spread > 3) return true;
-        } catch {
-          /* a screenshot that will not decode is retried like a blank one */
-        }
-      }
-    }
+    if ((await canvasDrawing(page)).drawing) return true;
     await page.waitForTimeout(500);
   }
   return false;
+}
+
+/**
+ * Step the frozen clock until the page's canvas draws again, or the budget runs out. A page frozen before its first real
+ * frame — a kit uploading 3 MB of textures on a box with no GPU, or a site that re-inits its renderer on a resize (lusion.co
+ * blanks its canvas and takes a second to bring it back) — would otherwise be scored as a canvas that holds still.
+ */
+async function warmClock(page: Page, maxTicks: number, ticksPerCheck = 2): Promise<boolean> {
+  let spent = 0;
+  while (spent < maxTicks) {
+    if ((await canvasDrawing(page)).drawing) return true;
+    await stepClock(page, ticksPerCheck);
+    spent += ticksPerCheck;
+  }
+  return (await canvasDrawing(page)).drawing;
 }
 
 /**
@@ -168,20 +202,47 @@ export async function compareModes(browser: Browser, opts: CompareOptions): Prom
   // read at the end: the clock that matters is the one after every mode took its steps, not the one at freeze
   let siteClock: ClockState | null = null;
   let kitClock: ClockState | null = null;
+  // P3 fix: the first frame of a mode is the first frame of the page. Both sides are frozen before they have drawn (the
+  // site inside its intro, the kit while it uploads its textures), so the clock is stepped until each canvas is a picture
+  // before anything is scored — otherwise the first shots compare an empty canvas and read as "held".
+  const ready = { site: await warmClock(site.page, 8), kit: await warmClock(kit.page, 12) };
+  if (!ready.site) notes.push("the site's canvas did not come up on the shared clock (a picture of one flat colour): its frames are read as blank");
+  if (!ready.kit) notes.push("the kit's canvas did not come up on the shared clock (a picture of one flat colour): its frames are read as blank");
+  const view = { width: opts.viewport.width, height: opts.viewport.height };
   try {
     for (const mode of modes) {
       const tm = Date.now();
+      // a side that crashed in the last mode (a software renderer out of memory) has no page to drive: say so and stop
+      const gone = (['site', 'kit'] as const).filter((s) => (s === 'site' ? site.page.isClosed() : kit.page.isClosed()));
+      if (gone.length) {
+        notes.push(`${mode} not run: the ${gone.join(' and ')} page closed during the comparison`);
+        break;
+      }
       const steps = inputScript(mode, planOpts);
       const plan = modePlan(mode, planOpts);
       say(`motion modes ${mode}: ${scriptLine(plan)}`);
-      // both sides start this mode at the top of the page, pointer parked, at the run's viewport
-      for (const side of [site.page, kit.page]) {
-        await side.setViewportSize(opts.viewport);
-        await side.evaluate(() => {
+      // both sides start this mode at the top of the page, pointer parked, at the run's viewport. P3 fix: the viewport is
+      // only re-applied when it really changes. A resize to the size a page already has is still a resize to the page: on
+      // lusion.co it re-inits the renderer and blanks the canvas, which then reads as "the site moved, the kit held" for a
+      // whole mode. Measured: a second idle mode after one scored 4.3% against the first one's 61.6%.
+      for (const [label, page] of [
+        ['site', site.page],
+        ['kit', kit.page],
+      ] as const) {
+        const cur = page.viewportSize();
+        if (!cur || cur.width !== view.width || cur.height !== view.height) {
+          await page.setViewportSize(view);
+          const drew = await warmClock(page, 10);
+          if (!drew) {
+            ready[label] = false;
+            notes.push(`${mode}: the ${label}'s canvas did not come back after the resize to ${view.width}x${view.height}`);
+          }
+        }
+        await page.evaluate(() => {
           const w = window as unknown as { scrollTo?: (x: number, y: number) => void };
           if (w.scrollTo) w.scrollTo(0, 0);
         });
-        await side.mouse.move(Math.round(opts.viewport.width / 2), Math.round(opts.viewport.height / 2));
+        await page.mouse.move(Math.round(opts.viewport.width / 2), Math.round(opts.viewport.height / 2));
       }
       // the site's steps are taken first, then the kit's, but both are the same fixed steps of their own frozen clocks
       const canvasOf = async (page: Page): Promise<Rect | null> =>
@@ -195,6 +256,12 @@ export async function compareModes(browser: Browser, opts: CompareOptions): Prom
           .catch(() => null);
       const siteRun: SideRun = await runInputScript(site.page, steps, { mode, plan, viewport: opts.viewport });
       const kitRun: SideRun = await runInputScript(kit.page, steps, { mode, plan, viewport: opts.viewport });
+      const crashed: string[] = [];
+      for (const [label, run] of [
+        ['site', siteRun],
+        ['kit', kitRun],
+      ] as const)
+        if (run.crashed) crashed.push(`${mode}: the ${label}'s page stopped mid-script (${run.crashed}); the frames before it are scored`);
       if (opts.dumpDir) {
         const { writeFile, mkdir } = await import('node:fs/promises');
         await mkdir(opts.dumpDir, { recursive: true });
@@ -208,12 +275,33 @@ export async function compareModes(browser: Browser, opts: CompareOptions): Prom
       const kitDecoded = decodeFrames(kitRun.pngs.filter((p): p is Buffer => Boolean(p)));
       for (const s of [...siteDecoded.skipped, ...kitDecoded.skipped]) notes.push(`${mode}: frame not read — ${s}`);
       const frames = Math.min(siteDecoded.frames.length, kitDecoded.frames.length);
+      // P3 fix: a frame where the site is scrolled further than the kit's page can go is not a frame the kit failed to
+      // draw — the kit does not contain that part of the page. Its pair is reported, not counted as held.
+      const outOfRange = steps.map((_, i) => {
+        const s = siteRun.dom[i];
+        const k = kitRun.dom[i];
+        return Boolean(s && k && s.scrollY > k.max + 1);
+      });
+      const siteMax = Math.max(0, ...siteRun.dom.map((d) => d.max));
+      const kitMax = Math.max(0, ...kitRun.dom.map((d) => d.max));
       const grid = scoreGridSequence(siteDecoded.frames as PlaybackFrame[], kitDecoded.frames as PlaybackFrame[], {
         regions: { site: await canvasOf(site.page), kit: await canvasOf(kit.page) },
+        exclude: outOfRange,
       });
       const modeNotes: string[] = [];
+      modeNotes.push(...crashed);
+      const ends = { site: await canvasDrawing(site.page), kit: await canvasDrawing(kit.page) };
+      for (const side of ['site', 'kit'] as const)
+        if (!ends[side].drawing)
+          modeNotes.push(
+            `${mode}: the ${side}'s canvas is not a picture at the end of this mode (a lost WebGL context on a software renderer, a page that went flat): its frames are read as blank, not as held`,
+          );
       if (frames < steps.length) modeNotes.push(`${steps.length - frames} frame(s) could not be captured or read on one side`);
       if (!frames) modeNotes.push('no frames came back from either side');
+      if (grid.summary.outOfRange)
+        modeNotes.push(
+          `${grid.summary.outOfRange} frame(s) are past the kit's page (the site scrolled ${Math.max(0, ...siteRun.dom.map((d) => d.scrollY))} px, the kit's page can scroll ${kitMax} px): those pairs are shown, not counted as held`,
+        );
       if (grid.summary.blank)
         modeNotes.push(`${grid.summary.blank} frame(s) had a blank side (a canvas that never drew, or a page of one flat colour): those pairs are not read`);
       if (frames && !grid.summary.comparable)
@@ -229,7 +317,19 @@ export async function compareModes(browser: Browser, opts: CompareOptions): Prom
         frames,
         clock: kitRun.states[kitRun.states.length - 1] ?? null,
         grid: grid.summary,
-        perFrame: grid.score.map((f) => ({ frame: f.frame, mean: round3(f.mean), min: round3(f.min), held: f.held, moved: f.moved, comparable: f.comparable })),
+        coverage: {
+          site: { max: siteMax, scrollY: Math.max(0, ...siteRun.dom.map((d) => d.scrollY)) },
+          kit: { max: kitMax, scrollY: Math.max(0, ...kitRun.dom.map((d) => d.scrollY)) },
+        },
+        perFrame: grid.score.map((f) => ({
+          frame: f.frame,
+          mean: round3(f.mean),
+          min: round3(f.min),
+          held: f.held,
+          moved: f.moved,
+          comparable: f.comparable,
+          ...(f.outOfRange ? { outOfRange: true } : {}),
+        })),
         notes: modeNotes,
         ms: Date.now() - tm,
       });
@@ -252,7 +352,7 @@ export async function compareModes(browser: Browser, opts: CompareOptions): Prom
   notes.push(
     `each side was loaded once and frozen on the shared clock before the first mode (the site had ${Math.round(siteSettleMs / 1000)}s, the kit ${Math.round(
       settleMs / 1000,
-    )}s to settle); each mode starts at the top of the page with the pointer parked, and both sides took the same fixed steps`,
+    )}s to settle), then the clock was stepped until each canvas was a picture; each mode starts at the top of the page with the pointer parked, and both sides took the same fixed steps`,
   );
   notes.push('CSS transitions and animations run on the compositor and are not stepped by the clock; scripted motion is.');
   const report: MotionModesReport = {
@@ -268,6 +368,7 @@ export async function compareModes(browser: Browser, opts: CompareOptions): Prom
     siteClock,
     kitClock,
     modes: scores,
+    ready,
     console: { site: site.console.slice(0, 20), kit: kit.console.slice(0, 20) },
     notes,
     ms: Date.now() - t0,
@@ -339,6 +440,10 @@ export function renderMotionModesMd(r: MotionModesReport): string {
     L.push(`## ${m.mode}`, '');
     L.push(`- script: ${scriptLine(m.plan)}`);
     L.push(`- inputs sent to both sides: ${m.inputs.pointer} pointer move(s), ${m.inputs.wheel} wheel step(s), ${m.inputs.resize} resize(s)`);
+    if (m.coverage)
+      L.push(
+        `- coverage: the site scrolled to ${m.coverage.site.scrollY} px of ${m.coverage.site.max} px it can scroll; the kit to ${m.coverage.kit.scrollY} px of ${m.coverage.kit.max} px`,
+      );
     if (m.notes.length) for (const n of m.notes) L.push(`- ${n}`);
     if (m.grid.heldFrames) L.push(`- ${m.grid.heldFrames} frame(s) held at least half the cells the site moved in: the kit is nearly still there`);
     if (m.grid.stillFrames) L.push(`- ${m.grid.stillFrames} frame(s) the site itself did not move in: nothing to hold there`);
@@ -346,7 +451,9 @@ export function renderMotionModesMd(r: MotionModesReport): string {
     L.push('', '| frame | SSIM (16 cells) | lowest cell | held | moved | read as |', '|---|---|---|---|---|---|');
     for (const f of m.perFrame)
       L.push(
-        `| ${f.frame} | ${(f.mean * 100).toFixed(1)}% | ${(f.min * 100).toFixed(1)}% | ${f.held} | ${f.moved} | ${f.comparable ? 'comparable' : 'different pictures: not counted'} |`,
+        `| ${f.frame} | ${(f.mean * 100).toFixed(1)}% | ${(f.min * 100).toFixed(1)}% | ${f.held} | ${f.moved} | ${
+          f.outOfRange ? "past the kit's page: not counted" : f.comparable ? 'comparable' : 'different pictures: not counted'
+        } |`,
       );
     L.push('');
   }

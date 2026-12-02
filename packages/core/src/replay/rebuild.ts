@@ -167,7 +167,7 @@ export interface PipelineDoc {
   scroll?: { n: number; k: number; ratio: number; aligned: boolean; stops: Array<{ sc: number; wh: number; f0: number; f1: number }> };
   clocks: Array<{ program: number; uniform: string; base: number; rate: number }>;
   /** Round 66: tweened uniforms from the live trace (replay/ramps.ts), played from the recorded moment (t in ms from it) */
-  ramps?: Array<{ program: number; uniform: string; t: number[]; v: number[]; lp?: number }>;
+  ramps?: Array<{ program: number; uniform: string; t: number[]; v: number[]; vv?: number[][]; k?: number; lp?: number }>;
   /**
    * Round 78: camera and model matrices as a time tape (replay/matrices.ts), played on the kit's clock instead of holding the
    * scored frame's camera

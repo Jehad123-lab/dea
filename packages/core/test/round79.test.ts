@@ -155,7 +155,7 @@ describe('Round 79: one input script on both sides', () => {
     expect(scriptLine(plan)).toContain('10s of page time');
   });
 
-  it('pointer sweeps across the viewport and resizes near the end', () => {
+  it('pointer sweeps across the viewport and resizes at the end', () => {
     const steps = inputScript('pointer');
     expect(steps[0].pointer).toEqual({ x: 0.2, y: 0.35 });
     expect(steps[9].pointer?.x).toBeCloseTo(0.8, 6);
@@ -163,7 +163,8 @@ describe('Round 79: one input script on both sides', () => {
     const at = steps.filter((s) => s.resize);
     expect(at).toHaveLength(1);
     expect(at[0].resize).toEqual({ width: 1280, height: 800 });
-    expect(at[0].step).toBe(8);
+    // Round 80: the resize lands on the last step, so a site that re-inits its renderer on one costs a single frame
+    expect(at[0].step).toBe(steps.length);
   });
 
   it('scroll turns the wheel a fixed 160 px and then rests', () => {

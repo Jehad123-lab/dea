@@ -315,7 +315,10 @@ describe('Round 78: the runner plays the tape and the loop', () => {
     expect(REBUILD_RUNNER).toContain('cam.matrixWorldInverse.fromArray(v)');
   });
   it('wraps a looping ramp at its period', () => {
-    expect(REBUILD_RUNNER).toContain('if (r.lp && r.lp > 0 && ms > t[t.length - 1])');
+    // Round 80: the wrap lives in rampPose, shared by the scalar and the vector ramp
+    expect(REBUILD_RUNNER).toContain('const rampPose = (t, msIn, lp)');
+    expect(REBUILD_RUNNER).toContain('if (lp && lp > 0 && ms > t[t.length - 1])');
+    expect(REBUILD_RUNNER).toContain('const rampAtVec = (r, msIn)');
   });
   it('drives a feedback pass from the live pointer, and keeps the recorded values until it moves', () => {
     expect(REBUILD_RUNNER).toContain('const feedbackPasses = new Set((p.feedback || []).map((f) => f.pass));');
