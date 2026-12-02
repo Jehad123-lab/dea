@@ -196,12 +196,14 @@ export function motionChannels(p: PipelineDoc, opts: { site?: string; target?: s
     });
   const loops: ChannelRow[] = [];
   for (const r of p.ramps ?? []) {
+    const last = r.vv && r.vv.length ? r.vv[r.vv.length - 1].map((x) => text(x)).join(', ') : text(r.v[r.v.length - 1]);
+    const kind = r.vv && r.vv.length ? `a vec${r.k ?? r.vv[0].length} ` : '';
     const row: ChannelRow = {
       name: r.uniform,
       program: r.program,
       where: nameOf(materials.findIndex((m) => m.program === r.program)),
       source: 'measured',
-      detail: `ramp: ${((r.t[r.t.length - 1] ?? 0) / 1000).toFixed(1)} s of samples from the recorded moment, then ${r.lp ? `loops at its measured period` : `holds ${text(r.v[r.v.length - 1])}`}`,
+      detail: `ramp: ${kind}${((r.t[r.t.length - 1] ?? 0) / 1000).toFixed(1)} s of samples from the recorded moment, then ${r.lp ? `loops at its measured period` : `holds ${last}`}`,
     };
     if (r.lp) {
       loops.push({ ...row, detail: `loop: repeats every ${Math.round(r.lp)} ms (measured), playing round from the recorded moment` });

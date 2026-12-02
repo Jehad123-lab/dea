@@ -99,6 +99,11 @@ export interface GridFrameScore {
   /** one side is one flat colour: a canvas that never drew (blank frames score high SSIM, so they are named, not read) */
   blankSite?: boolean;
   blankKit?: boolean;
+  /**
+   * P3 (Round 80): the site is scrolled past where the kit's page can go, so the difference is missing coverage, not a kit
+   * that held still. Its pair is shown but not counted.
+   */
+  outOfRange?: boolean;
 }
 
 export interface Rect {
@@ -167,6 +172,11 @@ export interface GridScoreOptions {
    * (different moments of an intro, a loader against the hero), and a cell that "held" there says nothing (default 0.5)
    */
   aligned?: number;
+  /**
+   * P3 (Round 80): frames whose pair must not be read as held/moved because the sides are not showing the same part of the
+   * page (the site scrolled past the kit's page). Indexed like the frames handed in.
+   */
+  exclude?: boolean[];
   kernel?: MotionKernel;
 }
 
@@ -268,6 +278,8 @@ export interface GridModeSummary {
   incomparable: number;
   /** frames with a blank side (a canvas that never drew) */
   blank: number;
+  /** P3 (Round 80): frames the site scrolled past the kit's page in (shown, not counted as held) */
+  outOfRange?: number;
   engine: { wasmBytes: number; from: 'file' | 'embedded' };
 }
 
@@ -306,7 +318,8 @@ export function scoreGridSequence(siteFrames: GridFrame[], kitFrames: GridFrame[
     const flatBar = opts.flat ?? 1.5;
     f.blankSite = (regionStats(s, opts.regions?.site)?.spread ?? lumaSpread(s)) < flatBar;
     f.blankKit = (regionStats(k, opts.regions?.kit)?.spread ?? lumaSpread(k)) < flatBar;
-    f.comparable = !f.blankSite && !f.blankKit && (now >= aligned || before >= aligned);
+    f.outOfRange = Boolean(opts.exclude?.[i]);
+    f.comparable = !f.outOfRange && !f.blankSite && !f.blankKit && (now >= aligned || before >= aligned);
     score.push(f);
   }
   const means = score.map((f) => f.mean);
@@ -355,6 +368,7 @@ export function scoreGridSequence(siteFrames: GridFrame[], kitFrames: GridFrame[
       comparable: score.filter((f) => f.comparable).length,
       incomparable: score.filter((f) => !f.comparable).length,
       blank: score.filter((f) => f.blankSite || f.blankKit).length,
+      outOfRange: score.filter((f) => f.outOfRange).length,
       engine: { wasmBytes: kernel.source.bytes, from: kernel.source.from },
     },
   };
