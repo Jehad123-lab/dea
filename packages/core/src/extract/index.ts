@@ -37,7 +37,7 @@ import { fitInputs, type InputMap, inferInputs, inputsSummary, type ProbeData, t
 import { matrixChannelsFromTrace } from '../replay/matrices.ts';
 import { compareModes, type MotionModesReport, modeScores, motionModesLine, renderMotionModesMd } from '../replay/modes.ts';
 import { REPLAY_PLAYER } from '../replay/player.ts';
-import { animatedKeys, rampsFromTrace } from '../replay/ramps.ts';
+import { animatedKeys, perDrawMatricesFromTrace, perDrawRampsFromTrace, rampsFromTrace } from '../replay/ramps.ts';
 import {
   compactFrames,
   PROXY_GRID,
@@ -327,6 +327,23 @@ export interface RampSummary {
   vectors?: number;
 }
 
+/** Round 81: the per-draw time tape in extract.json (uniforms a site sets once per object) */
+export interface PerDrawSummary {
+  /** uniforms with a per-draw channel */
+  channels: number;
+  programs: number;
+  /** draws that took their own measured series */
+  draws: number;
+  /** components per value, as recorded (4: a vec4, 92: a list of 23 vec4s) */
+  components: number[];
+  /** the recorded moment on the trace's sample clock, s */
+  fromS: number | null;
+  /** s the longest channel plays past the recorded moment */
+  forS: number;
+  /** uniforms whose recorded draws could not be matched to a measured series */
+  leftOut: string[];
+}
+
 /** Round 78: the kit's matrix time tape in extract.json */
 export interface MatrixSummary {
   /** channels on the tape */
@@ -453,6 +470,13 @@ export function matrixText(m: MatrixSummary): string {
   }
   const out = `${m.ambiguous.length ? `; left out: ${m.ambiguous.join(', ')} (the trace's samples jump between matrices)` : ''}${m.ended.length ? `; stopped at the recorded moment: ${m.ended.join(', ')}` : ''}`;
   return `matrix time tape: ${m.channels} channel(s) (${m.measured} measured, ${m.captured} captured) play ${m.forS} s past the recorded moment${out}`;
+}
+
+/** Round 81: the extract.md line for the per-draw time tape */
+export function perDrawText(p: PerDrawSummary): string {
+  if (!p.channels)
+    return `per-draw time tape: none: uniforms a site sets once per draw are held at the scored frame${p.leftOut.length ? ` (no recorded draw came near a measured value: ${p.leftOut.join(', ')})` : ''}`;
+  return `per-draw time tape: ${p.channels} uniform(s) on ${p.programs} program(s), ${p.draws} draws each with its own measured series (${p.components.map((k) => `vec${k}`).join(', ')}), play ${p.forS} s past the recorded moment${p.leftOut.length ? `; left out: ${p.leftOut.join(', ')}` : ''}`;
 }
 
 /** Round 67: a key's name in the cost lines, by the draws it owns ("the 44-draw key, material 4") */
@@ -751,6 +775,8 @@ export interface ReplayInfo {
     ramps?: RampSummary;
     /** Round 78: the matrix time tape (view / projection / model matrices over time), or why there is none */
     matrixTape?: MatrixSummary;
+    /** Round 81: uniforms set once per draw, each draw with its own measured series */
+    perDraw?: PerDrawSummary;
     /** Round 72: images kept as recorded because text programs sample them (glyph/digit atlases), and the ones left out */
     textAtlases?: { textures: number[]; programs: number[]; skipped: Array<{ program: number; uniform: string; tex: number; why: string }> };
   };
@@ -1699,6 +1725,10 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
       let rampSummary: RampSummary | null = null;
       /** Round 78: the matrix time tape, for extract.json, extract.md and report/motion.md */
       let matrixSummary: MatrixSummary | null = null;
+      /** Round 81: the per-draw time tape (one measured series per draw), for extract.json and extract.md */
+      let perDrawSummary: PerDrawSummary | null = null;
+      /** Round 81: the recorded moment on the trace's clock, from the ramps that really play (null: each draw finds its own) */
+      let rampAnchor: number | null = null;
       // Round 72: the text atlases kept as recorded, for extract.json and extract.md (Round 70 only logged them)
       let atlasInfo: ReturnType<typeof textAtlasTextures> | null = null;
       // Round 71: --stand-in-grid, or the grid this page's cost run advised (read before the rebuild)
@@ -1911,13 +1941,16 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                   vectors: rawRamps.vectors ? rawRamps.vectors - droppedLive.filter((r) => r.vv?.length).length : undefined,
                 }
               : rawRamps;
+            // Round 81: the ramps' anchor only counts when a ramp survived the feedback filter (a dropped ramp's anchor is that
+            // pass's own sample, not the recording's moment); the per-draw tapes fall back to each draw's own nearest sample
+            rampAnchor = rr.ramps.length ? rr.at : null;
             // Round 67: the trace's sample clock runs past the requested --trace-ms (the page keeps sampling after the loop), so
             // the line names how long the series really ran; and a run with no ramps says so, instead of printing nothing
             const ran = Math.max(0, ...trace.uniforms.map((u) => u.series[u.series.length - 1]?.[0] ?? 0));
             rampSummary = {
               played: rr.ramps.length,
               programs: new Set(rr.ramps.map((r) => r.program)).size,
-              fromS: rr.at != null ? Math.round(rr.at / 100) / 10 : null,
+              fromS: rampAnchor != null ? Math.round(rampAnchor / 100) / 10 : null,
               forS: rr.ramps.length ? Math.round(Math.max(...rr.ramps.map((r) => r.t[r.t.length - 1])) / 100) / 10 : 0,
               traceS: Math.round(ran / 100) / 10,
               leftOut: rr.missedNames,
@@ -1948,6 +1981,51 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
               say(
                 `uniform ramps: ${[...new Set(droppedLive.map((r) => r.uniform))].join(', ')} left to the live feedback pass (it runs every frame on the kit's own targets, so a recorded series would fight it)`,
               );
+            // Round 81: the per-draw time tape. lusion.co's hero drift lives in uniforms set once per draw (`u_selfPositionRadius`,
+            // `u_selfRotation`, `u_nearRotationList`, ...): one value per object, so the per-program ramp above has nothing to
+            // write and the kit held the scored frame. The trace now measures each draw ordinal's own value; every recorded
+            // draw is matched to the series whose value at the recorded moment is nearest, so each object keeps its own motion.
+            {
+              const recordedDraws = (program: number, uniform: string): Array<{ o: number; v: number[] }> | undefined => {
+                const out: Array<{ o: number; v: number[] }> = [];
+                let ord = -1;
+                for (const st of lastSteps) {
+                  if (st.op !== 'draw' || st.material == null) continue;
+                  const m = rb.pipeline.materials[st.material] as { program?: number; uniforms?: Record<string, unknown> } | undefined;
+                  if (m?.program !== program) continue;
+                  ord++;
+                  const v = st.uniforms?.[uniform] ?? m.uniforms?.[uniform];
+                  if (!Array.isArray(v) || !v.every((x) => typeof x === 'number')) continue;
+                  out.push({ o: ord, v: v as number[] });
+                }
+                return out.length ? out : undefined;
+              };
+              const pdRaw = perDrawRampsFromTrace(trace.uniforms, recDoc.snap.programs, recordedDraws, rampAnchor, {});
+              const pd = pdRaw.perDraw.filter((c) => !live.has(c.program));
+              const pdDropped = pdRaw.perDraw.filter((c) => live.has(c.program));
+              perDrawSummary = {
+                channels: pd.length,
+                programs: new Set(pd.map((c) => c.program)).size,
+                draws: pd.reduce((n, c) => n + c.draws.length, 0),
+                components: [...new Set(pd.map((c) => c.k))].sort((a, b) => a - b),
+                fromS: (rampAnchor ?? pdRaw.at) != null ? Math.round(((rampAnchor ?? pdRaw.at) as number) / 100) / 10 : null,
+                forS: pd.length ? Math.round(Math.max(...pd.flatMap((c) => c.draws.map((d) => d.t[d.t.length - 1] ?? 0))) / 100) / 10 : 0,
+                leftOut: pdRaw.leftOut,
+              };
+              if (pd.length) {
+                rb.pipeline.perDraw = pd;
+                say(
+                  `per-draw time tape: ${pd.length} uniform${pd.length === 1 ? '' : 's'} on ${perDrawSummary.programs} program${perDrawSummary.programs === 1 ? '' : 's'}, ${perDrawSummary.draws} draw${perDrawSummary.draws === 1 ? '' : 's'} each with its own measured series (${perDrawSummary.components.map((k) => `vec${k}`).join(', ')}): ${[...new Set(pd.map((c) => c.uniform))].join(', ')} play for ${perDrawSummary.forS} s past the recorded moment`,
+                );
+              } else
+                say(
+                  `per-draw time tape: none (no uniform the trace saw set once per draw was matched in the recording${pdRaw.leftOut.length ? `; left out ${pdRaw.leftOut.join(', ')}: fewer than two recorded draws came near a measured value` : ''})`,
+                );
+              if (pdDropped.length)
+                say(
+                  `per-draw time tape: ${[...new Set(pdDropped.map((c) => c.uniform))].join(', ')} left to the live feedback pass (it runs every frame on the kit's own targets)`,
+                );
+            }
           }
           // Round 78 (P2): the matrix time tape. Round 66's ramps ended with "camera pose and model matrices are recorded per
           // frame (a time tape, next round, carries those)": the trace's whole-matrix series are that tape. The recorded matrix is
@@ -2021,6 +2099,40 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                 say(`matrix time tape: ${mm.missed.join(', ')} left out: the trace never reached the recorded matrix (${traceHint(ranS)})`);
               }
               if (mm.ended.length) say(`matrix time tape: ${mm.ended.join(', ')} stopped moving at the recorded moment: nothing after it to play`);
+            }
+            // Round 81: per-draw matrices. The hero's place on screen is its `modelMatrix`, set once per object; the matrix tape
+            // above leaves that out (its samples jump between objects), so each draw's own matrix becomes a channel numbered
+            // inside its program, anchored on the matrix the recording holds for that draw.
+            if (trace) {
+              const msteps = (rb.pipeline.frames[rb.pipeline.frames.length - 1]?.steps ?? []) as Array<{
+                op?: string;
+                material?: number;
+                model?: number[];
+                uniforms?: Record<string, unknown>;
+              }>;
+              const recordedMatrices = (program: number, uniform: string): Array<{ o: number; m: number[] }> => {
+                const out: Array<{ o: number; m: number[] }> = [];
+                let ord = -1;
+                for (const st of msteps) {
+                  if (st.op !== 'draw' || st.material == null) continue;
+                  const m = rb.pipeline.materials[st.material] as { program?: number; uniforms?: Record<string, unknown> } | undefined;
+                  if (m?.program !== program) continue;
+                  ord++;
+                  const own = uniform === 'modelMatrix' ? st.model : (st.uniforms?.[uniform] ?? m.uniforms?.[uniform]);
+                  if (!Array.isArray(own) || !own.every((x) => typeof x === 'number')) continue;
+                  out.push({ o: ord, m: own as number[] });
+                }
+                return out;
+              };
+              const pdm = perDrawMatricesFromTrace(trace.uniforms, recDoc.snap.programs, recordedMatrices, rampAnchor, {});
+              if (pdm.channels.length) {
+                rb.pipeline.matrixTape = [...(rb.pipeline.matrixTape ?? []), ...pdm.channels];
+                const kinds = [...new Set(pdm.channels.map((c) => c.uniform))];
+                say(
+                  `per-draw matrices: ${pdm.draws} draw${pdm.draws === 1 ? '' : 's'} (${kinds.join(', ')}) each with its own measured matrix series, numbered inside its program and anchored on the recorded matrix`,
+                );
+              } else if (pdm.leftOut.length)
+                say(`per-draw matrices: none (${[...new Set(pdm.leftOut)].join(', ')}: no recorded draw came near a measured matrix)`);
             }
           }
           // Round 64: with --own-assets the stand-ins' arrays go to data.bin, not pipeline.json (packProxies)
@@ -2270,6 +2382,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
               errors: [],
               ...(rampSummary ? { ramps: rampSummary } : {}),
               ...(matrixSummary ? { matrixTape: matrixSummary } : {}),
+              ...(perDrawSummary ? { perDraw: perDrawSummary } : {}),
               ...(atlasInfo ? { textAtlases: atlasInfo } : {}),
             },
             boot: bootInfo(recDoc.boot),
@@ -3274,6 +3387,8 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                   ...(replay.rebuild.ownCost?.length ? { ownCost: replay.rebuild.ownCost } : {}),
                   // Round 68: Round 67 computed this and never wrote it (the projection lists fields one by one)
                   ...(replay.rebuild.ramps ? { ramps: replay.rebuild.ramps } : {}),
+                  ...(replay.rebuild.matrixTape ? { matrixTape: replay.rebuild.matrixTape } : {}),
+                  ...(replay.rebuild.perDraw ? { perDraw: replay.rebuild.perDraw } : {}),
                   ...(replay.rebuild.textAtlases ? { textAtlases: replay.rebuild.textAtlases } : {}),
                 }
               : null,
@@ -3440,6 +3555,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
           animated: channels.animated,
           loops: channels.loops,
           matrices: channels.matrices,
+          perDraw: channels.perDraw,
           feedback: channels.feedback,
           inputs: channels.inputs,
         },
@@ -3472,6 +3588,8 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
     stackLine(stackReport),
     // Round 67: the kit's timeline (uniform ramps), so extract.md shows whether the kit plays or holds one frame
     ...(replay?.rebuild?.ramps ? [rampsText(replay.rebuild.ramps)] : []),
+    ...(replay?.rebuild?.matrixTape ? [matrixText(replay.rebuild.matrixTape)] : []),
+    ...(replay?.rebuild?.perDraw ? [perDrawText(replay.rebuild.perDraw)] : []),
     `tokens: tokens.css, tailwind.preset.js, tokens.json · motion: ${mdoc?.gsap?.tree.length ?? 0} GSAP timelines/tweens, ${mdoc?.gsap?.scrollTriggers.length ?? 0} ScrollTriggers, ${motion?.css?.keyframes.length ?? 0} keyframes · shaders: ${mods.map((m) => m.name).join(', ') || 'none'}`,
     ...(driven.length ? [`uniform drivers from the live trace: ${driven.slice(0, 6).join('; ')}`] : []),
     ...(techniques.length ? [`techniques: ${techniques.map((t) => t.id).join(', ')}`] : []),
@@ -3802,6 +3920,7 @@ function renderExtractMd(o: {
             // Round 68: the kit's timeline in extract.md itself (Round 67 put it in the CLI summary only)
             ...(r.rebuild.ramps ? [`- ${rampsText(r.rebuild.ramps)}`] : []),
             ...(r.rebuild.matrixTape ? [`- ${matrixText(r.rebuild.matrixTape)}`] : []),
+            ...(r.rebuild.perDraw ? [`- ${perDrawText(r.rebuild.perDraw)}`] : []),
             `- ✔ \`report/motion.md\` + \`kit/motion.json\`: every uniform, matrix and channel the kit moves or **holds**, by name and with its source (captured / measured / decoded / glue), so nothing pinned is hidden.`,
             ...(r.rebuild.textAtlases ? [`- ${atlasText(r.rebuild.textAtlases)}`] : []),
           ]

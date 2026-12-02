@@ -42,6 +42,8 @@ export interface MotionChannels {
   feedback: ChannelRow[];
   /** matrix channels on the time tape */
   matrices: ChannelRow[];
+  /** Round 81: uniforms set once per draw, each draw with its own measured series */
+  perDraw: ChannelRow[];
   /** the pointer/scroll/viewport inputs the kit follows */
   inputs: ChannelRow[];
   counts: {
@@ -50,6 +52,7 @@ export interface MotionChannels {
     ramps: number;
     loops: number;
     matrices: number;
+    perDraw: number;
     feedback: number;
     inputs: number;
     tapeFrames: number;
@@ -96,6 +99,8 @@ export function motionChannels(p: PipelineDoc, opts: { site?: string; target?: s
   for (const r of p.ramps ?? []) cover(r.program, r.uniform);
   for (const m of p.inputs ?? []) cover(m.program, m.uniform);
   for (const u of (p.tape?.uniforms ?? []) as Array<{ p: number; n: string }>) cover(u.p, u.n);
+  // Round 81: a per-draw channel covers its uniform on its program: the kit writes each draw's own measured value
+  for (const c of p.perDraw ?? []) cover(c.program, c.uniform);
   for (const b of p.domBoxes ?? []) {
     if (b.xy) cover(b.program, b.xy);
     if (b.wh) cover(b.program, b.wh);
@@ -216,7 +221,7 @@ export function motionChannels(p: PipelineDoc, opts: { site?: string; target?: s
     program: ch.program,
     where: nameOf(materials.findIndex((m) => m.program === ch.program)),
     source: ch.src,
-    detail: `${ch.kind} matrix${ch.cam != null ? ` of camera ${ch.cam}` : ''}${ch.k > 0 ? ` of draw ${ch.k}` : ''} over ${ch.t.length} samples from the recorded moment (${((ch.t[ch.t.length - 1] ?? 0) / 1000).toFixed(1)} s), ${ch.n === 16 ? '4x4' : '3x3'}, fit ${ch.fit}`,
+    detail: `${ch.kind} matrix${ch.cam != null ? ` of camera ${ch.cam}` : ''}${ch.k > 0 ? ` of draw ${ch.k}${ch.pk ? ' in its program' : ''}` : ''} over ${ch.t.length} samples from the recorded moment (${((ch.t[ch.t.length - 1] ?? 0) / 1000).toFixed(1)} s), ${ch.n === 16 ? '4x4' : '3x3'}, fit ${ch.fit}`,
   }));
   const feedback: ChannelRow[] = (p.feedback ?? []).map((f) => ({
     name: `pass ${f.pass} (${f.mode})`,
@@ -235,6 +240,17 @@ export function motionChannels(p: PipelineDoc, opts: { site?: string; target?: s
     source: m.source === 'measured' ? 'measured' : m.source === 'name' ? 'decoded' : 'glue',
     detail: `${m.kind}${m.axis ? ` (${m.axis})` : ''}: value = recorded + ${text(m.scale)} x (live − recorded)`,
   }));
+  // Round 81: the per-draw tape: a uniform set once per object, each draw with its own measured series
+  const perDraw: ChannelRow[] = (p.perDraw ?? []).map((c) => {
+    const end = Math.max(0, ...c.draws.map((d) => d.t[d.t.length - 1] ?? 0));
+    return {
+      name: c.uniform,
+      program: c.program,
+      where: nameOf(materials.findIndex((m) => m.program === c.program)),
+      source: 'measured' as const,
+      detail: `per draw: ${c.draws.length} draw${c.draws.length === 1 ? '' : 's'} (of ${c.draws[c.draws.length - 1].o + 1}) each with its own measured series, ${c.k === 1 ? 'a scalar' : `${c.k} component${c.k === 1 ? '' : 's'}`}, over ${(end / 1000).toFixed(1)} s from the recorded moment; each draw's recorded value is the anchor`,
+    };
+  });
 
   return {
     site: opts.site ?? '',
@@ -245,6 +261,7 @@ export function motionChannels(p: PipelineDoc, opts: { site?: string; target?: s
     loops,
     feedback,
     matrices,
+    perDraw,
     inputs,
     counts: {
       held: held.length,
@@ -252,6 +269,7 @@ export function motionChannels(p: PipelineDoc, opts: { site?: string; target?: s
       ramps: (p.ramps ?? []).length,
       loops: loops.length,
       matrices: matrices.length,
+      perDraw: perDraw.length,
       feedback: feedback.length,
       inputs: inputs.length,
       tapeFrames: p.tape ? p.tape.n : 0,
@@ -268,7 +286,7 @@ export function renderMotionChannelsMd(m: MotionChannels): string {
   L.push('# Motion: what the kit moves and what it holds', '');
   L.push(`- site: ${m.site || '?'}${m.target ? ` · kit: ${m.target}` : ''} · ${m.frames} recorded frame(s)`);
   L.push(
-    `- **${m.counts.held}** held at the scored frame · ${m.counts.clocks} clock(s) · ${m.counts.ramps} ramp(s) (${m.counts.loops} looping) · **${m.counts.matrices}** matrix channel(s) on the time tape · ${m.counts.feedback} live feedback pass(es) · ${m.counts.inputs} live input(s) · pointer tape ${m.counts.tapeFrames} frame(s) · scroll tape ${m.counts.scrollStops} stop(s)`,
+    `- **${m.counts.held}** held at the scored frame · ${m.counts.clocks} clock(s) · ${m.counts.ramps} ramp(s) (${m.counts.loops} looping) · **${m.counts.matrices}** matrix channel(s) on the time tape · ${m.counts.perDraw} per-draw channel(s) · ${m.counts.feedback} live feedback pass(es) · ${m.counts.inputs} live input(s) · pointer tape ${m.counts.tapeFrames} frame(s) · scroll tape ${m.counts.scrollStops} stop(s)`,
   );
   L.push(
     "- every value says where it came from: **captured** (the recording), **measured** (a second load of the page, or computed from samples), **decoded** (the site's own code), **glue** (DEA's wiring).",
@@ -312,6 +330,15 @@ export function renderMotionChannelsMd(m: MotionChannels): string {
     const stuck = m.held.filter((h) => /viewMatrix|projectionMatrix|modelMatrix|modelViewMatrix|normalMatrix/.test(h.name));
     if (stuck.length) L.push('', `Still held (no channel covers them): ${stuck.map((s) => `\`${s.name}\` on program ${s.program}`).join(', ')}`);
   } else L.push('No matrix channel: cameras and model matrices are held at the scored frame (no time series of them was read).');
+  L.push('');
+  L.push(`## Per-draw time tape (${m.perDraw.length})`, '');
+  if (m.perDraw.length) {
+    L.push(
+      "A uniform a site sets once per draw (one value per object: a shape's own position and rotation, its neighbours' lists) carries a different value in every draw, so one series over the program would sweep through every object's value. Each draw ordinal inside its program has its own measured series here, matched to the recorded draw whose value it comes nearest, so every object moves the way the site moved it. A draw the trace did not see there keeps the recorded value.",
+      '',
+    );
+    L.push(...table(m.perDraw));
+  } else L.push('No per-draw channel: a uniform set once per draw keeps the recorded value (the trace matched no draw of it).');
   L.push('');
   L.push(`## Live feedback (${m.feedback.length})`, '');
   if (m.feedback.length) {

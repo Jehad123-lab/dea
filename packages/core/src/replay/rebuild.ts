@@ -173,6 +173,11 @@ export interface PipelineDoc {
    * scored frame's camera
    */
   matrixTape?: import('./matrices.ts').MatrixChannel[];
+  /**
+   * Round 81: uniforms a site sets once per draw (one value per object), each draw with its own measured series
+   * (replay/ramps.ts perDrawRampsFromTrace), played by draw ordinal instead of one value for the whole program
+   */
+  perDraw?: import('./ramps.ts').PerDrawRamp[];
   /** Round 78: the feedback loops read from the recording (replay/feedback.ts), run live on the kit's own render targets */
   feedback?: import('./feedback.ts').FeedbackPass[];
   /**
