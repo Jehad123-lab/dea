@@ -90,7 +90,7 @@ Real reports from these commands are in [`examples/`](examples/).
 | `dea code <url>` | Every script, source maps (original files when published), unpacked bundles, GSAP calls, shaders, listeners, known-vulnerable libraries. |
 | `dea api <url>` | The APIs the page talks to, as OpenAPI 3.1 (`api/openapi.json`) with auth kinds only, never values. |
 | `dea assets <url>` | Every visual asset the page uses: WebGL textures (PNG preview, format, wrap/filter, and which shader sampler draws each), render targets, GLB models, images, KTX2/HDR, video, Lottie, Rive, fonts. Writes `assets/` + `assets.md`. |
-| `dea extract <url> --to react\|vanilla\|framer` | A kit you can use: tokens (`tokens.css`, Tailwind preset, W3C `tokens.json`), motion (`timeline.js`, `keyframes.css`), the first screen's text placed as on the site, shaders as three.js modules with uniform values and drivers from a live trace, the render pipeline, textures by path; then a build check, a visual diff, research and a "Gap → path to result" section. `--section`, `--own-assets`, `--verify-build`, `--reference`, `--library`, `--batch`. |
+| `dea extract <url> [--to auto\|react\|next\|three\|framer]` | A kit you can use: tokens (`tokens.css`, Tailwind preset, W3C `tokens.json`), motion (`timeline.js`, `keyframes.css`), the first screen's text placed as on the site, shaders as three.js modules with uniform values and drivers from a live trace, the render pipeline, textures by path; then a build check, a visual diff, research and a "Gap → path to result" section. `--section`, `--own-assets`, `--verify-build`, `--reference`, `--library`, `--batch`. |
 | `dea stability <url> --runs N` | How much the ORIGINAL site disagrees with itself: the scripted interaction on N fresh loads, with a fixed wait and with phase alignment (the noise floor for any interaction score). |
 | `dea trace <url>` | Live debug: every WebGL call that matters (shader compiles, uniforms with values over time, texture uploads) with the code that made it, what drives each uniform (clock, scroll, pointer, viewport), and breakpoints (`--break uniform:uTime`, `--break texImage2D`, `--break url:main.js:120`) that return the caller's stack and variables. |
 | `dea library add\|list\|search\|use` | Decode once, reuse everywhere: save kits, find them by site, technique, shader, uniform, ease, colour or font, copy one into a new project. |
@@ -388,8 +388,9 @@ a small project that builds:
   the pointer, the viewport). Textures carry the site's wrap and filter; render-target inputs are marked.
 - `pipeline.js`: the render passes of one recorded frame, in order, with each render target's size and type and the
   textures each pass read, so a multi-pass site (simulation → scene → bloom → composite) can be rebuilt in order.
-- A minimal scene for `--to react` (react-three-fiber + Vite), `--to three` (the three.js kit; `vanilla` is the same target)
-  or `--to framer` (a Framer code component). Textures go to `public/textures/`; `--own-assets` writes same-size placeholders.
+- A minimal scene for `--to auto` (the default: the shell the page's own stack evidence picks — three.js, React or
+  Next.js), or name one with `--to react`, `--to three` (the three.js kit; `vanilla` is the same target), `--to next` or
+  `--to framer` (a Framer code component). Textures go to `public/textures/`; `--own-assets` writes same-size placeholders.
 - `runtime/bus.ts`: the one input bus every kit ships, byte for byte. It is the single source of truth for the clock, the
   pointer, the scroll, the viewport size and the live rectangle of each DOM element a WebGL quad is placed from; the
   runner, `components/MotionSection.tsx` and `components/UfxOverlay.tsx` read it instead of listening for their own events.
