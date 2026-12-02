@@ -305,7 +305,7 @@ common(
       'decode a site and write what you can USE: design tokens (CSS, Tailwind, W3C), motion as GSAP and CSS, shaders as three.js modules with a scene for React, vanilla or Framer; then a visual diff with research-and-retry',
     )
     .argument('[url]', 'site to extract')
-    .option('--to <target>', 'react, next, three (vanilla) or framer', 'react')
+    .option('--to <target>', 'auto (default: the shell the stack evidence picks), react, next, three (vanilla) or framer', 'auto')
     .option('--section <selector>', 'keep only motion that touches this CSS selector')
     .option('--own-assets', "placeholders instead of the site's images and large meshes; the kit carries none of the site's recorded bytes")
     .option(
@@ -330,6 +330,7 @@ common(
     .option('--no-recover-assets', 'do not check the saved asset files or fetch back what is missing or corrupt')
     .option('--no-self-check', 'do not run the frame-by-frame self-check after the kit renders')
     .option('--playback', 'run the playback check (site and kit, frame by frame) in a --quick run too; it runs by default in a full run')
+    .option('--no-motion-modes', 'skip the three-mode comparison (idle, pointer, scroll on one shared fixed clock, 16-cell grid)')
     .option('--no-diff', 'skip the visual diff and research loop')
     .option('--rounds <n>', 'research rounds when the rebuild does not match', '3')
     .option('--library <name>', 'save the result in the local library (~/.dea/library)')
@@ -398,6 +399,7 @@ common(
       recoverAssets: boolean;
       selfCheck: boolean;
       playback?: boolean;
+      motionModes: boolean;
       quick?: boolean;
       cache: boolean;
       cacheDir?: string;
@@ -410,9 +412,10 @@ common(
     },
   ) =>
     run(async () => {
-      // `three` is the three.js kit the other commands call `vanilla`: one name for it everywhere (P1)
+      // `three` is the three.js kit the other commands call `vanilla`: one name for it everywhere. `auto` is the default
+      // (P3): the core resolves it from the design run's stack markers before the kit is written.
       const to = flags.to === 'three' ? 'vanilla' : flags.to;
-      if (!['react', 'next', 'vanilla', 'framer'].includes(to)) throw new Error('--to must be react, next, three (vanilla) or framer');
+      if (!['auto', 'react', 'next', 'vanilla', 'framer'].includes(to)) throw new Error('--to must be auto, react, next, three (vanilla) or framer');
       const from = Object.fromEntries(
         (flags.from ?? '')
           .split(',')
@@ -457,7 +460,7 @@ common(
               }
               const r = await extract(u, {
                 ...options(flags),
-                to: to as 'react' | 'next' | 'vanilla' | 'framer',
+                to: to as 'react' | 'next' | 'vanilla' | 'framer' | 'auto',
                 virtualScroll: Boolean(flags.virtualScroll),
                 inputProbe: Boolean(flags.inputProbe),
                 section: flags.section,
@@ -488,6 +491,7 @@ common(
                 recoverAssets: flags.recoverAssets,
                 selfCheck: flags.selfCheck,
                 playback: flags.playback,
+                motionModes: flags.motionModes,
                 noReplay: !flags.replay,
                 maxCaptureMb: Number(flags.maxCaptureMb) || undefined,
                 tapeMb: Number(flags.tapeMb) || undefined,

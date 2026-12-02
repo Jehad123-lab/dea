@@ -15,6 +15,10 @@ export interface ScoreTargets {
   /** (b) the editable rebuild alone */
   rebuildPage?: number;
   rebuildCanvas?: number;
+  /** P3: the kit must move at least this share of the site's motion in the three-mode comparison (a minimum, 0..1) */
+  motionRatio?: number;
+  /** P3: at most this share of the cells the site moved in may be held by the kit (a maximum, 0..1) */
+  heldRatio?: number;
 }
 
 export interface ScoreboardSite {
@@ -25,6 +29,18 @@ export interface ScoreboardSite {
   options?: Record<string, unknown>;
   /** why this site is on the list */
   why?: string;
+  /**
+   * The last three-mode measurement recorded for the site (P3): the numbers, the run they came from and one line of what
+   * they mean. Documentation of a past run, not a target and not a live reading — the live numbers come from the run.
+   */
+  motion?: {
+    measuredAt?: string;
+    runId?: string;
+    grid?: number;
+    clockMs?: number;
+    modes?: Record<string, { ssim?: number; motionRatio?: number | null; held?: number | null; moved?: number }>;
+    read?: string;
+  };
 }
 
 export interface ScoreboardFile {
@@ -48,7 +64,19 @@ export interface RunScores {
   /** (b) the editable three.js rebuild */
   rebuildPage: number | null;
   rebuildCanvas: number | null;
+  /** P3: the three modes' motion scores (idle, pointer, scroll), null when the run took none */
+  motion: Record<string, MotionModeScore> | null;
   error: string | null;
+}
+
+/** One mode's numbers from the 16-cell comparison: similarity, movement, and the cells the kit held. */
+export interface MotionModeScore {
+  ssim?: number;
+  motionRatio?: number | null;
+  heldRatio?: number;
+  held?: number;
+  moved?: number;
+  frames?: number;
 }
 
 /** 'below target (quick)': a --quick run missed a target set for full runs; shown, never a regression */
@@ -66,6 +94,35 @@ export interface ScoreboardRow {
 
 const num = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) ? x : null);
 
+/** The compact mode scores from a run's motion-modes.json (the P3 report's own file), when extract.json carries none. */
+async function readModeFile(dir: string): Promise<Record<string, MotionModeScore> | null> {
+  for (const rel of [join(dir, 'motion-modes.json'), join(dir, 'extract', 'motion-modes.json')]) {
+    const text = await readFile(rel, 'utf8').catch(() => null);
+    if (!text) continue;
+    const r = JSON.parse(text) as {
+      modes?: Array<{
+        mode?: string;
+        frames?: number;
+        grid?: { cellSsim?: number; motionRatio?: number | null; held?: number; moved?: number; heldRatio?: number };
+      }>;
+    };
+    const out: Record<string, MotionModeScore> = {};
+    for (const m of r.modes ?? []) {
+      if (!m.mode) continue;
+      out[m.mode] = {
+        ssim: num(m.grid?.cellSsim) ?? undefined,
+        motionRatio: m.grid?.motionRatio ?? null,
+        held: m.grid?.held,
+        moved: m.grid?.moved,
+        heldRatio: num(m.grid?.heldRatio) ?? undefined,
+        frames: m.frames,
+      };
+    }
+    if (Object.keys(out).length) return out;
+  }
+  return null;
+}
+
 /** The scores of one finished extract run, from its extract.json (run folder or the extract.json path). */
 export async function readRunScores(runDir: string, runId = runDir.split(/[\\/]/).filter(Boolean).pop() ?? runDir): Promise<RunScores> {
   const file = runDir.endsWith('.json') ? runDir : join(runDir, 'extract.json');
@@ -74,8 +131,20 @@ export async function readRunScores(runDir: string, runId = runDir.split(/[\\/]/
     extractedAt?: string;
     quick?: boolean;
     diff?: { final?: number; error?: string; canvas?: { final?: { score?: number } | null } } | null;
-    replay?: { canvas?: number | null; page?: number | null; rebuild?: { canvas?: number | null; page?: number | null } | null } | null;
+    replay?: {
+      canvas?: number | null;
+      page?: number | null;
+      rebuild?: { canvas?: number | null; page?: number | null } | null;
+      motionModes?: { modes?: Record<string, MotionModeScore> } | null;
+    } | null;
   };
+  let modes = e.replay?.motionModes?.modes;
+  if (!modes) {
+    // P3: a run can carry its three-mode comparison as its own file (packages/core/scripts/verify-modes.mts writes it into
+    // the run), so a scoreboard reads the measurement that was actually taken, in either place
+    const fromFile = await readModeFile(runDir.endsWith('.json') ? join(runDir, '..') : runDir).catch(() => null);
+    if (fromFile) modes = fromFile;
+  }
   return {
     url: e.url ?? '',
     runId,
@@ -87,6 +156,7 @@ export async function readRunScores(runDir: string, runId = runDir.split(/[\\/]/
     replayCanvas: num(e.replay?.canvas),
     rebuildPage: num(e.replay?.rebuild?.page),
     rebuildCanvas: num(e.replay?.rebuild?.canvas),
+    motion: modes && typeof modes === 'object' ? modes : null,
     error: e.diff?.error ?? null,
   };
 }
@@ -100,10 +170,11 @@ export function judgeSite(site: ScoreboardSite, scores: RunScores | null, tolera
   for (const metric of Object.keys(targets) as Array<keyof ScoreTargets>) {
     const target = targets[metric];
     if (target == null) continue;
-    const score = scores[metric];
-    if (score == null || score < target - tolerance) misses.push({ metric, target, score });
+    const score = metricValue(scores, metric);
+    // motionRatio is a minimum (the kit must move enough); heldRatio is a maximum (the kit must not hold what the site moves)
+    if (score == null || (metric === 'heldRatio' ? score > target + tolerance : score < target - tolerance)) misses.push({ metric, target, score });
   }
-  const any = [scores.page, scores.canvas, scores.rebuildPage, scores.rebuildCanvas].some((x) => x != null);
+  const any = [scores.page, scores.canvas, scores.rebuildPage, scores.rebuildCanvas].some((x) => x != null) || scores.motion != null;
   const status: RowStatus = misses.length
     ? scores.quick
       ? 'below target (quick)'
@@ -114,6 +185,27 @@ export function judgeSite(site: ScoreboardSite, scores: RunScores | null, tolera
         : 'no score'
       : 'holds';
   return { name, url: site.url, status, scores, targets, misses };
+}
+
+/**
+ * The number a target is judged against. The still scores are read by name; the motion targets are read from the three
+ * modes and judged at their worst: the lowest movement ratio any mode reached, and the largest held share any mode had.
+ * That is the honest reading of a scoreboard target: one mode that holds still is a failure, however the others went.
+ */
+export function metricValue(scores: RunScores, metric: keyof ScoreTargets): number | null {
+  if (metric === 'motionRatio') {
+    const vals = Object.values(scores.motion ?? {})
+      .map((m) => m.motionRatio)
+      .filter((v): v is number => typeof v === 'number');
+    return vals.length ? Math.min(...vals) : null;
+  }
+  if (metric === 'heldRatio') {
+    const vals = Object.values(scores.motion ?? {})
+      .map((m) => m.heldRatio)
+      .filter((v): v is number => typeof v === 'number');
+    return vals.length ? Math.max(...vals) : null;
+  }
+  return scores[metric as 'page' | 'canvas' | 'rebuildPage' | 'rebuildCanvas'] ?? null;
 }
 
 const pct = (x: number | null | undefined): string => (x == null ? 'n/a' : `${Math.round(x * 1000) / 10}%`);
@@ -130,6 +222,26 @@ export function pctPair(score: number | null, target: number): [string, string] 
 }
 const cell = (score: number | null, target: number | undefined): string => (target == null ? pct(score) : `${pct(score)} (target ${pct(target)})`);
 
+/** The cells the kit held, per mode (idle/pointer/scroll), as held of moved: the P3 motion score beside the still ones. */
+export function heldCells(s: RunScores | null): string {
+  const m = s?.motion;
+  if (!m) return 'n/a';
+  const one = (mode: string): string => {
+    const x = m[mode];
+    if (!x) return '–';
+    return x.moved ? `${x.held}/${x.moved}` : '0/0';
+  };
+  return `${one('idle')} · ${one('pointer')} · ${one('scroll')}`;
+}
+
+/** The kit's movement against the site's, at its worst mode (a minimum, matching the motionRatio target). */
+export function motionCell(s: RunScores | null): string {
+  const vals = Object.values(s?.motion ?? {})
+    .map((m) => m.motionRatio)
+    .filter((v): v is number => typeof v === 'number');
+  return vals.length ? pct(Math.min(...vals)) : 'n/a';
+}
+
 export function scoreboardMd(rows: ScoreboardRow[], failures: Record<string, string> = {}): string {
   const out = [
     '# DEA scoreboard',
@@ -137,13 +249,13 @@ export function scoreboardMd(rows: ScoreboardRow[], failures: Record<string, str
     'Scores DEA reached on its reference sites. Kept = what the kit runs; (a) = the capture replay (the recorded frames played',
     'back, ground truth); (b) = the editable three.js rebuild. A score more than the tolerance below its target is a regression.',
     '',
-    '| Site | Status | Kept page | Kept canvas | (a) canvas | (b) page | (b) canvas | Run |',
-    '|---|---|---|---|---|---|---|---|',
+    '| Site | Status | Kept page | Kept canvas | (a) canvas | (b) page | (b) canvas | held i/p/s | kit/site | Run |',
+    '|---|---|---|---|---|---|---|---|---|---|',
   ];
   for (const r of rows) {
     const s = r.scores;
     out.push(
-      `| ${r.name} | ${r.status}${s?.quick ? ' (quick)' : ''} | ${cell(s?.page ?? null, r.targets.page)} | ${cell(s?.canvas ?? null, r.targets.canvas)} | ${pct(s?.replayCanvas)} | ${cell(s?.rebuildPage ?? null, r.targets.rebuildPage)} | ${cell(s?.rebuildCanvas ?? null, r.targets.rebuildCanvas)} | ${s?.runId ?? '-'} |`,
+      `| ${r.name} | ${r.status}${s?.quick ? ' (quick)' : ''} | ${cell(s?.page ?? null, r.targets.page)} | ${cell(s?.canvas ?? null, r.targets.canvas)} | ${pct(s?.replayCanvas)} | ${cell(s?.rebuildPage ?? null, r.targets.rebuildPage)} | ${cell(s?.rebuildCanvas ?? null, r.targets.rebuildCanvas)} | ${heldCells(s)} | ${motionCell(s)} | ${s?.runId ?? '-'} |`,
     );
   }
   const bad = rows.filter((r) => r.status === 'regressed');
@@ -184,8 +296,10 @@ export function parseScoreboardFile(text: string): ScoreboardFile {
   for (const s of f.sites) {
     if (typeof s.url !== 'string' || !/^https?:\/\//.test(s.url)) throw new Error(`every site needs an http(s) url (got ${JSON.stringify(s.url)})`);
     for (const [k, v] of Object.entries(s.targets ?? {}))
-      if (!['page', 'canvas', 'rebuildPage', 'rebuildCanvas'].includes(k) || typeof v !== 'number' || v < 0 || v > 1)
-        throw new Error(`${s.url}: target ${k} must be one of page, canvas, rebuildPage, rebuildCanvas, between 0 and 1`);
+      if (!['page', 'canvas', 'rebuildPage', 'rebuildCanvas', 'motionRatio', 'heldRatio'].includes(k) || typeof v !== 'number' || v < 0 || v > 1)
+        throw new Error(
+          `${s.url}: target ${k} must be one of page, canvas, rebuildPage, rebuildCanvas, motionRatio (a minimum) or heldRatio (a maximum), between 0 and 1`,
+        );
   }
   return f;
 }

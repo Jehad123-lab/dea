@@ -708,6 +708,43 @@ export function chooseStackTarget(hits: StackHit[]): StackTarget {
   };
 }
 
+/**
+ * `--to auto` (the default since P3) and the explicit targets, in the one place both the CLI and extract resolve them.
+ * `auto` reads the stack evidence: `three` → the plain three.js page (`vanilla` to the builder), `react`, `next`, `framer`.
+ * When the evidence is missing or mixed, `chooseStackTarget` marks the pick as needing the user's call; DEA still writes
+ * the closest shell, and the report says it is the closest shell, not the site's stack.
+ */
+export type RequestedTarget = KitTarget | 'auto';
+
+export interface TargetChoice {
+  /** what the kit is built as */
+  target: 'vanilla' | 'react' | 'next' | 'framer';
+  /** true when the shell came from the evidence rather than `--to` */
+  auto: boolean;
+  why: string;
+  /** the evidence is missing or mixed: the shell is the closest fit (chapter 13) */
+  needsYourCall: boolean;
+  /** what the stack evidence picked, before the kit name (`three` for the three.js page) */
+  picked: KitTarget;
+}
+
+/** `three` and `vanilla` are the same kit under two names (the builder calls it `vanilla`). */
+export function kitNameOf(t: KitTarget): 'vanilla' | 'react' | 'next' | 'framer' {
+  return t === 'three' ? 'vanilla' : t;
+}
+
+/** The kit shell a run builds: `--to auto` from the stack evidence, an explicit `--to` as given. */
+export function resolveKitTarget(requested: RequestedTarget | string, hits: StackHit[]): TargetChoice {
+  const r = String(requested ?? 'auto').toLowerCase();
+  if (r === 'auto') {
+    const picked = chooseStackTarget(hits);
+    return { target: kitNameOf(picked.value), auto: true, why: picked.why, needsYourCall: Boolean(picked.needsYourCall), picked: picked.value };
+  }
+  const t = (r === 'three' || r === 'vanilla' ? 'three' : r) as KitTarget;
+  if (!['three', 'react', 'next', 'framer'].includes(t)) throw new Error(`--to must be auto, react, next, three (vanilla) or framer (got ${requested})`);
+  return { target: kitNameOf(t), auto: false, why: `you chose --to ${r}`, needsYourCall: false, picked: t };
+}
+
 /** The kit's three.js revision for a site revision: the editable rebuild needs r170 or newer (generate.ts). */
 export function kitThreeRevision(siteRevision: string | null | undefined, rebuild: boolean): string | null {
   const n = Number(String(siteRevision ?? '').replace(/^r/, ''));

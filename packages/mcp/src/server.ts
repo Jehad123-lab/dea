@@ -223,7 +223,10 @@ export function createServer(opts: ServerOptions = {}): McpServer {
       inputSchema: z.object({
         url,
         browser,
-        to: z.enum(['react', 'vanilla', 'framer']).default('react').describe('Which kind of project to write.'),
+        to: z
+          .enum(['auto', 'react', 'next', 'vanilla', 'three', 'framer'])
+          .default('auto')
+          .describe("Which kind of project to write. auto (the default) picks it from the page's own stack evidence."),
         section: z.string().optional().describe('A CSS selector: keep only motion that touches it.'),
         ownAssets: z
           .boolean()
@@ -257,7 +260,15 @@ export function createServer(opts: ServerOptions = {}): McpServer {
             ),
           ]);
         }
-        const r = await extract(url, { browser, to, section, ownAssets, referenceMs, noDiff: diff === false, verifyBuild });
+        const r = await extract(url, {
+          browser,
+          to: to === 'three' ? 'vanilla' : to,
+          section,
+          ownAssets,
+          referenceMs,
+          noDiff: diff === false,
+          verifyBuild,
+        });
         const ledger = (await readLedger(join(r.dir, 'extract'))) ?? (await readLedger(r.dir));
         const a = ledger ? ledgerAnswer(queryLedger(ledger, { detail: 'full' })) : { result: { error: 'no evidence ledger was written' }, meta: {} };
         return structured('extract', { url, evidence: a.result }, { runId: r.runId, ...a.meta, files: r.out }, [

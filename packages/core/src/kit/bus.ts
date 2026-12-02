@@ -133,7 +133,21 @@ export class InputBus {
   constructor(win: WinLike | null, doc: DocLike | null = null, opts: { ratio?: number } = {}) {
     this.win = win && typeof win.addEventListener === 'function' ? win : null;
     this.doc = doc;
-    this.now = win?.performance?.now ? () => (win.performance as { now(): number }).now() : () => Date.now();
+    // the page's one clock, in order: the shared clock a verification harness installed (P3: window.__deaClock, stepped by
+    // fixed time steps), then performance.now, then Date.now. Read on every frame, so a clock installed after this bus
+    // still owns the time.
+    this.now = () => {
+      const c = (win as unknown as { __deaClock?: { now?: () => number } } | null)?.__deaClock;
+      if (c && typeof c.now === 'function') {
+        try {
+          const v = c.now();
+          if (Number.isFinite(v)) return v;
+        } catch {
+          /* a broken clock never breaks the page: fall through to the browser's own */
+        }
+      }
+      return win?.performance?.now ? (win.performance as { now(): number }).now() : Date.now();
+    };
     this.ms0 = this.now();
     this.ratio = opts.ratio && Number.isFinite(opts.ratio) && opts.ratio > 0 ? opts.ratio : 1;
     this.state = {
