@@ -34,7 +34,7 @@ import {
   textAtlasTextures,
 } from '../replay/graph.ts';
 import { fitInputs, type InputMap, inferInputs, inputsSummary, type ProbeData, type ProbeReport } from '../replay/inputs.ts';
-import { matrixChannelsFromTrace } from '../replay/matrices.ts';
+import { carryAcrossShiftedPasses, matrixChannelsFromTrace } from '../replay/matrices.ts';
 import { compareModes, type MotionModesReport, modeScores, motionModesLine, renderMotionModesMd } from '../replay/modes.ts';
 import { REPLAY_PLAYER } from '../replay/player.ts';
 import { animatedKeys, perDrawMatricesFromTrace, perDrawRampsFromTrace, rampsFromTrace } from '../replay/ramps.ts';
@@ -1033,7 +1033,10 @@ async function referenceFor(
         layout,
         ...(m.env ? { env: m.env } : {}),
         ...(record ? { recording, ...(m.recordingError ? { recordingError: m.recordingError } : {}) } : {}),
-        ...(interact ? { probe, interaction: interaction.length ? interaction : undefined, phase: m.phase ?? null } : {}),
+        // Round 82: a cached capture may carry the probe (it is stored beside the recording); a --quick --input-probe run reuses
+        // it instead of reporting "the probe did not run" while the probe's own file sits in the cache
+        ...(interact || opts.inputProbe ? { probe } : {}),
+        ...(interact ? { interaction: interaction.length ? interaction : undefined, phase: m.phase ?? null } : {}),
         ...(domBoxes ? { domBoxes } : {}),
       };
     } catch {
@@ -2133,6 +2136,26 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                 );
               } else if (pdm.leftOut.length)
                 say(`per-draw matrices: none (${[...new Set(pdm.leftOut)].join(', ')}: no recorded draw came near a measured matrix)`);
+              // Round 82: the same scene in two spaces. A pass that draws the same objects a constant translation away (lusion.co
+              // renders its crosses twice into one depth-tested pass: a far copy and a near copy) must move with its sibling, or
+              // the far copy's stale depth rejects the moved colour and the model tears into shards at any t > 0.
+              if (rb.pipeline.matrixTape?.length) {
+                const carried = carryAcrossShiftedPasses({
+                  channels: rb.pipeline.matrixTape,
+                  frames: rb.pipeline.frames,
+                  materials: rb.pipeline.materials,
+                  cameras: rb.pipeline.cameras,
+                });
+                if (carried.channels.length) rb.pipeline.matrixTape = [...rb.pipeline.matrixTape, ...carried.channels];
+                for (const p of carried.passes)
+                  say(
+                    `matrix tape: program #${p.to} draws the same ${p.draws} object${p.draws === 1 ? '' : 's'} as #${p.from} in frame ${p.frame + 1}, ${p.shift.map((x) => Math.round(x * 1000) / 1000).join('/')} away: its ${carried.channels.filter((c) => c.carriedFrom === p.from && c.program === p.to).length} channel(s) carried, so both copies move together`,
+                  );
+                for (const c of carried.cameras)
+                  say(
+                    `matrix tape: camera ${c.to} is camera ${c.from} seen ${c.shift.map((x) => Math.round(x * 1000) / 1000).join('/')} away (same projection): its view channel carried to every program that draws with it`,
+                  );
+              }
             }
           }
           // Round 64: with --own-assets the stand-ins' arrays go to data.bin, not pipeline.json (packProxies)
