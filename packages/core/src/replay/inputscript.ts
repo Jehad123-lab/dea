@@ -103,8 +103,9 @@ export function inputScript(mode: InputMode, opts: ScriptOptions = {}): InputSte
       const u = plan.shots > 1 ? (i - 1) / (plan.shots - 1) : 0;
       step.pointer = { x: 0.2 + 0.6 * u, y: 0.35 + 0.3 * u };
       step.label = `pointer ${step.pointer.x.toFixed(3)}, ${step.pointer.y.toFixed(3)}`;
-      // the resize lands near the end, so its own frame is compared at the new size on both sides
-      if (i === Math.min(8, plan.shots)) {
+      // the resize lands on the last step: a site that re-inits its renderer on a resize (lusion.co blanks its canvas for a
+      // second) then costs one frame at the end of the mode, not every frame after it
+      if (i === plan.shots) {
         step.resize = { width: o.resizeTo.width, height: o.resizeTo.height };
         step.label += ` + resize to ${o.resizeTo.width}x${o.resizeTo.height}`;
       }
@@ -133,6 +134,10 @@ export interface ScriptRun {
   states: ClockState[];
   /** the viewport when the last step was taken */
   viewport: { width: number; height: number };
+  /** what the page answered after each step: how far it is scrolled, how far it can scroll, and its window height */
+  dom: Array<{ scrollY: number; max: number; innerHeight: number }>;
+  /** the error that stopped the script (a page that closed, a renderer that crashed): the frames before it are kept */
+  crashed?: string;
 }
 
 /**
@@ -148,18 +153,40 @@ export async function runInputScript(
   const viewport = { ...(opts.viewport ?? DEFAULTS.viewport) };
   const pngs: Array<Buffer | null> = [];
   const states: ClockState[] = [];
+  const dom: Array<{ scrollY: number; max: number; innerHeight: number }> = [];
+  let crashed: string | undefined;
   for (const s of steps) {
-    if (s.resize) {
-      viewport.width = s.resize.width;
-      viewport.height = s.resize.height;
-      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    try {
+      if (s.resize) {
+        viewport.width = s.resize.width;
+        viewport.height = s.resize.height;
+        await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      }
+      if (s.pointer) await page.mouse.move(Math.round(s.pointer.x * viewport.width), Math.round(s.pointer.y * viewport.height));
+      if (s.wheel) await page.mouse.wheel(0, s.wheel);
+      states.push(await stepClock(page, opts.plan.ticksPerShot));
+      dom.push(
+        (await page
+          .evaluate(() => {
+            const de = document.documentElement as HTMLElement | null;
+            const body = document.body as HTMLElement | null;
+            const inner = window.innerHeight;
+            const height = Math.max(de?.scrollHeight ?? 0, body?.scrollHeight ?? 0, inner);
+            const scrolled = Math.max(window.scrollY, de?.scrollTop ?? 0, body?.scrollTop ?? 0);
+            return { scrollY: Math.round(scrolled), max: Math.max(0, Math.round(height - inner)), innerHeight: Math.round(inner) };
+          })
+          .catch(() => null)) ?? { scrollY: 0, max: 0, innerHeight: viewport.height },
+      );
+      if (opts.shot !== false) pngs.push(await page.screenshot({ type: 'png', timeout: 30_000 }).catch(() => null));
+    } catch (e) {
+      // a page that closed or crashed mid-script (a software renderer runs out of memory) keeps the frames it gave us
+      crashed = String((e as Error)?.message ?? e)
+        .split('\n')[0]
+        .slice(0, 160);
+      break;
     }
-    if (s.pointer) await page.mouse.move(Math.round(s.pointer.x * viewport.width), Math.round(s.pointer.y * viewport.height));
-    if (s.wheel) await page.mouse.wheel(0, s.wheel);
-    states.push(await stepClock(page, opts.plan.ticksPerShot));
-    if (opts.shot !== false) pngs.push(await page.screenshot({ type: 'png', timeout: 30_000 }).catch(() => null));
   }
-  return { mode: opts.mode, plan: opts.plan, pngs, states, viewport };
+  return { mode: opts.mode, plan: opts.plan, pngs, states, viewport, dom, ...(crashed ? { crashed } : {}) };
 }
 
 /** The inputs the script sent, by kind — the report lists what the page was actually given. */

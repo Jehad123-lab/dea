@@ -50,6 +50,11 @@ export interface UniformTrace {
    * tape like a scalar ramp (replay/matrices.ts). Only matrices whose value changed are kept, at most 1400 samples.
    */
   seriesM?: Array<[number, number[]]>;
+  /**
+   * Round 80: a vector uniform's whole value over time ([ms, 2..64 elements]), so a vec4 the site keeps moving (a shape's
+   * position and rotation, a light) can be played as a ramp like a scalar; only vectors whose value changed are kept.
+   */
+  seriesV?: Array<[number, number[]]>;
   /** Round 66: shaderKey of the program's sources, so a trace uniform finds its program in a recording */
   programKey?: string;
   driver: Driver;
@@ -108,7 +113,7 @@ export const TRACE_INIT_SCRIPT = String.raw`(() => {
         else if (/v$/.test(n)) v = Array.prototype.slice.call(a[1], 0, 16);
         else v = Array.prototype.slice.call(a, 1);
         let u = T.uniforms[key];
-        if (!u) { u = T.uniforms[key] = { p: l.p, n: l.n, fn: n, calls: 0, first: v, last: v, min: Infinity, max: -Infinity, series: [], st: stackNow(), lt: -1e9, mt: -1e9, ms: null }; }
+        if (!u) { u = T.uniforms[key] = { p: l.p, n: l.n, fn: n, calls: 0, first: v, last: v, min: Infinity, max: -Infinity, series: [], st: stackNow(), lt: -1e9, mt: -1e9, vt: -1e9, ms: null, vs: null }; }
         u.calls++; u.last = v;
         const x = +v[0];
         if (x < u.min) u.min = x; if (x > u.max) u.max = x;
@@ -122,6 +127,16 @@ export const TRACE_INIT_SCRIPT = String.raw`(() => {
           if (moved && t - u.mt >= 150 && (u.seriesM ? u.seriesM.length : 0) < 1400) {
             (u.seriesM || (u.seriesM = [])).push([t, v.slice()]);
             u.ms = v.slice(); u.mt = t;
+          }
+        }
+        // Round 80: a vector's whole value over time (a vec4 that drifts), so it can play as a ramp. Capped at 64 components
+        // (a uniform4fv array of 16 vec4s); a uniform the site never changes costs one sample.
+        if (!/Matrix/.test(n) && v.length >= 2 && v.length <= 64) {
+          let movedV = !u.vs || u.vs.length !== v.length;
+          if (!movedV) for (let i = 0; i < v.length; i++) if (v[i] !== u.vs[i]) { movedV = true; break; }
+          if (movedV && t - u.vt >= 150 && (u.seriesV ? u.seriesV.length : 0) < 1400) {
+            (u.seriesV || (u.seriesV = [])).push([t, v.slice()]);
+            u.vs = v.slice(); u.vt = t;
           }
         }
         brk('uniform:' + l.n);
@@ -438,6 +453,10 @@ export async function traceWebGL(url: string, opts: TraceOptions = {}): Promise<
       // Round 78: a matrix uniform's whole value over time, for the matrix time tape
       ...(Array.isArray(u.seriesM) && u.seriesM.length
         ? { seriesM: (u.seriesM as Array<[number, number[]]>).map(([ms, v]) => [Number(ms), (v ?? []).map(Number)] as [number, number[]]) }
+        : {}),
+      // Round 80: a vector uniform's whole value over time, for a vector ramp
+      ...(Array.isArray(u.seriesV) && u.seriesV.length
+        ? { seriesV: (u.seriesV as Array<[number, number[]]>).map(([ms, v]) => [Number(ms), (v ?? []).map(Number)] as [number, number[]]) }
         : {}),
       programKey: keys.get(u.p),
       driver: { kind: 'unknown' },

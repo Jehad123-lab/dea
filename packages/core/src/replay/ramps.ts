@@ -15,7 +15,15 @@ export interface Ramp {
   uniform: string;
   /** ms from the recorded moment (negative: before it) */
   t: number[];
+  /** a scalar ramp's values, one per `t` (empty on a Round 80 vector ramp) */
   v: number[];
+  /**
+   * Round 80: a vector ramp's values, one `k`-component array per `t` (a vec2/vec3/vec4 uniform the trace watched move).
+   * A scalar ramp has no `vv`, and a vector ramp's `v` is empty.
+   */
+  vv?: number[][];
+  /** Round 80: components per sample (2, 3, 4, or the length of a `uniform4fv` array) */
+  k?: number;
   /**
    * Round 78: the measured loop period in ms, when the series repeats. The ramp then plays round and round from the recorded
    * moment instead of reaching its last value and holding there (a pulse, a scan, a breathing glow).
@@ -50,18 +58,51 @@ export function thinSeries(s: Array<[number, number]>, eps: number): Array<[numb
   return s.filter((_, i) => keep[i]);
 }
 
-/** A ramp's value at `ms` from the recorded moment: linear between samples, held before the first; a looping ramp wraps at its measured period after its last sample. */
-export function rampAt(r: Pick<Ramp, 't' | 'v'> & { lp?: number }, msIn: number): number {
-  const { t, v } = r;
-  let ms = msIn;
-  if (!t.length) return 0;
-  // Round 78: a looping ramp never ends: past the last sample it replays the last measured period, so it keeps moving
-  if (r.lp && r.lp > 0 && ms > t[t.length - 1]) {
-    const end = t[t.length - 1];
-    ms = end - r.lp + ((ms - end) % r.lp);
+/**
+ * Round 80: the same thinning for a series of vectors: a sample is kept when a straight line between its neighbours misses
+ * any component by more than `eps`. A vec4 that drifts keeps its shape without shipping every 150 ms sample of it.
+ */
+export function thinSeriesVec(s: Array<[number, number[]]>, eps: number): Array<[number, number[]]> {
+  if (s.length <= 2) return s.slice();
+  const keep = new Uint8Array(s.length);
+  keep[0] = 1;
+  keep[s.length - 1] = 1;
+  const stack: Array<[number, number]> = [[0, s.length - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop() as [number, number];
+    let worst = -1;
+    let at = -1;
+    for (let i = a + 1; i < b; i++) {
+      const w = (s[i][0] - s[a][0]) / (s[b][0] - s[a][0] || 1);
+      let d = 0;
+      for (let c = 0; c < s[i][1].length; c++) {
+        const line = (s[a][1][c] ?? 0) + ((s[b][1][c] ?? 0) - (s[a][1][c] ?? 0)) * w;
+        d = Math.max(d, Math.abs(s[i][1][c] - line));
+      }
+      if (d > worst) {
+        worst = d;
+        at = i;
+      }
+    }
+    if (at >= 0 && worst > eps) {
+      keep[at] = 1;
+      stack.push([a, at], [at, b]);
+    }
   }
-  if (ms <= t[0]) return v[0];
-  if (ms >= t[t.length - 1]) return v[v.length - 1];
+  return s.filter((_, i) => keep[i]);
+}
+
+/** Where a ramp is at `ms` from the recorded moment: the two samples around it and how far between them (0..1). */
+export function rampPose(t: number[], msIn: number, lp?: number): { lo: number; hi: number; w: number; ms: number } {
+  let ms = msIn;
+  if (!t.length) return { lo: 0, hi: 0, w: 0, ms };
+  // Round 78: a looping ramp never ends: past the last sample it replays the last measured period, so it keeps moving
+  if (lp && lp > 0 && ms > t[t.length - 1]) {
+    const end = t[t.length - 1];
+    ms = end - lp + ((ms - end) % lp);
+  }
+  if (ms <= t[0]) return { lo: 0, hi: 0, w: 0, ms };
+  if (ms >= t[t.length - 1]) return { lo: t.length - 1, hi: t.length - 1, w: 0, ms };
   let lo = 0;
   let hi = t.length - 1;
   while (hi - lo > 1) {
@@ -69,8 +110,29 @@ export function rampAt(r: Pick<Ramp, 't' | 'v'> & { lp?: number }, msIn: number)
     if (t[mid] <= ms) lo = mid;
     else hi = mid;
   }
-  const w = (ms - t[lo]) / (t[hi] - t[lo] || 1);
-  return v[lo] + (v[hi] - v[lo]) * w;
+  return { lo, hi, w: (ms - t[lo]) / (t[hi] - t[lo] || 1), ms };
+}
+
+/** A ramp's value at `ms` from the recorded moment: linear between samples, held before the first; a looping ramp wraps at its measured period after its last sample. */
+export function rampAt(r: Pick<Ramp, 't' | 'v'> & { lp?: number }, msIn: number): number {
+  const { v } = r;
+  if (!v.length) return 0;
+  const p = rampPose(r.t, msIn, r.lp);
+  return v[p.lo] + (v[p.hi] - v[p.lo]) * p.w;
+}
+
+/**
+ * Round 80: a vector ramp's value at `ms`, component by component. A vec4 that drifts (a shape's position, a quaternion, a
+ * light) is measured the same way a scalar is: the trace's own samples, interpolated between them.
+ */
+export function rampAtVec(r: Pick<Ramp, 't' | 'vv'> & { lp?: number }, msIn: number): number[] {
+  const vv = r.vv ?? [];
+  if (!vv.length) return [];
+  const p = rampPose(r.t, msIn, r.lp);
+  const a = vv[p.lo];
+  const b = vv[p.hi];
+  if (p.w <= 0 || a === b) return a.slice();
+  return a.map((x, i) => x + ((b[i] ?? x) - x) * p.w);
 }
 
 /**
@@ -134,15 +196,20 @@ const median = (xs: number[]) => {
  * whose series never comes near its recorded value (the trace ended before the recording's moment: a 10 s trace of a 165 s
  * intro) is left out and counted in `missed`.
  */
-/** Round 68: a ramp plays when it runs at least 1 s past the recorded moment, over at least 2 points */
+/**
+ * Round 68: a ramp plays when it runs at least 1 s past the recorded moment. Round 80: one sample past it is enough — a
+ * straight thinned series keeps only its two ends, and the line between them is the whole measured motion.
+ */
 export function rampPlays(t: number[]): boolean {
-  return t.filter((x) => x > 0).length >= 2 && (t[t.length - 1] ?? 0) >= 1000;
+  return t.some((x) => x > 0) && (t[t.length - 1] ?? 0) >= 1000;
 }
 
 export function rampsFromTrace(
-  uniforms: Array<Pick<UniformTrace, 'name' | 'fn' | 'series' | 'driver' | 'programKey' | 'last'>>,
+  uniforms: Array<Pick<UniformTrace, 'name' | 'fn' | 'series' | 'seriesV' | 'driver' | 'programKey' | 'last'>>,
   programs: Array<{ id: number; shaders: Array<{ src: string }> }>,
   recorded: (program: number, uniform: string) => number | undefined,
+  /** Round 80: the recorded whole vector for a uniform (needed for a vector ramp: the anchor and the length to write back) */
+  recordedVec?: (program: number, uniform: string) => number[] | undefined,
 ): {
   ramps: Ramp[];
   at: number | null;
@@ -155,6 +222,8 @@ export function rampsFromTrace(
   endedNames: string[];
   /** Round 78: ramps measured to repeat, with the period each plays at */
   loops?: Array<{ program: number; uniform: string; period: number; r: number }>;
+  /** Round 80: how many of the ramps carry a vector (a vec2/vec3/vec4 uniform the trace watched) */
+  vectors?: number;
 } {
   const byKey = new Map<string, number[]>();
   for (const p of programs) {
@@ -191,17 +260,75 @@ export function rampsFromTrace(
       cand.push({ program, uniform: u.name, s: u.series, near: u.series[best][0] });
     }
   }
-  if (!cand.length) return { ramps: [], at: null, missed, unmatched, missedNames, missedPrograms: missedProgs.size, endedNames: [] };
-  const at = median(cand.map((c) => c.near));
+  // Round 80: vector ramps. lusion.co's hero keeps drifting because its quad uniforms are vec4s (a shape's position and its
+  // rotation, its neighbours' positions), and a `uniform1f`-only ramp could not carry them: the kit held the scored frame
+  // while the site moved. The trace's whole-vector series is measured the same way the scalar one is (an anchor near the
+  // recorded vector, then the samples after it), and the kit writes the components back where the material keeps them.
+  const vecCand: Array<{ program: number; uniform: string; s: Array<[number, number[]]>; near: number }> = [];
+  if (recordedVec) {
+    for (const u of uniforms) {
+      if (u.driver.kind !== 'animated') continue;
+      const sv = u.seriesV;
+      if (!sv || sv.length < 4) continue;
+      const k = sv[0][1].length;
+      if (k < 2 || sv.some(([, v]) => v.length !== k)) continue;
+      const ids = u.programKey ? byKey.get(u.programKey) : undefined;
+      if (!ids?.length) continue; // the scalar pass already counted it as unmatched
+      const spans = Array.from({ length: k }, (_, c) => Math.max(...sv.map(([, v]) => v[c])) - Math.min(...sv.map(([, v]) => v[c])));
+      if (!(spans.reduce((a, b) => a + b, 0) > 1e-6)) continue;
+      for (const program of ids) {
+        const rec = recordedVec(program, u.name);
+        // the whole vector is needed: a `uniform4fv` array the trace cut short cannot be written back over the recorded array
+        if (!rec || rec.length !== k) continue;
+        let best = 0;
+        let bestD = Number.POSITIVE_INFINITY;
+        for (let i = 0; i < sv.length; i++) {
+          let d = 0;
+          for (let c = 0; c < k; c++) d = Math.max(d, Math.abs(sv[i][1][c] - rec[c]) / (spans[c] || 1));
+          if (d < bestD) {
+            bestD = d;
+            best = i;
+          }
+        }
+        if (bestD > 0.02 + 1e-6) {
+          missed++;
+          if (!missedNames.includes(u.name)) missedNames.push(u.name);
+          missedProgs.add(program);
+          continue;
+        }
+        vecCand.push({ program, uniform: u.name, s: sv, near: sv[best][0] });
+      }
+    }
+  }
+  if (!cand.length && !vecCand.length) return { ramps: [], at: null, missed, unmatched, missedNames, missedPrograms: missedProgs.size, endedNames: [] };
+  const at = median([...cand.map((c) => c.near), ...vecCand.map((c) => c.near)]);
   const all: Ramp[] = cand.map((c) => {
     const vs = c.s.map((x) => x[1]);
     const thin = thinSeries(c.s, (Math.max(...vs) - Math.min(...vs)) * 0.002);
     return { program: c.program, uniform: c.uniform, t: thin.map((x) => Math.round(x[0] - at)), v: thin.map((x) => x[1]) };
   });
+  const vecAll: Ramp[] = vecCand.map((c) => {
+    const k = c.s[0][1].length;
+    const spans = Array.from({ length: k }, (_, i) => Math.max(...c.s.map(([, v]) => v[i])) - Math.min(...c.s.map(([, v]) => v[i])));
+    const thin = thinSeriesVec(c.s, Math.max(...spans) * 0.002);
+    return {
+      program: c.program,
+      uniform: c.uniform,
+      t: thin.map((x) => Math.round(x[0] - at)),
+      v: [],
+      vv: thin.map((x) => x[1].slice()),
+      k,
+    };
+  });
   // Round 68: a ramp needs something to play. igloo --quick's only ramp (uIntro) ended AT the recorded moment: it never
   // moved, it only pinned the intro at the trace's last sample (0.9974 against a recorded 1)
   const endedNames: string[] = [];
   const ramps = all.filter((r) => {
+    const ok = rampPlays(r.t);
+    if (!ok && !endedNames.includes(r.uniform)) endedNames.push(r.uniform);
+    return ok;
+  });
+  const vecRamps = vecAll.filter((r) => {
     const ok = rampPlays(r.t);
     if (!ok && !endedNames.includes(r.uniform)) endedNames.push(r.uniform);
     return ok;
@@ -223,7 +350,17 @@ export function rampsFromTrace(
     r.lp = l.period;
     loops.push({ program: r.program, uniform: r.uniform, period: l.period, r: l.r });
   }
-  return { ramps, at: ramps.length ? at : null, missed, unmatched, missedNames, missedPrograms: missedProgs.size, endedNames, loops };
+  return {
+    ramps: [...ramps, ...vecRamps],
+    at: ramps.length || vecRamps.length ? at : null,
+    missed,
+    unmatched,
+    missedNames,
+    missedPrograms: missedProgs.size,
+    endedNames,
+    loops,
+    ...(vecRamps.length ? { vectors: vecRamps.length } : {}),
+  };
 }
 
 /** Round 66: "program|uniform" for every recorded program's uniform the trace saw animate (a tween, not an input) */

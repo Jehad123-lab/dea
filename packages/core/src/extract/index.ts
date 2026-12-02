@@ -323,6 +323,8 @@ export interface RampSummary {
   ended?: string[];
   /** Round 78: ramps measured to repeat, with the period each plays at (ms) */
   loops?: Array<{ uniform: string; period: number }>;
+  /** Round 80: how many of the ramps carry a vector (a vec2/vec3/vec4 uniform the trace watched drift) */
+  vectors?: number;
 }
 
 /** Round 78: the kit's matrix time tape in extract.json */
@@ -433,8 +435,9 @@ export function traceHint(ranS: number): string {
 export function rampsText(r: RampSummary): string {
   const out = `${r.leftOut.length ? `; left out: ${r.leftOut.join(', ')}${r.leftOutPrograms ? ` on ${r.leftOutPrograms} programs` : ''} (${traceHint(r.traceS)})` : ''}${r.ended?.length ? `; the trace ended at the recorded moment for ${r.ended.join(', ')}` : ''}`;
   const loops = r.loops?.length ? `; looping at the measured period: ${r.loops.map((l) => `${l.uniform} (${Math.round(l.period)} ms)`).join(', ')}` : '';
+  const vec = r.vectors ? `, ${r.vectors} of them vector uniforms` : '';
   return r.played
-    ? `timeline: ${r.played} uniform ramps on ${r.programs} programs play ${r.forS} s from the recorded moment (${r.fromS} s on a ${r.traceS} s trace), then hold${loops}${out}`
+    ? `timeline: ${r.played} uniform ramp${r.played === 1 ? '' : 's'}${vec} on ${r.programs} program${r.programs === 1 ? '' : 's'} play ${r.forS} s from the recorded moment (${r.fromS} s on a ${r.traceS} s trace), then hold${loops}${out}`
     : `timeline: none, the kit holds the recorded frame (trace ${r.traceS} s)${out}`;
 }
 
@@ -1880,7 +1883,34 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
               }
               return undefined;
             };
-            const rr = rampsFromTrace(trace.uniforms, recDoc.snap.programs, recorded);
+            // Round 80: the whole vector as recorded, so a vector uniform (a shape's position and rotation) can be played too.
+            // Only when every draw of that program carries the same vector: one uniform set per object (a shape's own position)
+            // is a different value in each draw, and writing one series over all of them would collapse them onto each other.
+            const recordedVector = (program: number, uniform: string): number[] | undefined => {
+              let out: number[] | undefined;
+              for (const st of lastSteps) {
+                if (st.op !== 'draw' || st.material == null) continue;
+                const m = rb.pipeline.materials[st.material] as { program?: number; uniforms?: Record<string, unknown> } | undefined;
+                if (m?.program !== program) continue;
+                const v = st.uniforms?.[uniform] ?? m.uniforms?.[uniform];
+                if (!Array.isArray(v) || v.length < 2 || !v.every((x) => typeof x === 'number')) continue;
+                if (!out) out = v as number[];
+                else if (out.length !== v.length || out.some((x, i) => x !== v[i])) return undefined; // set per draw: not one value
+              }
+              return out;
+            };
+            // Round 80: a live feedback pass (the paint simulation) already runs every frame on the kit's own render targets and
+            // its uniforms follow the live pointer. A recorded series for one of them would fight that loop, so it is not a ramp.
+            const live = new Set<number>((rb.pipeline.feedback ?? []).map((f) => f.program));
+            const rawRamps = rampsFromTrace(trace.uniforms, recDoc.snap.programs, recorded, recordedVector);
+            const droppedLive = rawRamps.ramps.filter((r) => live.has(r.program));
+            const rr = droppedLive.length
+              ? {
+                  ...rawRamps,
+                  ramps: rawRamps.ramps.filter((r) => !live.has(r.program)),
+                  vectors: rawRamps.vectors ? rawRamps.vectors - droppedLive.filter((r) => r.vv?.length).length : undefined,
+                }
+              : rawRamps;
             // Round 67: the trace's sample clock runs past the requested --trace-ms (the page keeps sampling after the loop), so
             // the line names how long the series really ran; and a run with no ramps says so, instead of printing nothing
             const ran = Math.max(0, ...trace.uniforms.map((u) => u.series[u.series.length - 1]?.[0] ?? 0));
@@ -1893,6 +1923,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
               leftOut: rr.missedNames,
               leftOutPrograms: rr.missedPrograms,
               ended: rr.endedNames,
+              ...(rr.vectors ? { vectors: rr.vectors } : {}),
               ...(rr.loops?.length ? { loops: rr.loops.map((l) => ({ uniform: l.uniform, period: l.period })) } : {}),
             };
             if (rr.ramps.length) {
@@ -1912,6 +1943,10 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
             if (rr.missed)
               say(
                 `uniform ramps: ${rr.missedNames.join(', ')} left out on ${rr.missedPrograms} program${rr.missedPrograms === 1 ? '' : 's'}: the trace never reached the recorded value (it ended first; ${traceHint(ran / 1000)})`,
+              );
+            if (droppedLive.length)
+              say(
+                `uniform ramps: ${[...new Set(droppedLive.map((r) => r.uniform))].join(', ')} left to the live feedback pass (it runs every frame on the kit's own targets, so a recorded series would fight it)`,
               );
           }
           // Round 78 (P2): the matrix time tape. Round 66's ramps ended with "camera pose and model matrices are recorded per

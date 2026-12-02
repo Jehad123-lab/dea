@@ -18,11 +18,13 @@ const uIntro = (s: Array<[number, number]>) => ({
 });
 
 describe('Round 68: a ramp must have something to play', () => {
-  it('rampPlays: at least 1 s and 2 points past the recorded moment', () => {
+  it('rampPlays: at least 1 s past the recorded moment, from at least one sample after it', () => {
     expect(rampPlays([-21551, -1000, 0])).toBe(false);
     expect(rampPlays([-1000, 0, 500, 900])).toBe(false);
-    expect(rampPlays([-1000, 0, 1000])).toBe(false);
+    expect(rampPlays([-1000, 0, 1000])).toBe(true);
     expect(rampPlays([-1000, 0, 500, 1000])).toBe(true);
+    // Round 80: a thinned straight series keeps only its two ends, and the line between them is the measured motion
+    expect(rampPlays([-10_000, 10_000])).toBe(true);
   });
   it("igloo --quick's uIntro, which ended at the recorded moment, is dropped and named, not played", () => {
     // the trace rises to 0.9974 on its last sample; the recording holds 1 (within the 2% tolerance)

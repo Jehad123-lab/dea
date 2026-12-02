@@ -932,16 +932,38 @@ export function createRebuild(canvas, data, options = {}) {
   const feedbackPasses = new Set((p.feedback || []).map((f) => f.pass));
   let pointerMoved = false;
   // Round 66: replay/ramps.ts rampAt (linear between samples, held at both ends; Round 78: a looping ramp wraps at its period)
-  const rampAt = (r, msIn) => {
-    const t = r.t, v = r.v;
+  const rampPose = (t, msIn, lp) => {
     let ms = msIn;
-    if (!t.length) return 0;
-    if (r.lp && r.lp > 0 && ms > t[t.length - 1]) { const end = t[t.length - 1]; ms = end - r.lp + ((ms - end) % r.lp); }
-    if (ms <= t[0]) return v[0];
-    if (ms >= t[t.length - 1]) return v[v.length - 1];
+    if (!t.length) return { lo: 0, hi: 0, w: 0 };
+    if (lp && lp > 0 && ms > t[t.length - 1]) { const end = t[t.length - 1]; ms = end - lp + ((ms - end) % lp); }
+    if (ms <= t[0]) return { lo: 0, hi: 0, w: 0 };
+    if (ms >= t[t.length - 1]) return { lo: t.length - 1, hi: t.length - 1, w: 0 };
     let lo = 0, hi = t.length - 1;
     while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (t[mid] <= ms) lo = mid; else hi = mid; }
-    return v[lo] + (v[hi] - v[lo]) * ((ms - t[lo]) / (t[hi] - t[lo] || 1));
+    return { lo, hi, w: (ms - t[lo]) / (t[hi] - t[lo] || 1) };
+  };
+  const rampAt = (r, msIn) => {
+    const v = r.v || [];
+    if (!v.length) return 0;
+    const p = rampPose(r.t, msIn, r.lp);
+    return v[p.lo] + (v[p.hi] - v[p.lo]) * p.w;
+  };
+  // Round 80: a vector ramp (a vec4 that drifts) plays component by component from the trace's own samples
+  const rampAtVec = (r, msIn) => {
+    const vv = r.vv || [];
+    if (!vv.length) return [];
+    const p = rampPose(r.t, msIn, r.lp);
+    const a = vv[p.lo], b = vv[p.hi];
+    if (p.w <= 0 || a === b) return a.slice();
+    return a.map((x, i) => x + (((b[i] == null ? x : b[i]) - x) * p.w));
+  };
+  // write a vector back where the material keeps it: a plain array stays an array, a THREE.Vector2/3/4 gets its components
+  const rampWrite = (u, comps) => {
+    const cur = u.value;
+    if (Array.isArray(cur)) { u.value = comps.slice(); return; }
+    if (cur && typeof cur === 'object' && typeof cur.setComponent === 'function') { for (let i = 0; i < comps.length; i++) cur.setComponent(i, comps[i]); return; }
+    if (cur && typeof cur === 'object' && 'x' in cur) { for (const n of ['x', 'y', 'z', 'w']) { const i = 'xyzw'.indexOf(n); if (i >= 0 && i < comps.length) cur[n] = comps[i]; } return; }
+    u.value = comps.slice();
   };
   const animate = options.animate !== false;
   // P1: the clock is the bus's when the page has one (the same ms the kit's components read), performance.now() otherwise
@@ -961,7 +983,7 @@ export function createRebuild(canvas, data, options = {}) {
     if (animate) for (const c of clocks) if (c.program === m.program && U[c.uniform]) { U[c.uniform].value = c.base + c.rate * (nowMs() - t0); dirty[mi].add(c.uniform); }
     // Round 66: tweened uniforms (pipeline.json "ramps") play from the recorded moment and hold their last value; they win over
     // the steady pin, which holds everything else at the recorded frame
-    if (animate && ramps.length) for (const r of ramps) if (r.program === m.program && U[r.uniform] && typeof U[r.uniform].value === 'number') { U[r.uniform].value = rampAt(r, nowMs() - t0); dirty[mi].add(r.uniform); }
+    if (animate && ramps.length) for (const r of ramps) if (r.program === m.program && U[r.uniform]) { if (r.vv && r.vv.length) { rampWrite(U[r.uniform], rampAtVec(r, nowMs() - t0)); dirty[mi].add(r.uniform); } else if (typeof U[r.uniform].value === 'number') { U[r.uniform].value = rampAt(r, nowMs() - t0); dirty[mi].add(r.uniform); } }
     if (animate) applyInputs(m.program, U, dirty[mi]);
     // Round 78: a feedback loop's pointer uniforms follow the live pointer (the splat lands where the mouse is, not where the
     // tape went). Its simulation passes already run every frame on the live render targets; this is the input they read.
