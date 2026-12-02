@@ -221,7 +221,7 @@ export function motionChannels(p: PipelineDoc, opts: { site?: string; target?: s
     program: ch.program,
     where: nameOf(materials.findIndex((m) => m.program === ch.program)),
     source: ch.src,
-    detail: `${ch.kind} matrix${ch.cam != null ? ` of camera ${ch.cam}` : ''}${ch.k > 0 ? ` of draw ${ch.k}${ch.pk ? ' in its program' : ''}` : ''} over ${ch.t.length} samples from the recorded moment (${((ch.t[ch.t.length - 1] ?? 0) / 1000).toFixed(1)} s), ${ch.n === 16 ? '4x4' : '3x3'}, fit ${ch.fit}`,
+    detail: `${ch.kind} matrix${ch.cam != null ? ` of camera ${ch.cam}` : ''}${ch.k > 0 ? ` of draw ${ch.k}${ch.pk ? ' in its program' : ''}` : ''} over ${ch.t.length} samples from the recorded moment (${((ch.t[ch.t.length - 1] ?? 0) / 1000).toFixed(1)} s), ${ch.n === 16 ? '4x4' : '3x3'}, fit ${ch.fit}${ch.carriedFrom != null ? `; the same ${ch.kind === 'view' ? 'camera' : 'object'} as program #${ch.carriedFrom}, which draws it in a space one translation away: carried so both move together` : ''}`,
   }));
   const feedback: ChannelRow[] = (p.feedback ?? []).map((f) => ({
     name: `pass ${f.pass} (${f.mode})`,

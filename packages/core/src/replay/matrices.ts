@@ -60,6 +60,12 @@ export interface MatrixChannel {
   material?: number;
   /** how close the nearest sample came to the recorded matrix, 0..1 */
   fit: number;
+  /**
+   * Round 82: the program this channel was measured on, when the channel plays it on another program's draws too (a pass that
+   * renders the same objects in a space shifted by one translation). The values are still that owner's measured series; only
+   * the wiring is DEA's, so the report can say where it came from.
+   */
+  carriedFrom?: number;
 }
 
 /**
@@ -495,6 +501,201 @@ export function matrixChannelsFromFrames(
     out.push(ch);
   }
   return out;
+}
+
+/** a 4x4 that only moves: the translation (x, y, z) as a GL matrix */
+export function translationMatrix(v: number[]): number[] {
+  return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, v[0], v[1], v[2], 1];
+}
+
+/**
+ * `a × inverse(b)` when that is a pure translation (no turn, no scale), as the vector it moves by; null otherwise.
+ * lusion.co renders its crosses twice into one depth-tested pass, the two copies a constant distance apart (the site's
+ * camera-relative trick), so the matrix that takes one copy's space to the other's is exactly a translation.
+ */
+export function pureShiftOf(a: number[], b: number[]): number[] | null {
+  if (a.length !== 16 || b.length !== 16) return null;
+  const ib = matInverse(b, 16);
+  if (!ib) return null;
+  const m = matMul(a, ib, 16);
+  if (!Number.isFinite(m[12]) || !Number.isFinite(m[13]) || !Number.isFinite(m[14])) return null;
+  for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) if (Math.abs(m[c * 4 + r] - (c === r ? 1 : 0)) > 2e-3) return null;
+  if (Math.abs(m[15] - 1) > 2e-3) return null;
+  return [m[12], m[13], m[14]];
+}
+
+/** the 3x3 block of an affine 4x4, rounded so two drawings of one object compare equal despite float noise */
+const rotKey = (m: number[]): string => [0, 1, 2, 4, 5, 6, 8, 9, 10].map((i) => Math.round(m[i] * 1000) / 1000).join(',');
+
+/** one draw of a recorded frame, as the carry step needs it */
+interface RecordedDraw {
+  program: number;
+  cam: number | null;
+  model: number[] | null;
+  /** the draw's ordinal inside its program (the runner's step._pord) */
+  pord: number;
+}
+
+/** a program pair of one frame that draws the same objects a constant distance apart */
+export interface ShiftedPassPair {
+  frame: number;
+  from: number;
+  to: number;
+  draws: number;
+  shift: number[];
+}
+
+/** a camera pair that is one camera seen in two spaces */
+export interface ShiftedCameraPair {
+  from: number;
+  to: number;
+  shift: number[];
+}
+
+export interface CarriedChannels {
+  channels: MatrixChannel[];
+  passes: ShiftedPassPair[];
+  cameras: ShiftedCameraPair[];
+}
+
+/**
+ * Round 82: the same scene in two spaces. lusion.co draws its 22 crosses twice per frame in one depth-tested pass: a far copy
+ * (program #85, camera 0) and a near copy (program #87, camera 1), a constant pure-z translation apart (objects +22.576,
+ * camera −22.576). Round 81's tape moved the near copy's camera and draws and left the far copy at the recorded frame, so the
+ * far copy's stale depth rejected the moved colour and the crosses tore into flat shards at any t > 0.
+ *
+ * A measured channel is therefore carried to the sibling owner: when two programs of one frame draw the same objects — the
+ * recorded 3x3 blocks equal and every pair's translation difference one common vector (22 of 22 pairs at 0/0/22.576 on
+ * lusion.co) — each channel of one is copied onto the other's draw ordinal with `corr' = shift × corr`, so both copies move by
+ * the same motion and the depth buffer stays true. A camera pair whose recorded views differ by one pure translation and agree
+ * on the projection is one camera seen in both spaces: its view channel is copied under every program that draws with the
+ * sibling camera. Nothing is invented: the shift comes from the recording, a pair that is not one clean offset is left alone,
+ * and an owner with its own measured channel keeps it. The kit looks a channel up by the step's own program, so the copy
+ * carries that program.
+ */
+export function carryAcrossShiftedPasses(input: {
+  channels: MatrixChannel[];
+  frames: Array<{ steps: Array<{ op?: string; material?: number; camera?: number | null; model?: number[] | null }> }>;
+  materials: Array<{ program?: number }>;
+  cameras: Array<{ view?: number[]; projection?: number[] }>;
+}): CarriedChannels {
+  const { channels, frames, materials, cameras } = input;
+  const extra: MatrixChannel[] = [];
+  const passes: ShiftedPassPair[] = [];
+  const camPairs: ShiftedCameraPair[] = [];
+  const alpha = 5e-3;
+  const drawsOf = frames.map((fr) => {
+    const out: RecordedDraw[] = [];
+    const per = new Map<number, number>();
+    for (const s of fr.steps) {
+      if (s.op !== 'draw' || s.material == null) continue;
+      const program = materials[s.material]?.program;
+      if (program == null) continue;
+      const pord = per.get(program) ?? 0;
+      per.set(program, pord + 1);
+      out.push({ program, cam: s.camera ?? null, model: s.model && s.model.length === 16 ? s.model : null, pord });
+    }
+    return out;
+  });
+  // which programs draw with each camera: a view channel is looked up by the step's own program
+  const progsOfCam = new Map<number, Set<number>>();
+  for (const ds of drawsOf)
+    for (const d of ds)
+      if (d.cam != null) {
+        if (!progsOfCam.has(d.cam)) progsOfCam.set(d.cam, new Set());
+        progsOfCam.get(d.cam)?.add(d.program);
+      }
+
+  // 1. one camera in two spaces: the same projection, the views one pure translation apart
+  // an owner that already has a channel of its own keeps it: a measured series wins over a carried copy. A per-draw owner is
+  // recognised by its own ordinal (`pk`), never by a frame ordinal a captured channel happens to carry.
+  const has = (ch: MatrixChannel) =>
+    channels.some((x) => {
+      if (x.program !== ch.program || x.uniform !== ch.uniform || x.kind !== ch.kind) return false;
+      if (ch.pk) return x.pk === true && x.k === ch.k;
+      if (ch.kind === 'view') return x.cam === ch.cam;
+      return x.k === ch.k;
+    });
+  for (let i = 0; i < cameras.length; i++)
+    for (let j = 0; j < i; j++) {
+      const a = cameras[i];
+      const b = cameras[j];
+      if (!a?.view || !b?.view || !a.projection || !b.projection) continue;
+      if (a.projection.length !== b.projection.length) continue;
+      if (a.projection.some((x, n) => Math.abs(x - (b.projection as number[])[n]) > 1e-6)) continue;
+      const shift = pureShiftOf(a.view, b.view);
+      if (!shift || len(shift) < 1e-3) continue;
+      camPairs.push({ from: j, to: i, shift });
+      for (const [from, to, d] of [
+        [j, i, shift],
+        [i, j, shift.map((x) => -x)],
+      ] as const) {
+        for (const ch of channels) {
+          if (ch.kind !== 'view' || ch.cam !== from) continue;
+          for (const program of progsOfCam.get(to) ?? []) {
+            const copy: MatrixChannel = { ...ch, program, cam: to, corr: matMul(translationMatrix(d), ch.corr, 16), carriedFrom: from };
+            if (has(copy) || extra.some((x) => x.program === copy.program && x.uniform === copy.uniform && x.cam === copy.cam)) continue;
+            extra.push(copy);
+          }
+        }
+      }
+    }
+
+  // 2. the same object in another program of the same frame: equal 3x3 blocks and one common offset
+  for (let fi = drawsOf.length - 1; fi >= 0; fi--) {
+    const ds = drawsOf[fi];
+    const byProg = new Map<number, RecordedDraw[]>();
+    for (const d of ds)
+      if (d.model) {
+        if (!byProg.has(d.program)) byProg.set(d.program, []);
+        byProg.get(d.program)?.push(d);
+      }
+    const progs = [...byProg.keys()];
+    for (const from of progs) {
+      const src = byProg.get(from) as RecordedDraw[];
+      if (!src.length) continue;
+      const rots = src.map((d) => rotKey(d.model as number[]));
+      if (new Set(rots).size !== rots.length) continue; // two objects in one frame cannot be told apart by their turn
+      for (const to of progs) {
+        if (to === from) continue;
+        const dst = byProg.get(to) as RecordedDraw[];
+        if (dst.length !== src.length) continue;
+        const map = new Map<number, { pord: number; shift: number[] }>();
+        let ok = true;
+        for (const d of src) {
+          const k = rotKey(d.model as number[]);
+          const hit = dst.filter((x) => rotKey(x.model as number[]) === k);
+          if (hit.length !== 1) {
+            ok = false;
+            break;
+          }
+          // the matrix that takes the drawing in this space to the other one's: other x inverse(this)
+          const shift = pureShiftOf(hit[0].model as number[], d.model as number[]);
+          if (!shift) {
+            ok = false;
+            break;
+          }
+          map.set(d.pord, { pord: hit[0].pord, shift });
+        }
+        if (!ok) continue;
+        const shifts = [...map.values()].map((m) => m.shift);
+        const one = shifts.every((s) => s.every((x, n) => Math.abs(x - shifts[0][n]) <= alpha * Math.max(1, Math.abs(shifts[0][n]))));
+        if (!one || len(shifts[0]) < 1e-3) continue;
+        passes.push({ frame: fi, from, to, draws: src.length, shift: shifts[0] });
+        const T = translationMatrix(shifts[0]);
+        for (const ch of channels) {
+          if (!ch.pk || ch.program !== from || (ch.kind !== 'model' && ch.kind !== 'modelview')) continue;
+          const m = map.get(ch.k);
+          if (!m) continue;
+          const copy: MatrixChannel = { ...ch, program: to, k: m.pord, corr: matMul(T, ch.corr, 16), carriedFrom: from };
+          if (has(copy) || extra.some((x) => x.pk && x.program === copy.program && x.k === copy.k && x.uniform === copy.uniform)) continue;
+          extra.push(copy);
+        }
+        break;
+      }
+    }
+  }
+  return { channels: extra, passes, cameras: camPairs };
 }
 
 /**
