@@ -306,6 +306,14 @@ export function inputsMd(o: InputsReportInput): string {
     L.push(
       `(pointer ${o.probe.exercised.pointer ? '✔' : '✖ not exercised'}, scroll ${o.probe.exercised.scroll ? '✔' : '✖ not exercised'}, resize ${o.probe.exercised.resize ? '✔' : '✖ not exercised'}).`,
     );
+    // Round 82: a probe that stopped early did not check its own fits out of sample, so nothing it fitted is wired; say where it
+    // stopped and what that costs, rather than leaving a table of high |r| values that the kit does not use
+    const reached = o.probe.reached ?? [];
+    const missing = ['control', 'sweep2', 'scroll', 'resize'].filter((n) => !reached.includes(n));
+    if (reached.length && missing.length)
+      L.push(
+        `**stopped early**: the probe reached ${reached.join(' → ')} only, so ${missing.join(', ')} never ran. A fit it could not check out of sample is not a measurement, so no uniform is wired to the pointer or the scroll from this probe — the kit keeps the recorded values. A run with more frames (a real graphics card, or a longer probe budget) completes it.`,
+      );
     L.push('Every uniform that moved is listed, including the ones under the |r| ≥ 0.9 bar, with the best |r| any easing reached.');
     L.push('');
     L.push('| program | uniform | component | moved by | best \\|r\\| | against | easing | in the kit |');

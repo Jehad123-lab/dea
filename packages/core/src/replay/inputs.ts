@@ -63,6 +63,12 @@ export interface ProbeReport {
    * instead of absent.
    */
   scanned?: ScannedInput[];
+  /**
+   * Round 82: the probe phases that ran (rest, sweep1, control, sweep2, scroll, resize). A probe that ran out of its budget
+   * early has no control or second sweep, so nothing it fitted can be checked out of sample, and the report says where it
+   * stopped instead of presenting the fits as measurements.
+   */
+  reached?: string[];
 }
 
 /** one row of the probe's table: a uniform that moved, and what it came nearest to following */
@@ -306,7 +312,11 @@ export function holdsOutOfSample(phase: Array<string | null>, X: number[], Y: nu
   const train = idx(['sweep1']);
   const valid = idx(['sweep2']);
   const control = idx(['control']);
-  if (train.length < 8 || valid.length < 6) return true; // too few frames to tell: the older guards decide
+  if (train.length < 8) return true; // too few frames to tell: the older guards decide
+  // Round 82: a fit on the training sweep with nothing to check it against is not a measurement. A probe that ran out of
+  // budget inside its first sweep used to pass every uniform that drifted with time, wired to the pointer at |r| ≈ 0.99
+  // (lusion.co: 18 of them, while the probe itself said the pointer was never exercised).
+  if (valid.length < 6) return false;
   const f = lsq3(
     train.map((i) => X[i]),
     train.map((i) => Y[i]),
@@ -575,7 +585,7 @@ export function fitInputs(probe: ProbeData, opts: { minR?: number } = {}): Probe
     scroll: span(sig.scroll) > 100,
     resize: span(sig.width) > 50,
   };
-  const candidates: Array<{ kind: InputKind; axis?: InputMap['axis']; s: number[] }> = [
+  const all: Array<{ kind: InputKind; axis?: InputMap['axis']; s: number[] }> = [
     { kind: 'pointer', axis: 'x', s: sig.px },
     { kind: 'pointer', axis: 'y', s: sig.py },
     { kind: 'pointer-velocity', axis: 'x', s: vel(sig.px) },
@@ -585,6 +595,15 @@ export function fitInputs(probe: ProbeData, opts: { minR?: number } = {}): Probe
     { kind: 'viewport', axis: 'height', s: sig.height },
     { kind: 'viewport', axis: 'aspect', s: sig.aspect },
   ];
+  // Round 82: only an input the probe actually moved can explain a value. A signal that never moved (the pointer's y axis, the
+  // scroll, the window) correlates with nothing real, and offering it anyway lets a drifting uniform be fitted to it.
+  const candidates = all.filter((c) =>
+    c.kind === 'pointer' || c.kind === 'pointer-velocity'
+      ? span(c.axis === 'y' ? sig.py : sig.px) > 0.3
+      : c.kind === 'scroll'
+        ? exercised.scroll
+        : exercised.resize,
+  );
   const inputs: InputMap[] = [];
   const unexplained: string[] = [];
   const scanned: ScannedInput[] = [];
@@ -739,7 +758,14 @@ export function fitInputs(probe: ProbeData, opts: { minR?: number } = {}): Probe
       }
     }
   }
-  return { inputs, frames: env.length, exercised, unexplained, scanned };
+  return {
+    inputs,
+    frames: env.length,
+    exercised,
+    unexplained,
+    scanned,
+    ...(probe.phases?.length ? { reached: probe.phases.map(([n]) => n) } : {}),
+  };
 }
 
 const POINTER = /mouse|pointer|cursor|touch/i;
