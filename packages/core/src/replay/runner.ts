@@ -666,6 +666,18 @@ export function createRebuild(canvas, data, options = {}) {
     matIn.get(ord).items.push({ name: m.uniform.slice(0, h), m });
   }
   for (const fr of p.frames) { let n = 0; for (const s of fr.steps) if (s.op === 'draw') s._ord = n++; }
+  // Round 81: the draw's ordinal inside its own program (a per-draw uniform is numbered per program, so another program drawing
+  // in between does not shift it)
+  for (const fr of p.frames) {
+    const pm = new Map();
+    for (const s of fr.steps) {
+      if (s.op !== 'draw') continue;
+      const pr = p.materials[s.material] ? p.materials[s.material].program : -1;
+      const o = pm.get(pr) || 0;
+      s._pord = o;
+      pm.set(pr, o + 1);
+    }
+  }
   // A matrix moved component by component is no rotation any more (a column gets longer, two columns lean on each other)
   // and the object shears, flips or vanishes. After the inputs have moved a matrix its 3x3 block is made orthogonal again,
   // each column keeping the length it had in the recording, so what a fit can do to it is turn and slide it.
@@ -770,7 +782,8 @@ export function createRebuild(canvas, data, options = {}) {
         cam.projectionMatrix.fromArray(v);
         cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
       } else if (ch.kind === 'model' || ch.kind === 'modelview') {
-        if (ch.k !== -1 && ch.k !== step._ord) continue;
+        // Round 81: a per-draw channel is numbered inside its program (another program drawing in between does not shift it)
+        if (ch.k !== -1 && (ch.pk ? ch.k !== step._pord : ch.k !== step._ord)) continue;
         obj.matrixWorld.fromArray(v);
         obj.matrix.copy(obj.matrixWorld);
       } else {
@@ -927,6 +940,13 @@ export function createRebuild(canvas, data, options = {}) {
     s.add(ch.uniform);
     tapeCover.set(ch.program, s);
   }
+  // Round 81: per-draw channels (a uniform set once per object): each program's draws, each with its own measured series
+  const perDraw = p.perDraw || [];
+  const perDrawOf = new Map();
+  for (const c of perDraw) {
+    if (!perDrawOf.has(c.program)) perDrawOf.set(c.program, []);
+    perDrawOf.get(c.program).push(c);
+  }
   // Round 78: a feedback loop (a paint simulation) runs live on the live render targets; its pointer uniforms follow the live
   // pointer instead of the recorded tape, and until the pointer has moved the recorded values stay (the picture DEA scored)
   const feedbackPasses = new Set((p.feedback || []).map((f) => f.pass));
@@ -954,6 +974,18 @@ export function createRebuild(canvas, data, options = {}) {
     if (!vv.length) return [];
     const p = rampPose(r.t, msIn, r.lp);
     const a = vv[p.lo], b = vv[p.hi];
+    if (p.w <= 0 || a === b) return a.slice();
+    return a.map((x, i) => x + (((b[i] == null ? x : b[i]) - x) * p.w));
+  };
+  // Round 81: a per-draw channel at ms for the draw numbered o inside its program. Null when this draw was not recorded
+  // (the kit draws something the trace did not see there): it keeps the recorded value instead of another object's.
+  const perDrawAt = (c, o, msIn) => {
+    let d = null;
+    for (const x of c.draws) if (x.o === o) { d = x; break; }
+    if (!d) return null;
+    const p = rampPose(d.t, msIn);
+    const a = d.vv[p.lo], b = d.vv[p.hi];
+    if (!a) return null;
     if (p.w <= 0 || a === b) return a.slice();
     return a.map((x, i) => x + (((b[i] == null ? x : b[i]) - x) * p.w));
   };
@@ -991,6 +1023,26 @@ export function createRebuild(canvas, data, options = {}) {
     // P1: a DOM quad's rectangle is read from its element (through the bus) every frame it draws, not replayed from the moment
     // it was recorded: scroll the page and the twin follows the element it belongs to
     if (animate && boxes.length) for (const b of boxes) if (b.material === mi && boxFrame(b, U)) for (const n of b.xy && b.wh ? [b.xy, b.wh] : Object.keys(U)) dirty[mi].add(n);
+    // Round 81: the per-draw time tape. A uniform the site sets once per object (a shape's position and rotation, its
+    // neighbours' lists) is written with this draw's own measured value, found by the draw's ordinal inside its program; the
+    // recorded moment is exact and only what came after it moves. A live feedback pass keeps its own loop (nothing is written
+    // over it), and with animate off nothing moves at all.
+    if (animate && perDraw.length && step._pord != null && !feedbackPasses.has(step.pass)) {
+      const list = perDrawOf.get(m.program);
+      if (list) {
+        const ms = nowMs() - t0;
+        for (const c of list) {
+          const u = U[c.uniform];
+          if (!u) continue;
+          const v = perDrawAt(c, step._pord, ms);
+          if (!v) continue;
+          if (Array.isArray(u.value)) u.value = v.slice();
+          else if (v.length === 1 && typeof u.value === 'number') u.value = v[0];
+          else rampWrite(u, v);
+          dirty[mi].add(c.uniform);
+        }
+      }
+    }
     const obj = objectOf(step);
     if (animate) applyMatrices(step, obj, U, dirty[mi]);
     if (animate) applyMatrixTape(step, obj, U, dirty[mi]);

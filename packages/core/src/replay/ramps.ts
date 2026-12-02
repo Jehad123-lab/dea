@@ -8,6 +8,7 @@
  * recorded per frame (a time tape, next round, carries those).
  */
 import { shaderKey, type UniformTrace } from '../debug/trace.ts';
+import { blendMatrix, type MatrixChannel, matInverse, matMul } from './matrices.ts';
 
 export interface Ramp {
   /** the recording's program id */
@@ -136,6 +137,316 @@ export function rampAtVec(r: Pick<Ramp, 't' | 'vv'> & { lp?: number }, msIn: num
 }
 
 /**
+ * Round 81: a per-draw channel. A uniform a site sets once per object carries one value per draw of its program, so one series
+ * over the program jumps between objects. Each draw ordinal of the program (its own number inside the frame) keeps its own
+ * measured series, anchored on the value the recording holds for that draw: at the recorded moment the kit shows exactly the
+ * recorded value, and after it each object moves the way the trace saw that object move.
+ */
+export interface PerDrawRamp {
+  /** the recording's program id */
+  program: number;
+  uniform: string;
+  /** components per value (1 for a scalar, 4 for a vec4, 92 for a list of 23 vec4s) */
+  k: number;
+  /** one series per draw of the program (the drawing's ordinal inside the program, in a frame) */
+  draws: Array<{ o: number; t: number[]; vv: number[][] }>;
+}
+
+/**
+ * Where a per-draw channel is at `ms` for draw ordinal `o`: linear between samples, held at both ends. Null when this draw was
+ * not recorded (the kit draws something the trace did not see there), so the draw keeps the recorded value instead of another
+ * object's.
+ */
+export function perDrawAt(c: Pick<PerDrawRamp, 'draws'>, o: number, msIn: number): number[] | null {
+  const d = c.draws.find((x) => x.o === o);
+  if (!d) return null;
+  const vv = d.vv;
+  if (!vv.length) return null;
+  const p = rampPose(d.t, msIn);
+  const a = vv[p.lo];
+  const b = vv[p.hi];
+  if (!a) return null;
+  if (p.w <= 0 || a === b) return a.slice();
+  return a.map((x, i) => x + ((b[i] ?? x) - x) * p.w);
+}
+
+const maxAbsDiff = (a: number[], b: number[]): number => {
+  if (a.length !== b.length) return Number.POSITIVE_INFINITY;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d = Math.max(d, Math.abs(a[i] - b[i]));
+  return d;
+};
+
+/** a rotation is the same rotation negated (q and -q), so two quaternions are compared as rotations, not as numbers */
+const isQuat = (v: number[]): boolean => v.length === 4 && Math.abs(Math.hypot(v[0], v[1], v[2], v[3]) - 1) < 0.1;
+const objDiff = (a: number[], b: number[]): number => {
+  const d = maxAbsDiff(a, b);
+  if (!Number.isFinite(d) || !isQuat(a) || !isQuat(b)) return d;
+  let m = 0;
+  for (let i = 0; i < 4; i++) m = Math.max(m, Math.abs(a[i] + b[i]));
+  return Math.min(d, m);
+};
+
+/** the sample nearest `ms` */
+const nearestIndex = (s: Array<[number, number[]]>, ms: number): number => {
+  let best = 0;
+  for (let i = 1; i < s.length; i++) if (Math.abs(s[i][0] - ms) < Math.abs(s[best][0] - ms)) best = i;
+  return best;
+};
+
+/**
+ * Round 81: per-draw channels from a trace of another load of the page. A uniform the trace saw set once per draw (trace.ts
+ * `tracks`: one series per object, followed by value because a site that sorts its draws moves objects between draw ordinals)
+ * finds its program by shaderKey and its recorded values from the scored frame's draws. Each recorded draw is matched to the
+ * object whose value at the recorded moment is nearest, so a scene that added, lost or reordered objects still pairs each draw
+ * with its own motion (an ordinal cannot: the order differs between frames, and between two loads). Unmatched draws keep the
+ * recorded value; a value is never invented.
+ */
+export function perDrawRampsFromTrace(
+  uniforms: Array<Pick<UniformTrace, 'name' | 'fn' | 'tracks' | 'programKey'>>,
+  programs: Array<{ id: number; shaders: Array<{ src: string }> }>,
+  recorded: (program: number, uniform: string) => Array<{ o: number; v: number[] }> | undefined,
+  atIn: number | null,
+  opts: { tol?: number; maxPoints?: number; budget?: number } = {},
+): {
+  perDraw: PerDrawRamp[];
+  /** the recorded moment on the trace's clock (median over the matched draws), or null */
+  at: number | null;
+  /** how many draws took their own measured series */
+  draws: number;
+  /** uniforms left out (no two draws matched, or the recorded values were nowhere near a sample) */
+  leftOut: string[];
+  programs: number;
+} {
+  const byKey = new Map<string, number[]>();
+  for (const p of programs) {
+    const k = shaderKey(p.shaders.map((s) => s.src));
+    byKey.set(k, [...(byKey.get(k) ?? []), p.id]);
+  }
+  const tol = opts.tol ?? 0.06;
+  const maxPoints = opts.maxPoints ?? 48;
+  const budget = opts.budget ?? 20_000;
+  const perDraw: PerDrawRamp[] = [];
+  const leftOut: string[] = [];
+  const ats: number[] = [];
+  let draws = 0;
+  for (const u of uniforms) {
+    if (!u.tracks || u.tracks.length < 2) continue;
+    // a matrix's per-draw series is a model matrix, which the matrix tape already carries (replay/matrices.ts)
+    if (/Matrix/.test(u.fn ?? '')) continue;
+    const ids = u.programKey ? byKey.get(u.programKey) : undefined;
+    if (!ids?.length) continue;
+    const k = u.tracks[0].s[0]?.[1]?.length ?? 0;
+    if (k < 1 || k > 96) continue;
+    if (!u.tracks.every((d) => d.s.length >= 2 && d.s.every(([, v]) => v.length === k))) continue;
+    for (const program of ids) {
+      const rec = (recorded(program, u.name) ?? []).filter((r) => r.v.length === k && r.v.every((x) => Number.isFinite(x)));
+      if (rec.length < 2) continue;
+      const tracks = u.tracks;
+      const at = atIn ?? estimatePerDrawAt(tracks, rec);
+      // each trace draw's value at the recorded moment, and how far that value ranges component by component
+      const states = tracks.map((d) => {
+        const i = nearestIndex(d.s, at);
+        return { t: d.s[i][0], v: d.s[i][1] };
+      });
+      const spans = Array.from({ length: k }, (_, c) => {
+        const vs = states.map((s) => s.v[c]);
+        return Math.max(...vs) - Math.min(...vs);
+      });
+      const span = Math.max(...spans, 1e-9);
+      const used = new Set<number>();
+      const series: PerDrawRamp['draws'] = [];
+      const anchors: number[] = [];
+      for (const r of rec) {
+        // the object whose state at the recorded moment is nearest this recorded draw's value, and only when no other object
+        // sits as near: two objects that share a value (a colour palette, two identical rotations) cannot be told apart
+        const dists: Array<{ d: number; i: number }> = [];
+        states.forEach((s, i) => {
+          if (used.has(i)) return;
+          let d = 0;
+          for (let c = 0; c < k; c++) d = Math.max(d, Math.abs(s.v[c] - r.v[c]) / (spans[c] || span));
+          dists.push({ d, i });
+        });
+        dists.sort((a, b) => a.d - b.d);
+        if (!dists.length) continue;
+        const best = dists[0].i;
+        const bestD = dists[0].d;
+        if (bestD > tol) continue;
+        if (dists.length > 1 && dists[1].d - bestD < 0.02) continue;
+        used.add(best);
+        const st = states[best];
+        // the tracked series has to be one object across the trace: a series whose samples jump by most of its own range
+        // belongs to whichever object drew there (a swap the tracking could not follow), not to a motion
+        const own = Array.from({ length: k }, (_, c) => {
+          const vs = tracks[best].s.map(([, v]) => v[c]);
+          return Math.max(...vs) - Math.min(...vs);
+        });
+        const range = Math.max(...own, 0);
+        if (!(range > 0)) continue;
+        let prev: number[] | null = null;
+        let maxStep = 0;
+        for (const [, v] of tracks[best].s) {
+          if (prev) maxStep = Math.max(maxStep, objDiff(v, prev));
+          prev = v;
+        }
+        if (maxStep > range * 0.4) continue;
+        // the series from the recorded moment on, shifted so the recorded moment is exactly the recorded value: the motion
+        // DEA measured, placed on the picture DEA scored
+        // each draw starts at the measured sample it was matched to: its own nearest sample, so a recorded moment estimated a
+        // few seconds off moves nothing at t = 0 and only shortens the series after it
+        const keep: Array<[number, number[]]> = [[0, r.v.slice()]];
+        for (const [ms, v] of tracks[best].s) {
+          if (ms <= st.t) continue;
+          keep.push([Math.round(ms - st.t), v.map((x, c) => r.v[c] + (x - st.v[c]))]);
+        }
+        if (keep.length < 2) continue;
+        const last = keep[keep.length - 1];
+        if (!rampPlays(keep.map(([ms]) => ms)) || objDiff(last[1], r.v) < span * 1e-4) continue;
+        // the point budget keeps a 92-float list of neighbours from writing megabytes of JSON: the series is thinned harder
+        // (still only measured samples, just fewer of them) until it fits
+        const maxPts = Math.max(2, Math.min(maxPoints, Math.floor(budget / Math.max(1, rec.length) / k)));
+        let eps = Math.max(...spans) * 0.002 || 1e-9;
+        let thin = thinSeriesVec(keep, eps);
+        for (let i = 0; i < 14 && thin.length > maxPts; i++) {
+          eps *= 2;
+          thin = thinSeriesVec(keep, eps);
+        }
+        series.push({ o: r.o, t: thin.map((x) => Math.round(x[0])), vv: thin.map((x) => x[1].slice()) });
+        anchors.push(at);
+      }
+      if (series.length < 2) {
+        if (!leftOut.includes(u.name)) leftOut.push(u.name);
+        continue;
+      }
+      series.sort((a, b) => a.o - b.o);
+      perDraw.push({ program, uniform: u.name, k, draws: series });
+      draws += series.length;
+      for (const a of anchors) ats.push(a);
+    }
+  }
+  const at = ats.length ? ats.sort((a, b) => a - b)[ats.length >> 1] : null;
+  return { perDraw, at, draws, leftOut, programs: new Set(perDraw.map((c) => c.program)).size };
+}
+
+/** the recorded moment on the trace's clock, when no ramp gave one: the samples the recorded values come nearest, median over them */
+function estimatePerDrawAt(draws: Array<{ s: Array<[number, number[]]> }>, rec: Array<{ v: number[] }>): number {
+  const times: number[] = [];
+  for (const r of rec.slice(0, 12)) {
+    let best = Number.POSITIVE_INFINITY;
+    let at = 0;
+    for (const d of draws)
+      for (const [ms, v] of d.s) {
+        const dist = maxAbsDiff(v, r.v);
+        if (dist < best) {
+          best = dist;
+          at = ms;
+        }
+      }
+    if (Number.isFinite(best)) times.push(at);
+  }
+  return times.length ? median(times) : 0;
+}
+
+/**
+ * Round 81: per-draw matrices. A program that draws many objects sets `modelMatrix` once per object, so the one series a
+ * matrix channel needs jumps between objects (that is why `matrixChannelsFromTrace` leaves it out). The trace now follows each
+ * object's matrix on its own; this turns them into matrix channels keyed by the draw's ordinal inside its program (`pk`), each
+ * anchored on the matrix the recording holds for that draw (`corr` = recorded x inverse(state), the identity at the recorded
+ * moment), so every object keeps moving on the kit's clock where it really was.
+ */
+export function perDrawMatricesFromTrace(
+  uniforms: Array<Pick<UniformTrace, 'name' | 'fn' | 'tracks' | 'programKey'>>,
+  programs: Array<{ id: number; shaders: Array<{ src: string }> }>,
+  recorded: (program: number, uniform: string) => Array<{ o: number; m: number[] }> | undefined,
+  atIn: number | null,
+  opts: { tol?: number; maxPoints?: number } = {},
+): { channels: MatrixChannel[]; draws: number; leftOut: string[] } {
+  const byKey = new Map<string, number[]>();
+  for (const p of programs) {
+    const k = shaderKey(p.shaders.map((s) => s.src));
+    byKey.set(k, [...(byKey.get(k) ?? []), p.id]);
+  }
+  const tol = opts.tol ?? 0.06;
+  const maxPoints = opts.maxPoints ?? 40;
+  const channels: MatrixChannel[] = [];
+  const leftOut: string[] = [];
+  let draws = 0;
+  for (const u of uniforms) {
+    if (!u.tracks || u.tracks.length < 2 || !/Matrix/.test(u.fn ?? '')) continue;
+    const ids = u.programKey ? byKey.get(u.programKey) : undefined;
+    if (!ids?.length) continue;
+    const n: 9 | 16 = u.fn === 'uniformMatrix3fv' || u.tracks[0].s[0]?.[1]?.length === 9 ? 9 : 16;
+    if (!u.tracks.every((d) => d.s.length >= 2 && d.s.every(([, v]) => v.length === n))) continue;
+    for (const program of ids) {
+      const rec = (recorded(program, u.name) ?? []).filter((r) => r.m.length === n && r.m.every((x) => Number.isFinite(x)));
+      if (rec.length < 2) continue;
+      const at =
+        atIn ??
+        estimatePerDrawAt(
+          u.tracks,
+          rec.map((r) => ({ v: r.m })),
+        );
+      const states = u.tracks.map((d) => {
+        const i = nearestIndex(d.s, at);
+        return { t: d.s[i][0], v: d.s[i][1] };
+      });
+      const spans = Array.from({ length: n }, (_, c) => {
+        const vs = states.map((s) => s.v[c]);
+        return Math.max(...vs) - Math.min(...vs);
+      });
+      const span = Math.max(...spans, 1e-9);
+      // an affine model matrix is told apart by where it puts the object: the translation separates two objects far better
+      // than a rotation component that barely differs between them, so an affine matrix is matched on its translation
+      const affine = n === 16 && states.every((s) => s.v[3] === 0 && s.v[7] === 0 && s.v[11] === 0 && Math.abs(s.v[15] - 1) < 1e-3);
+      const comps = affine ? [12, 13, 14] : Array.from({ length: n }, (_, c) => c);
+      const used = new Set<number>();
+      for (const r of rec) {
+        const dists: Array<{ d: number; i: number }> = [];
+        states.forEach((s, i) => {
+          if (used.has(i)) return;
+          let d = 0;
+          for (const c of comps) d = Math.max(d, Math.abs(s.v[c] - r.m[c]) / (spans[c] || span));
+          dists.push({ d, i });
+        });
+        dists.sort((a, b) => a.d - b.d);
+        if (!dists.length || dists[0].d > tol) continue;
+        if (dists.length > 1 && dists[1].d - dists[0].d < 0.02) continue;
+        const best = dists[0].i;
+        used.add(best);
+        const st = states[best];
+        const inv = matInverse(st.v, n);
+        if (!inv) continue;
+        const samples = u.tracks[best].s.filter(([ms]) => ms > st.t).map(([ms, v]) => [Math.round(ms - st.t), v.slice()] as [number, number[]]);
+        if (!samples.length || (samples[samples.length - 1][0] ?? 0) < 1000) continue;
+        const keep: Array<[number, number[]]> = [[0, st.v.slice()], ...samples];
+        // the point budget: a per-draw matrix is 16 numbers a sample, so a long series is decimated (both ends kept)
+        let thin = keep;
+        if (keep.length > maxPoints) {
+          const step = (keep.length - 1) / (maxPoints - 1);
+          thin = Array.from({ length: maxPoints }, (_, i) => keep[Math.round(i * step)]);
+        }
+        channels.push({
+          program,
+          uniform: u.name,
+          kind: 'model',
+          k: r.o,
+          pk: true,
+          n,
+          t: thin.map((x) => x[0]),
+          m: thin.map((x) => x[1]),
+          corr: matMul(r.m, inv, n),
+          src: 'measured',
+          fit: Math.round((1 - dists[0].d) * 1000) / 1000,
+        });
+        draws++;
+      }
+    }
+    if (!channels.some((c) => c.uniform === u.name)) leftOut.push(u.name);
+  }
+  return { channels, draws, leftOut };
+}
+
+/**
  * Round 78: the period a series repeats at, measured. The series is put on a uniform grid and compared with itself shifted by
  * a candidate number of steps (Pearson r over the overlapping part); a period needs at least two whole repeats in the series
  * and |r| >= 0.9. The shortest period that correlates as well as the best is returned, so a full cycle is not reported as two.
@@ -205,7 +516,7 @@ export function rampPlays(t: number[]): boolean {
 }
 
 export function rampsFromTrace(
-  uniforms: Array<Pick<UniformTrace, 'name' | 'fn' | 'series' | 'seriesV' | 'driver' | 'programKey' | 'last'>>,
+  uniforms: Array<Pick<UniformTrace, 'name' | 'fn' | 'series' | 'seriesV' | 'tracks' | 'driver' | 'programKey' | 'last'>>,
   programs: Array<{ id: number; shaders: Array<{ src: string }> }>,
   recorded: (program: number, uniform: string) => number | undefined,
   /** Round 80: the recorded whole vector for a uniform (needed for a vector ramp: the anchor and the length to write back) */
@@ -237,6 +548,9 @@ export function rampsFromTrace(
   const missedNames: string[] = [];
   const missedProgs = new Set<number>();
   for (const u of uniforms) {
+    // Round 81: a uniform set once per draw has one value per object; one series over the program would sweep through every
+    // object's value in turn (the hero shatters). It plays as per-draw channels instead (perDrawRampsFromTrace).
+    if (u.tracks && u.tracks.length) continue;
     if (u.driver.kind !== 'animated' || !/^uniform1f/.test(u.fn) || u.series.length < 4 || (u.last?.length ?? 1) !== 1) continue;
     const ids = u.programKey ? byKey.get(u.programKey) : undefined;
     if (!ids?.length) {
@@ -267,6 +581,7 @@ export function rampsFromTrace(
   const vecCand: Array<{ program: number; uniform: string; s: Array<[number, number[]]>; near: number }> = [];
   if (recordedVec) {
     for (const u of uniforms) {
+      if (u.tracks && u.tracks.length) continue;
       if (u.driver.kind !== 'animated') continue;
       const sv = u.seriesV;
       if (!sv || sv.length < 4) continue;
