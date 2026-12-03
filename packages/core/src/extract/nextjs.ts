@@ -4,6 +4,7 @@
 
 import { BUS_SOURCE } from '../kit/bus.source.ts';
 import type { HeroLayout } from './generate.ts';
+import { hoverCss } from './hover.ts';
 import type { PageKey } from './pagelayer.ts';
 
 export interface ResponsiveItem {
@@ -260,6 +261,7 @@ export default nextConfig;
 
   files['app/globals.css'] = `@import '../tokens/tokens.css';
 @import '../motion/keyframes.css';
+${o.layout ? hoverCss(o.layout) : ''}
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body {

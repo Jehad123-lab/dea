@@ -352,6 +352,11 @@ common(
     )
     .option('--probe-ms <ms>', 'how long the input probe may take (default: no limit in a full run, 120000 with --input-probe in a --quick run)')
     .option(
+      '--hover-measure',
+      "move a real pointer over the elements that answer it (a --quick run skips this by default), so a :hover state read from the site's stylesheet is proved by the computed style before and after, and a state JavaScript turns on is caught",
+    )
+    .option('--hover-ms <ms>', 'how long the hover pointer test may take (default 25000)')
+    .option(
       '--stand-in-method <how>',
       "with --own-assets: simplify (default) collapses the site's mesh edges to the stand-in budget and keeps the surface closed; cluster rebuilds it on a vertex grid (the older stand-in, holes at thin rims)",
     )
@@ -419,6 +424,8 @@ common(
       virtualScroll?: boolean;
       inputProbe?: boolean;
       probeMs?: string;
+      hoverMeasure?: boolean;
+      hoverMs?: string;
       standInMethod?: string;
       standInDetail?: string;
     },
@@ -476,6 +483,8 @@ common(
                 virtualScroll: Boolean(flags.virtualScroll),
                 inputProbe: Boolean(flags.inputProbe),
                 probeMs: flags.probeMs != null ? Number(flags.probeMs) : undefined,
+                hoverMeasure: Boolean(flags.hoverMeasure),
+                hoverMs: flags.hoverMs != null ? Number(flags.hoverMs) : undefined,
                 standInMethod: flags.standInMethod === 'cluster' ? 'cluster' : flags.standInMethod === 'simplify' ? 'simplify' : undefined,
                 standInDetail: flags.standInDetail != null ? Number(flags.standInDetail) : undefined,
                 section: flags.section,
