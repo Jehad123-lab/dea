@@ -9,6 +9,7 @@
 // drawn, or the site ignores synthetic events) is mapped from its name and its recorded value: Inferred.
 
 import type { Page } from 'playwright';
+import { currentTimings } from '../timings.ts';
 
 /** What the in-page probe returns: per "program|uniform", rows of [ms, v0, v1, ...]; and per frame [ms, scrollY, x, y, w, h] */
 export interface ProbeData {
@@ -16,6 +17,28 @@ export interface ProbeData {
   env: Array<[number, number, number, number, number, number]>;
   /** where each phase of the probe started, as an index into `env` (frames): rest, sweep1, control, sweep2, scroll, resize */
   phases?: Array<[string, number]>;
+  /** Round 83: the page's own window size while the pointer and the scroll were probed */
+  vp?: { w: number; h: number };
+  /** Round 83: how long one animation frame of the page took while the probe ran (ms), measured before it started */
+  frameMs?: number;
+  /** Round 83: the viewport the pointer sweep ran at, when it was not the page's own (a smaller window draws faster) */
+  sweepVp?: { w: number; h: number };
+  /** Round 83: how the pointer was sent: the probe's own events from inside the page, or the browser's real pointer */
+  pointerSource?: 'page' | 'browser';
+  /** Round 83: how much of the pointer plan ran, and anything that stopped a step */
+  plan?: { i: number; n: number; errs: string[] };
+  /** Round 83: draws the page's own GL contexts made at each sampled frame (a page that stopped drawing leaves values frozen) */
+  draws?: number[];
+  /** Round 83: the first frame after which the page stopped drawing (6 frames in a row with no draw), when it did */
+  dead?: number;
+  /** Round 83: how the pointer sweep went: steps sent of the plan's, why it ended, and what it cost */
+  swept?: { sent: number; of: number; exit: string; err?: string; budgetMs: number | null; elapsedMs: number };
+  /**
+   * Round 84: each program the probe sampled, by the hash of its shader source. A program's GL id is a counter over every
+   * object its page load made before it, so the probe's 14 and the recording's 158 can be one program; the source they
+   * compiled is the same in both pages, and the extract maps the input it measured by that.
+   */
+  progs?: Record<string, string>;
 }
 
 export type InputKind = 'pointer' | 'pointer-velocity' | 'scroll' | 'viewport' | 'clock';
@@ -69,6 +92,8 @@ export interface ProbeReport {
    * stopped instead of presenting the fits as measurements.
    */
   reached?: string[];
+  /** Round 83: how the probe ran: the page's frame time, the window the pointer swept in, and who sent the pointer */
+  run?: { frameMs?: number; vp?: { w: number; h: number }; sweepVp?: { w: number; h: number }; pointerSource?: 'page' | 'browser' };
 }
 
 /** one row of the probe's table: a uniform that moved, and what it came nearest to following */
@@ -97,81 +122,214 @@ const sleep = (page: Page, ms: number) => page.waitForTimeout(ms);
  * too few frames in it): the pointer rests; sweeps x then y (the training sweep); stays still for a control window; then
  * sweeps again in a different order and range (y then x, narrower), which a pointer fit must predict without having seen it.
  */
-export async function probeInputs(page: Page, opts: { budgetMs?: number } = {}): Promise<ProbeData | null> {
-  const vp = page.viewportSize() ?? { width: 1440, height: 900 };
-  // P1: a --quick run may ask for the probe too, with a wall-clock budget (the full sweep counts animation frames and waits for
-  // them; on a software GPU that is minutes). The budget is checked before every step, so the probe stops where it got to.
+export interface ProbeOptions {
+  /** wall-clock budget for the whole probe: what it reached when it ran out is kept and reported */
+  budgetMs?: number;
+  /**
+   * Round 83: render the pointer sweep in a smaller window on a page whose frames are slow. A pointer position is a share of
+   * the window, so the fit does not depend on it, and the page keeps drawing at the smaller size (checked: a page that draws
+   * nothing after the resize is put back). On by default: lusion.co draws in ~3.4 s a frame at 1440x900 here and ~0.9 s at
+   * 720x450, and a software renderer also loses the context after a couple of minutes — halving the probe's frames is what
+   * lets it finish inside the page's own life. `false` keeps the page's size.
+   */
+  shrink?: boolean;
+}
+
+/** One step of the in-page pointer plan: where the pointer goes this frame, and which leg of the probe it belongs to. */
+export interface ProbeStep {
+  phase: 'rest' | 'sweep1' | 'control' | 'sweep2';
+  x: number;
+  y: number;
+}
+
+/**
+ * Round 83: the pointer path, as the page plays it — one step per animation frame, no round trips. A training sweep that
+ * moves both axes (x out and back, then y out and back), a still window at the centre, and a second sweep in the other order
+ * and a narrower range: a value that follows the pointer predicts the second one, a value that merely drifts with time does
+ * not. 25 frames, the fewest that still lets the fits be checked out of sample.
+ */
+export function probePointerPlan(): ProbeStep[] {
+  const s: ProbeStep[] = [];
+  for (let i = 0; i < 2; i++) s.push({ phase: 'rest', x: 0.5, y: 0.5 });
+  // The training sweep goes out and back on each axis: the way back is its own out-of-sample test (a value that only drifts
+  // with time follows the way out and fails the way back), so a probe cut short still has a validation. 8 positions an axis.
+  for (let i = 1; i <= 4; i++) s.push({ phase: 'sweep1', x: 0.2 + 0.6 * (i / 4), y: 0.5 });
+  for (let i = 1; i <= 4; i++) s.push({ phase: 'sweep1', x: 0.8 - 0.6 * (i / 4), y: 0.5 });
+  for (let i = 1; i <= 4; i++) s.push({ phase: 'sweep1', x: 0.5, y: 0.25 + 0.5 * (i / 4) });
+  for (let i = 1; i <= 4; i++) s.push({ phase: 'sweep1', x: 0.5, y: 0.75 - 0.5 * (i / 4) });
+  for (let i = 0; i < 4; i++) s.push({ phase: 'control', x: 0.5, y: 0.5 });
+  // a second sweep in the other order and a narrower range: what a fit made on the first has never seen
+  for (let i = 0; i <= 5; i++) s.push({ phase: 'sweep2', x: 0.5, y: 0.7 - (0.4 * i) / 5 });
+  for (let i = 0; i <= 5; i++) s.push({ phase: 'sweep2', x: 0.75 - (0.45 * i) / 5, y: 0.5 });
+  return s;
+}
+
+/** the wheel steps of the scroll leg: down, then back up, so a scene that follows the scroll moves both ways */
+const PROBE_WHEEL = [220, 220, 220, -220, -220, -220];
+
+/**
+ * Exercise the page (pointer, scroll) while the recorder notes every float uniform per frame.
+ *
+ * Round 83: the pointer sweep sends one step per animation frame (capture.ts, `probeStepNow`) and waits exactly one frame
+ * for it, so a sweep costs its frames — the positions — and no time spent waiting on anything else. Before it, the page's own frame time is measured: a page drawing in more than ~1.2 s a
+ * frame here (software WebGL) is swept in a smaller window, since a pointer position is a share of the window and the fit
+ * is the same one; the window is restored before the scroll leg, which must be measured on the page's own layout. A page
+ * that ignores the probe's own events is swept again with the browser's real pointer and the data says which was used.
+ */
+export async function probeInputs(page: Page, opts: ProbeOptions = {}): Promise<ProbeData | null> {
   const started0 = Date.now();
   const budget = opts.budgetMs ?? Number.POSITIVE_INFINITY;
-  const started = await page.evaluate('window.__DEA_CAP__ && window.__DEA_CAP__.probeStart ? window.__DEA_CAP__.probeStart() : false').catch(() => false);
-  if (!started) return null;
-  const { width: w, height: h } = vp;
-  const mark = (name: string) => page.evaluate(`window.__DEA_CAP__.probeMark(${JSON.stringify(name)})`).catch(() => {});
-  const frames = () => page.evaluate('window.__DEA_CAP__.probeFrames()').catch(() => -1) as Promise<number>;
-  /** wait until `n` more animation frames were drawn (or `capMs` passed) */
-  const wait = async (n: number, capMs = 4000) => {
-    const left = budget - (Date.now() - started0);
-    if (left <= 0) throw new Error('the probe budget is spent');
-    const f0 = await frames();
-    if (f0 < 0) return sleep(page, Math.min(160, left));
-    const t0 = Date.now();
-    const cap = Math.min(capMs, left);
-    while (Date.now() - t0 < cap && (await frames()) < f0 + n) await sleep(page, 40);
+  const vp0 = page.viewportSize() ?? { width: 1440, height: 900 };
+  const left = () => budget - (Date.now() - started0);
+  const evalIn = <T>(expr: string, fallback: T): Promise<T> => page.evaluate(expr).catch(() => fallback) as Promise<T>;
+  /** wait until `n` animation frames more were drawn (bounded by `capMs` and by the budget) */
+  const waitFrames = async (n: number, capMs: number) => {
+    const f0 = await evalIn<number>('window.__DEA_CAP__.rafSeen', -1);
+    if (f0 < 0) return;
+    const t = Date.now();
+    const cap = Math.max(150, Math.min(capMs, left()));
+    while (Date.now() - t < cap && (await evalIn<number>('window.__DEA_CAP__.rafSeen', -1)) < f0 + n) await sleep(page, 50);
   };
-  try {
-    await mark('rest');
-    await page.mouse.move(w * 0.5, h * 0.5);
-    await wait(5, 8000);
-    const tri = (i: number, n: number) => 1 - Math.abs(1 - (2 * i) / n); // 0 → 1 → 0
-    await mark('sweep1');
-    const N = 12;
-    for (let i = 0; i <= N; i++) {
-      await page.mouse.move(w * (0.2 + 0.6 * tri(i, N)), h * 0.5);
-      await wait(1, 2500);
+  /** how long one frame of this page takes, measured over `n` frames */
+  const overFrames = async (n: number) => {
+    const t = Date.now();
+    await waitFrames(n, 40_000);
+    return (Date.now() - t) / n;
+  };
+  const running = await evalIn<boolean>('window.__DEA_CAP__ && window.__DEA_CAP__.probeStart ? window.__DEA_CAP__.probeStart() : false', false);
+  if (!running) return null;
+  const mark = (name: string) => page.evaluate(`window.__DEA_CAP__.probeMark(${JSON.stringify(name)})`).catch(() => {});
+  // the page's own frame time, before anything is measured on it
+  const frameMs = Math.round(await overFrames(3));
+  // a slow page is swept in a smaller window: a pointer position is a share of the window, so the fit does not depend on it —
+  // unless the page stops drawing at the smaller size (a canvas that resizes badly), which is checked before the sweep starts
+  const draws = () => evalIn<number[]>('window.__DEA_CAP__.probeDraws()', []);
+  const drewBefore = (await draws()).filter((n) => n > 0).length;
+  let sweepVp: { width: number; height: number } | null = null;
+  if (opts.shrink !== false && frameMs > 1200) {
+    const small = { width: Math.max(480, Math.round((vp0.width * 0.5) / 2) * 2), height: Math.max(300, Math.round((vp0.height * 0.5) / 2) * 2) };
+    await page.setViewportSize(small).catch(() => {});
+    const ms = Math.round(await overFrames(2));
+    const drewAfter = (await draws()).filter((n) => n > 0).length;
+    if (ms < frameMs * 0.9 && drewAfter >= Math.min(1, drewBefore)) {
+      sweepVp = small;
+      currentTimings()?.note(
+        `the input probe sweeps in a ${small.width}x${small.height} window: the page draws in ${frameMs} ms a frame at ${vp0.width}x${vp0.height} and ${ms} ms at this size`,
+      );
+    } else {
+      await page.setViewportSize(vp0).catch(() => {});
+      await overFrames(2);
+      currentTimings()?.note(
+        `the input probe stays at ${vp0.width}x${vp0.height}: a smaller window drew ${drewAfter ? 'the same' : 'nothing'}${ms < frameMs ? '' : ' and was no faster'}`,
+      );
     }
-    await wait(2, 4000);
-    for (let i = 0; i <= N; i++) {
-      await page.mouse.move(w * 0.5, h * (0.2 + 0.6 * tri(i, N)));
-      await wait(1, 2500);
+  }
+  // the pointer sweep: one step per animation frame, run inside the page (capture.ts `probePlan`) so it costs its frames and no
+  // round trips. On a software renderer every page.evaluate waits behind a 2-3 s frame, so driving the steps from here burned
+  // four frames a step. The wait is counted in frames; if the plan stops moving while frames still come, the steps are sent
+  // from here instead, one per frame.
+  const plan = probePointerPlan();
+  const startFrames = await evalIn<number>('window.__DEA_CAP__.probeFrames()', 0);
+  const install = (from: number) =>
+    page
+      .evaluate((p) => (window as unknown as { __DEA_CAP__: { probePlan(v: unknown): void } }).__DEA_CAP__.probePlan(p), plan.slice(Math.max(0, from)))
+      .catch(() => {});
+  await install(0);
+  const need = plan.length + 2;
+  let exit = 'done';
+  let sent = 0;
+  let lastI = 0;
+  let stillPolls = 0;
+  for (;;) {
+    const f = await evalIn<number>('window.__DEA_CAP__.probeFrames()', startFrames);
+    sent = Math.min(plan.length, f - startFrames);
+    if (f - startFrames >= need) break;
+    if (left() <= 0) {
+      exit = 'budget';
+      break;
     }
-    await mark('control');
-    await wait(8, 14_000);
-    await mark('sweep2');
-    const M = 8;
-    for (let i = 0; i <= M; i++) {
-      await page.mouse.move(w * 0.5, h * (0.7 - 0.4 * tri(i, M)));
-      await wait(1, 2500);
+    const last = await draws();
+    if (last.length >= 6 && last.slice(-6).every((n) => n === 0)) {
+      await mark('stopped');
+      exit = 'stopped drawing';
+      currentTimings()?.note('the input probe stopped: the page drew nothing for 6 frames, so the rest of the sweep would sample a frozen picture');
+      break;
     }
-    for (let i = 0; i <= M; i++) {
-      await page.mouse.move(w * (0.65 - 0.3 * tri(i, M)), h * 0.7);
-      await wait(1, 2500);
+    const a = await evalIn<{ i: number; n: number } | null>('window.__DEA_CAP__.probeAt()', null);
+    if (a && a.i === lastI) {
+      stillPolls++;
+      if (stillPolls >= 3) {
+        // the plan went missing (a page that clears it, a context it cannot reach): send the rest from here, one step a frame
+        const from = Math.max(0, a.i);
+        currentTimings()?.note(`the input probe finished its sweep from outside the page: the in-page plan stood at step ${from} of ${plan.length}`);
+        for (let k = from; k < plan.length; k++) {
+          if (left() <= 0) {
+            exit = 'budget';
+            break;
+          }
+          await page
+            .evaluate((st) => (window as unknown as { __DEA_CAP__: { probeStepNow(s: unknown): void } }).__DEA_CAP__.probeStepNow(st), plan[k])
+            .catch(() => {});
+          sent = k + 1;
+          await sleep(page, 40);
+        }
+        break;
+      }
+    } else stillPolls = 0;
+    if (a) lastI = a.i;
+    await sleep(page, 80);
+  }
+  currentTimings()?.note(`the input probe swept ${sent} of the ${plan.length} pointer steps${exit !== 'done' ? ` (${exit})` : ''}`);
+  // did the page see the pointer? A site that drops an untrusted event leaves every value where it was: sweep again with the
+  // browser's own pointer, which no page can tell from a person's
+  let pointerSource: 'page' | 'browser' = 'page';
+  const moved = await evalIn<number>('window.__DEA_CAP__.probeMovedCount()', -1);
+  if (moved === 0 && left() > 0) {
+    pointerSource = 'browser';
+    await mark('sweep-real');
+    for (let i = 0; i <= 4 && left() > 0; i++) {
+      const p = plan[2 + i] ?? { x: 0.2 + (0.6 * i) / 4, y: 0.5 };
+      const vp = sweepVp ?? vp0;
+      await page.mouse.move(Math.round(vp.width * p.x), Math.round(vp.height * p.y)).catch(() => {});
+      await waitFrames(1, 4000);
     }
-    await wait(2, 4000);
+  }
+  // the scroll leg at the page's own window: a document's height (and so what a wheel does to a scene) is the layout's
+  if (sweepVp) {
+    await page.setViewportSize(vp0).catch(() => {});
+    await overFrames(2);
+  }
+  if (left() > 0) {
     await mark('scroll');
-    // a wheel that moves a fixed stage (a scroll-driven scene) is followed as far as it goes: 8 steps down, then back up
-    for (let i = 0; i < 8; i++) {
-      await page.mouse.wheel(0, 250);
-      await wait(1, 2500);
-    }
-    await wait(2, 4000);
-    for (let i = 0; i < 8; i++) {
-      await page.mouse.wheel(0, -250);
-      await wait(1, 2500);
+    for (const d of PROBE_WHEEL) {
+      if (left() <= 0) break;
+      await page.mouse.wheel(0, d).catch(() => {});
+      await waitFrames(1, Math.min(6000, Math.max(400, left())));
     }
     await page.evaluate('window.scrollTo(0, 0)').catch(() => {});
-    await wait(2, 4000);
-    await mark('resize');
-    await page.setViewportSize({ width: Math.round(w * 0.75), height: h });
-    await wait(3, 6000);
-    await page.setViewportSize({ width: Math.round(w * 0.75), height: Math.round(h * 0.7) });
-    await wait(3, 6000);
-    await page.setViewportSize(vp);
-    await wait(3, 6000);
-  } catch {
-    /* whatever the probe saw so far is still read */
   }
-  await page.setViewportSize(vp).catch(() => {});
-  return (await page.evaluate('window.__DEA_CAP__.probeStop()').catch(() => null)) as ProbeData | null;
+  await page.setViewportSize(vp0).catch(() => {});
+  const data = (await evalIn<ProbeData | null>('window.__DEA_CAP__.probeStop()', null)) ?? null;
+  if (!data) return null;
+  // where the page stopped drawing after it had drawn (6 frames in a row with nothing drawn): the fit keeps the live frames only
+  const d = data.draws ?? [];
+  const firstDraw = d.findIndex((n) => n > 0);
+  let dead: number | undefined;
+  if (firstDraw >= 0)
+    for (let i = firstDraw; i + 6 <= d.length; i++)
+      if (d.slice(i, i + 6).every((n) => n === 0)) {
+        dead = Math.max(0, i - 1);
+        break;
+      }
+  return {
+    ...data,
+    vp: { w: vp0.width, h: vp0.height },
+    frameMs,
+    swept: { sent, of: plan.length, exit, budgetMs: Number.isFinite(budget) ? budget : null, elapsedMs: Date.now() - started0 },
+    ...(sweepVp ? { sweepVp: { w: sweepVp.width, h: sweepVp.height } } : {}),
+    pointerSource,
+    ...(dead != null ? { dead } : {}),
+  };
 }
 
 const EASES = [1, 0.5, 0.3, 0.2, 0.14, 0.1, 0.07, 0.05, 0.035];
@@ -316,7 +474,10 @@ export function holdsOutOfSample(phase: Array<string | null>, X: number[], Y: nu
   // Round 82: a fit on the training sweep with nothing to check it against is not a measurement. A probe that ran out of
   // budget inside its first sweep used to pass every uniform that drifted with time, wired to the pointer at |r| ≈ 0.99
   // (lusion.co: 18 of them, while the probe itself said the pointer was never exercised).
-  if (valid.length < 6) return false;
+  // Round 83: the still window is that check, and it is the strongest one — the pointer is parked, so a value that keeps
+  // moving is time, not pointer. A probe cut short after the training sweep still has it (the sweep goes out and back, then
+  // the pointer rests); only one that never reached the still window wires nothing, as in Round 82.
+  if (control.length < 4) return false;
   const f = lsq3(
     train.map((i) => X[i]),
     train.map((i) => Y[i]),
@@ -325,11 +486,14 @@ export function holdsOutOfSample(phase: Array<string | null>, X: number[], Y: nu
   if (!f) return false;
   const span = Math.max(...y) - Math.min(...y);
   const pred = (i: number) => f.a + f.b * X[i] + f.c * Y[i];
+  const rms = (list: number[]) => Math.sqrt(list.reduce((s, i) => s + (pred(i) - y[i]) ** 2, 0) / Math.max(1, list.length));
+  // the still window: the fit has to land close while the pointer does not move
+  if (rms(control) > 0.5 * span) return false;
+  if (valid.length < 6) return true;
   const v = corr(
     valid.map(pred),
     valid.map((i) => y[i]),
   );
-  const rms = (list: number[]) => Math.sqrt(list.reduce((s, i) => s + (pred(i) - y[i]) ** 2, 0) / Math.max(1, list.length));
   const moved = Math.max(...valid.map((i) => y[i])) - Math.min(...valid.map((i) => y[i]));
   // the second sweep moved the pointer, so the value has to have moved with it, and the fit has to land close to it
   if (
@@ -341,8 +505,6 @@ export function holdsOutOfSample(phase: Array<string | null>, X: number[], Y: nu
     return false;
   if (moved >= 0.15 * span && v.r < minR) return false;
   if (rms(valid) > 0.5 * span) return false;
-  // the control window: the fit must not be far off while the pointer is still (a value that keeps moving on its own)
-  if (control.length >= 4 && rms(control) > 0.5 * span) return false;
   return true;
 }
 
@@ -467,14 +629,12 @@ function fitMatrix(
       easedHiY = Math.max(...Y);
       easedSpanX = easedHiX - easedLoX;
       easedSpanY = easedHiY - easedLoY;
+      // the check that can run: the second sweep when it has frames of its own in the live window, the way back otherwise (a
+      // probe cut short still measured the way back, and a sweep that ran on after the page stopped drawing proves nothing)
+      const livePh = phase ? pick.map((i) => phase[idx[i]] ?? null) : null;
       if (
-        phase
-          ? !holdsOutOfSample(
-              pick.map((i) => phase[idx[i]] ?? null),
-              X,
-              Y,
-              y,
-            )
+        livePh && livePh.filter((n) => n === 'sweep2').length >= 6
+          ? !holdsOutOfSample(livePh, X, Y, y)
           : !holdsOnTheWayBack(
               pick.map((i) => legs[idx[i]] ?? null),
               X,
@@ -484,6 +644,14 @@ function fitMatrix(
       )
         continue;
     }
+    // Round 83: the range the kit holds a live input inside is the pointer's own range in the probe (where the pointer was),
+    // not the range the eased copy happened to reach: a fit with a slow easing (k = 0.05) only travelled 0.18..0.44 of the
+    // window while the pointer went 0.2..0.8, and holding the live pointer inside the eased range pinned every value to the
+    // same bound — the kit then moved nothing at all, however far the pointer went.
+    const rawLoX = Math.min(...pick.map((i) => sig.px[idx[i]]));
+    const rawHiX = Math.max(...pick.map((i) => sig.px[idx[i]]));
+    const rawLoY = Math.min(...pick.map((i) => sig.py[idx[i]]));
+    const rawHiY = Math.max(...pick.map((i) => sig.py[idx[i]]));
     const spanX = Math.max(...sig.px) - Math.min(...sig.px);
     const spanY = Math.max(...sig.py) - Math.min(...sig.py);
     const useX = Math.abs(best.b) * spanX > 0.04 * (hi - lo);
@@ -505,15 +673,16 @@ function fitMatrix(
       r: round(best.r, 4),
       source: 'measured',
       span: round(hi - lo, 6),
-      lo: round(first.axis === 'x' ? easedLoX : easedLoY, 4),
-      hi: round(first.axis === 'x' ? easedHiX : easedHiY, 4),
+      lo: round(first.axis === 'x' ? rawLoX : rawLoY, 4),
+      hi: round(first.axis === 'x' ? rawHiX : rawHiY, 4),
     };
     if (useX && useY) {
       m.axis2 = 'y';
       m.scale2 = round(best.cc, 6);
-      m.lo2 = round(easedLoY, 4);
-      m.hi2 = round(easedHiY, 4);
+      m.lo2 = round(rawLoY, 4);
+      m.hi2 = round(rawHiY, 4);
     }
+    void [easedLoX, easedHiX];
     out.push(m);
   }
   return out;
@@ -562,8 +731,15 @@ function fitMatrixScroll(program: number, uniform: string, rows: number[][], idx
 /** Fit every uniform the probe saw move to the input it follows best. */
 export function fitInputs(probe: ProbeData, opts: { minR?: number } = {}): ProbeReport {
   const minR = opts.minR ?? 0.9;
-  const env = probe.env.filter((e) => e[2] >= 0 || e === probe.env[probe.env.length - 1]);
-  const at = new Map(probe.env.map((e, i) => [e[0], i]));
+  // the frames the pointer was over the page at all (a page that never saw a pointer leaves it at -1)
+  const seen = probe.env.filter((e) => e[2] >= 0).length;
+  // Round 83: the probe measures its own frame time and may shrink the window before the plan starts, so only the frames of
+  // the plan itself are fitted: a window that changed size before the sweep is not a resize the values were measured against
+  const fitFrom = probe.phases?.length ? Math.min(...probe.phases.map(([, i]) => i)) : 0;
+  // Round 83: and only the frames while the page was still drawing: a page that stops (a lost context, an on-demand render
+  // loop) leaves every value frozen, and those frames would dilute a fit that was right while it drew
+  const fitTo = Math.max(fitFrom, Math.min(probe.dead ?? probe.env.length, probe.env.length));
+  const at = new Map(probe.env.flatMap((e, i) => (i >= fitFrom && i < fitTo ? [[e[0], i] as [number, number]] : [])));
   const sig = {
     px: probe.env.map((e) => (e[2] >= 0 ? e[2] / e[4] : Number.NaN)),
     py: probe.env.map((e) => (e[3] >= 0 ? e[3] / e[5] : Number.NaN)),
@@ -578,6 +754,15 @@ export function fitInputs(probe: ProbeData, opts: { minR?: number } = {}): Probe
     let last = first;
     sig[k] = sig[k].map((v) => (Number.isFinite(v) ? (last = v) : last));
   }
+  // the frames before the plan carry no signal of their own: held at the window's own first value, so a shrink before the
+  // sweep does not read as a resize the values followed
+  if (fitFrom > 0)
+    for (const k of Object.keys(sig) as Array<keyof typeof sig>)
+      for (let i = 0; i < fitFrom; i++) if (Number.isFinite(sig[k][fitFrom])) sig[k][i] = sig[k][fitFrom];
+  // past the last live frame: held at that frame's value, so a frozen picture does not read as an input that stopped moving
+  if (fitTo < probe.env.length)
+    for (const k of Object.keys(sig) as Array<keyof typeof sig>)
+      for (let i = fitTo; i < probe.env.length; i++) if (Number.isFinite(sig[k][fitTo - 1])) sig[k][i] = sig[k][fitTo - 1];
   const vel = (s: number[]) => s.map((v, i) => (i ? v - s[i - 1] : 0));
   const span = (s: number[]) => Math.max(...s) - Math.min(...s);
   const exercised = {
@@ -716,19 +901,21 @@ export function fitInputs(probe: ProbeData, opts: { minR?: number } = {}): Probe
         const se = ease(best.m.kind === 'pointer-velocity' ? vel(best.m.axis === 'y' ? sig.py : sig.px) : best.m.axis === 'y' ? sig.py : sig.px, best.m.k ?? 1);
         const ok = idx.filter((_, i) => keep[i]);
         const xs = ok.map((j) => se[j]);
-        const holds = phase
-          ? holdsOutOfSample(
-              ok.map((j) => phase[j] ?? null),
-              xs,
-              xs.map(() => 0),
-              u,
-            )
-          : holdsOnTheWayBack(
-              ok.map((j) => legs[j] ?? null),
-              xs,
-              xs.map(() => 0),
-              u,
-            );
+        const livePh = phase ? ok.map((j) => phase[j] ?? null) : null;
+        const holds =
+          livePh && livePh.filter((n) => n === 'sweep2').length >= 6
+            ? holdsOutOfSample(
+                livePh,
+                xs,
+                xs.map(() => 0),
+                u,
+              )
+            : holdsOnTheWayBack(
+                ok.map((j) => legs[j] ?? null),
+                xs,
+                xs.map(() => 0),
+                u,
+              );
         if (!holds) {
           unexplained.push(
             `${uniform}[${c}] (program ${program}; it matched the first sweep but not the second sweep or the still window, so it is time, not pointer)`,
@@ -740,11 +927,15 @@ export function fitInputs(probe: ProbeData, opts: { minR?: number } = {}): Probe
       if (best) {
         if (best.m.kind === 'pointer' || best.m.kind === 'pointer-velocity') {
           best.m.span = round(span(u), 6);
+          // Round 83: the range is the pointer's own (see fitMatrix): the eased copy is what the value followed, not what the
+          // kit has to hold the live pointer inside
           const raw = best.m.axis === 'y' ? sig.py : sig.px;
+          const rawAt = idx.filter((_, i) => keep[i]).map((j) => raw[j]);
           const se = ease(best.m.kind === 'pointer-velocity' ? vel(raw) : raw, best.m.k);
           const xs = idx.filter((_, i) => keep[i]).map((j) => se[j]);
-          best.m.lo = round(Math.min(...xs), 5);
-          best.m.hi = round(Math.max(...xs), 5);
+          void xs;
+          best.m.lo = round(Math.min(...rawAt), 5);
+          best.m.hi = round(Math.max(...rawAt), 5);
         }
         if (best.m.kind === 'scroll') {
           best.m.lo = Math.min(...sig.scroll);
@@ -760,11 +951,21 @@ export function fitInputs(probe: ProbeData, opts: { minR?: number } = {}): Probe
   }
   return {
     inputs,
-    frames: env.length,
+    frames: seen,
     exercised,
     unexplained,
     scanned,
     ...(probe.phases?.length ? { reached: probe.phases.map(([n]) => n) } : {}),
+    ...(probe.frameMs || probe.vp || probe.sweepVp || probe.pointerSource
+      ? {
+          run: {
+            ...(probe.frameMs ? { frameMs: probe.frameMs } : {}),
+            ...(probe.vp ? { vp: probe.vp } : {}),
+            ...(probe.sweepVp ? { sweepVp: probe.sweepVp } : {}),
+            ...(probe.pointerSource ? { pointerSource: probe.pointerSource } : {}),
+          },
+        }
+      : {}),
   };
 }
 
@@ -823,4 +1024,41 @@ export function inputsSummary(inputs: InputMap[]): string {
     );
   }
   return parts.join(' · ') || 'only clocks';
+}
+
+/**
+ * Round 84: put the inputs the probe measured on the recording's own program ids.
+ *
+ * The probe and the recording meet a site's programs in two page loads. A program's GL id is a counter over every object its
+ * page made before it, so lusion.co's paint program was 14 to the probe and 158 to the recording: every channel the probe
+ * measured named a program the kit does not have, and the kit answered no pointer at all (Round 83 put 408 channels in
+ * `pipeline.json` and not one of them reached a material). The shader source a program compiled is the same in both pages;
+ * `progs` carries each probed program's hash of it (capture.ts) and `programs` carries the recording's own, so a channel goes
+ * to the program that compiled the same source. Two programs with the same source are the same code: a channel measured on
+ * one applies to both.
+ */
+export function mapProbePrograms(
+  measured: InputMap[],
+  progs: Record<string, string> | undefined,
+  programs: Array<{ id: number; hash?: string }>,
+): { inputs: InputMap[]; mapped: number; same: number; missed: Set<number> } {
+  const byHash = new Map<string, number[]>();
+  for (const P of programs) if (P.hash) byHash.set(P.hash, [...(byHash.get(P.hash) ?? []), P.id]);
+  const inputs: InputMap[] = [];
+  const missed = new Set<number>();
+  let mapped = 0;
+  let same = 0;
+  for (const m of measured) {
+    const h = progs?.[String(m.program)];
+    const ids = h ? byHash.get(h) : undefined;
+    if (!ids || !ids.length) {
+      missed.add(m.program);
+      inputs.push(m);
+      continue;
+    }
+    mapped++;
+    if (ids.includes(m.program)) same++;
+    for (const id of ids) inputs.push({ ...m, program: id });
+  }
+  return { inputs, mapped, same, missed };
 }

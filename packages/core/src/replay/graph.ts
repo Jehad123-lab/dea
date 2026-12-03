@@ -57,6 +57,8 @@ export interface CaptureDoc {
     }>;
     programs: Array<{
       id: number;
+      /** Round 84: FNV-1a of the program's shader sources: what names the same program across two page loads (where its GL id does not) */
+      hash?: string;
       shaders: Array<{ type: number; src: string }>;
       attribs: Array<{ name: string; type: number; size: number; loc: number }>;
       /** uniform blocks and the binding point of each (WebGL 2) */

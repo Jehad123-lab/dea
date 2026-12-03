@@ -1016,9 +1016,13 @@ export function createRebuild(canvas, data, options = {}) {
     // Round 66: tweened uniforms (pipeline.json "ramps") play from the recorded moment and hold their last value; they win over
     // the steady pin, which holds everything else at the recorded frame
     if (animate && ramps.length) for (const r of ramps) if (r.program === m.program && U[r.uniform]) { if (r.vv && r.vv.length) { rampWrite(U[r.uniform], rampAtVec(r, nowMs() - t0)); dirty[mi].add(r.uniform); } else if (typeof U[r.uniform].value === 'number') { U[r.uniform].value = rampAt(r, nowMs() - t0); dirty[mi].add(r.uniform); } }
-    if (animate) applyInputs(m.program, U, dirty[mi]);
     // Round 78: a feedback loop's pointer uniforms follow the live pointer (the splat lands where the mouse is, not where the
     // tape went). Its simulation passes already run every frame on the live render targets; this is the input they read.
+    // Round 83: the live input is applied last, on top of what the recorded moment, the clocks, the ramps and the per-draw tape
+    // wrote this frame. Before this the input went first and the per-draw tape wrote over it again — lusion.co's u_selfRotation
+    // and u_selfPositionRadius are per-draw tape uniforms, so the 408 pointer channels the probe measured did nothing in the kit.
+    // followed() keeps each uniform's own base, so the delta rides on the tape's value instead of replacing it.
+    if (animate) applyInputs(m.program, U, dirty[mi]);
     if (animate && feedbackPasses.has(step.pass) && pointerMoved && tape) for (const a of tape.info.uniforms || []) if (a.p === m.program && U[a.n]) { const lv = tape.uniform(a.p, a.n); if (lv) { setUniform(U, a.n, lv); dirty[mi].add(a.n); } }
     // P1: a DOM quad's rectangle is read from its element (through the bus) every frame it draws, not replayed from the moment
     // it was recorded: scroll the page and the twin follows the element it belongs to
