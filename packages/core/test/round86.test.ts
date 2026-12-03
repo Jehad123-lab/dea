@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PRELOADER_READ } from '../src/browser/open.ts';
-import {
-  injectPreloader,
-  PRELOADER_BOOT_JS,
-  preloaderOverlay,
-  projectFiles,
-  type PreloaderKitInfo,
-} from '../src/extract/generate.ts';
+import { injectPreloader, PRELOADER_BOOT_JS, type PreloaderKitInfo, preloaderOverlay, projectFiles } from '../src/extract/generate.ts';
 import { INTRO_CAP_FULL_MS, keepWatching, MOVE_STEP, pictureMoved, SCENE_HANDOFF_MS, type WatchState } from '../src/extract/refwait.ts';
 import { virtualStopAllowed } from '../src/replay/capture.ts';
 
@@ -94,7 +88,7 @@ describe('Round 86: the site’s own preloader in the kit', () => {
     }
   });
   it('the gate holds until the rebuild has drawn, then counts the site’s own number to 100 and fades', () => {
-    expect(PRELOADER_BOOT_JS).toContain("window.__deaKit");
+    expect(PRELOADER_BOOT_JS).toContain('window.__deaKit');
     expect(PRELOADER_BOOT_JS).toContain('render.frame');
     expect(PRELOADER_BOOT_JS).toContain('gl.finish()');
     expect(PRELOADER_BOOT_JS).toContain('data-dea-preloader-num');
