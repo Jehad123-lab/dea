@@ -4,19 +4,19 @@
       "slug": "igloo",
       "title": "igloo.inc",
       "original": "https://www.igloo.inc",
-      "round": 84,
+      "round": 85,
       "canvas": 0.999,
       "page": 1.0,
-      "note": "Round 84 editable three.js rebuild with --own-assets: the site's shaders and passes, 22 tweened uniform ramps playing 106 s of the 107 s intro on the recorded frame at 87 s, 158 stand-in meshes simplified from the site's own meshes (one per mesh, drawn by every program) and 32x32 colour-grid images instead of its models and images."
+      "note": "Round 85 editable three.js rebuild with --own-assets: the site's shaders and passes, 22 tweened uniform ramps playing 106 s of the intro, 158 stand-in meshes simplified from the site's own meshes, and 32x32 colour-grid images instead of its models and images."
     },
     {
       "slug": "lusion",
       "title": "lusion.co",
       "original": "https://lusion.co",
-      "round": 84,
+      "round": 85,
       "canvas": 0.989,
       "page": 0.997,
-      "note": "Round 84 editable three.js rebuild with --own-assets: the site's shaders and 92 stand-ins sharing 5 simplified meshes on the page's advised 24-cell grid, 241 live input channels, 32x32 colour-grid images; none of the site's own models or images."
+      "note": "Round 85 editable three.js rebuild with --own-assets: the site's shaders and 92 simplified stand-in meshes on the 24-cell grid, 241 live input channels, the site's own :hover states on LET'S TALK and MENU, and one stage scale so the first screen keeps its shape at any window size."
     },
     {
       "slug": "keyframes",

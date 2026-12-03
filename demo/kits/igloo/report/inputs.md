@@ -4,7 +4,7 @@ What the rebuilt page runs on, read from https://www.igloo.inc/ (a --quick run):
 clock, the viewport and the live DOM rectangles, and every uniform that moved while DEA watched. Written by DEA; each
 number says where it came from — **measured** on the site, **read** from a uniform name, or **glue** (DEA's own wiring).
 
-- target: `react` · 2026-12-03T12:32:15.513Z
+- target: `react` · 2026-12-03T13:29:42.968Z
 - scroll pane: native document scroll (the default)
 - all five inputs are read in one place, `runtime/bus.ts`, which every kit ships byte for byte (three, react, next)
 

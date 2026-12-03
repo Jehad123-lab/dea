@@ -20,6 +20,8 @@ npm run dev
 - No GSAP motion was alive on the page; `motion/keyframes.css` has the CSS motion.
 - ✔ `motion/keyframes.css`: the `@keyframes` the site ships and its transition styles as classes.
 - ✔ `kit/stack.json` + `report/stack.md`: what the site is built with (framework, engine and version), read after the recording from its own scripts and runtime markers, with each signal labelled ✔ Verified or ≈ Inferred, and the kit shell it calls for.
+- ≈ The first screen’s page is DEA’s own markup: absolute boxes and text where the site’s elements sat, keyed by their DOM path (`data-dea-k`). The site’s live WebGL input (pointer, scroll, viewport) is wired.
+- ✔ CSS `:hover`: 4 element(s) answer the pointer (0 measured with a real pointer): outline-color, outline-style, transform · Go to home page / LET'S TALK — read from the site’s own stylesheet rules (`declared`) and, where a real pointer was moved over the element, from the computed style before and after (`measured`), and written as `[data-dea-k="…"]:hover` rules under `@media (hover: hover) and (pointer: fine)` in `index.html` / `Hero.jsx` / `app/globals.css`. Only the properties a hover state changes are carried; `:active`, `:focus`, clicks, menus and route changes are not.
 - ✔ `shaders/ShaderMaterial.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for u_time, u_sss, u_sssColor. ✔ 13 value(s) from the live trace. Drivers: ≈ guess: u_time ← a clock: +1 per second (seconds).
 - ✔ `shaders/ShaderMaterial2.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for u_time, u_sss, u_sssColor. ≈ u_blurredTextures come from another render pass on the site: wire your own render target. ✔ 13 value(s) from the live trace. Drivers: ≈ guess: u_time ← a clock: +1 per second (seconds).
 - ✔ `shaders/ShaderMaterial3.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for u_time, u_sss, u_sssColor. ≈ u_sceneTexture come from another render pass on the site: wire your own render target. ✔ 13 value(s) from the live trace. Drivers: ≈ guess: u_time ← a clock: +1 per second (seconds).
@@ -130,7 +132,7 @@ What DEA could not fully decode yet, what it knows anyway, its best reconstructi
 
 - design run: 20261203-002246-lusion-co-ff342267
 - motion run: skipped (quick mode)
-- reused from the cache (not observed again in this run): reference + capture (2026-12-03T04:23:53.341Z), assets (2026-12-03T00:20:35.590Z), design (2026-12-03T00:25:50.052Z), trace (2026-12-03T00:21:25.197Z)
+- reused from the cache (not observed again in this run): reference + capture (2026-12-03T04:23:53.341Z), design (2026-12-03T00:25:50.052Z), assets (2026-12-03T00:20:35.590Z), trace (2026-12-03T00:21:25.197Z)
 - assets run: 20261203-001852-lusion-co-56f4f24f
 - live trace run: 20261203-002035-lusion-co-424fb325
 

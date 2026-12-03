@@ -1,8 +1,8 @@
 {
   "schema": "dea.evidence/1",
   "url": "https://www.igloo.inc/",
-  "runId": "20261203-123105-igloo-inc-b0a872d8",
-  "madeAt": "2026-12-03T12:32:15.515Z",
+  "runId": "20261203-132835-igloo-inc-58a04e45",
+  "madeAt": "2026-12-03T13:29:42.970Z",
   "mode": "quick",
   "machine": "linux · 2 CPUs · 3 GB",
   "counts": {
@@ -263,8 +263,8 @@
     },
     {
       "path": "preview/index.html",
-      "bytes": 7451,
-      "sha256": "a805813b9b38f8bc08d7164921f1d03e5f7b6f5dc36d2add8ae09e4cab61de1f"
+      "bytes": 8515,
+      "sha256": "10ce8c4a8001ffe373de51842f14e8eb24be57a4c26b7f476a793521678b0e24"
     },
     {
       "path": "pipeline.js",
@@ -613,8 +613,8 @@
     },
     {
       "path": "src/Hero.jsx",
-      "bytes": 1381,
-      "sha256": "b6c10e5fa5f9168c251d07799227dbd4643d685297c9520a6e7f3dbc8b773a35"
+      "bytes": 1757,
+      "sha256": "b20a22b3a7b63ed0465cdb63140b7b30f728ebb8bd8a8456ffc651bb9d881278"
     },
     {
       "path": "rebuild.md",

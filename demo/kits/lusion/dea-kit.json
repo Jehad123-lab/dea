@@ -1,10 +1,10 @@
 {
   "url": "https://lusion.co",
-  "extractedAt": "2026-12-03T12:25:14.534Z",
+  "extractedAt": "2026-12-03T13:11:08.085Z",
   "target": "react",
   "title": "Lusion - Award Winning 3D and Interactive Web Studio",
-  "score": 0.9973749685459022,
-  "canvasScore": 0.9892141318078318,
+  "score": 0.997372376669442,
+  "canvasScore": 0.9891921885671259,
   "shaders": [
     {
       "name": "ShaderMaterial",

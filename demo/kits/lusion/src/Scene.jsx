@@ -114,7 +114,20 @@ export default function Scene() {
   }, []);
   return (
     <>
-      <div ref={ref} className="dea-scene" style={{ position: 'fixed', inset: 0, zIndex: 0, cursor: 'grab' }} />
+      {/* Round 85: the canvas sits on the same stage as the page layer, so the 3D keeps its framing at any window size */}
+      <div
+        ref={ref}
+        className="dea-scene"
+        style={{
+          position: 'fixed',
+          left: 'calc((100vw - var(--dea-w, 100vw)) / 2)',
+          top: 0,
+          width: 'var(--dea-w, 100vw)',
+          height: 'var(--dea-h, 100vh)',
+          zIndex: 0,
+          cursor: 'grab',
+        }}
+      />
       <div
         style={{
           position: 'fixed',

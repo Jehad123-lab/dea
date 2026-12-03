@@ -1,10 +1,10 @@
 {
   "schema": "dea.evidence/1",
   "url": "https://lusion.co",
-  "runId": "20261203-122410-lusion-co-9975920f",
-  "madeAt": "2026-12-03T12:25:14.537Z",
+  "runId": "20261203-131004-lusion-co-bd418f2d",
+  "madeAt": "2026-12-03T13:11:08.088Z",
   "mode": "quick",
-  "machine": "linux · 2 CPUs · 2 GB",
+  "machine": "linux · 2 CPUs · 3 GB",
   "counts": {
     "Verified": 4,
     "Inferred": 0,
@@ -35,8 +35,8 @@
         "scored, but the recorded bytes are not in the kit (--own-assets)"
       ],
       "data": {
-        "canvas": 0.9959427801924029,
-        "page": 0.9993183637186983,
+        "canvas": 0.9959175576305024,
+        "page": 0.9993153411098578,
         "frames": 2,
         "passes": 76,
         "draws": 162,
@@ -55,9 +55,9 @@
         "--own-assets: images are placeholders and big meshes are coarse stand-ins (or boxes), so this score is lower by design"
       ],
       "data": {
-        "canvas": 0.9892141318078318,
-        "page": 0.9973749685459022,
-        "vsReplay": 0.9927972688464041
+        "canvas": 0.9891921885671259,
+        "page": 0.997372376669442,
+        "vsReplay": 0.9927972695559872
       }
     },
     {
@@ -255,8 +255,8 @@
     },
     {
       "path": "preview/index.html",
-      "bytes": 16718,
-      "sha256": "2a54bb523c74818cd257706aa4cfa9e01cacf1863da6204da5db60df99e7f324"
+      "bytes": 21913,
+      "sha256": "f430923bdce78f4db7c22437c01ea8ccadf0d2800a1f6927997ab6688f2f5b88"
     },
     {
       "path": "pipeline.js",
@@ -440,23 +440,33 @@
     },
     {
       "path": "scroll-probe.json",
-      "bytes": 851,
-      "sha256": "03e236d70ba88eca12138dbdc86240b7f80315114ac1796df1d54564f94a2063"
+      "bytes": 849,
+      "sha256": "9a268daa417b6f417aef47f1e413d298972b27b16ab2d1ade5cb70d5449d91a3"
     },
     {
       "path": "scroll-probe.json",
-      "bytes": 851,
-      "sha256": "03e236d70ba88eca12138dbdc86240b7f80315114ac1796df1d54564f94a2063"
+      "bytes": 849,
+      "sha256": "9a268daa417b6f417aef47f1e413d298972b27b16ab2d1ade5cb70d5449d91a3"
+    },
+    {
+      "path": "report/hover.json",
+      "bytes": 1756,
+      "sha256": "d58217e9dfe434eb76e474793783aae838afe6981cf70a800478313c9cc2d200"
+    },
+    {
+      "path": "report/hover.json",
+      "bytes": 1756,
+      "sha256": "d58217e9dfe434eb76e474793783aae838afe6981cf70a800478313c9cc2d200"
     },
     {
       "path": "layout.json",
-      "bytes": 14682,
-      "sha256": "34ab12115792cd84d115b3a45d3329eae3ed2b388f2cf1083808c071e49f0dbf"
+      "bytes": 16558,
+      "sha256": "0e99a6500539bcb04ec0b4bd066e29bd539c06de2a15183178b931f995917806"
     },
     {
       "path": "src/Hero.jsx",
-      "bytes": 14190,
-      "sha256": "777d9d7477919b90c4e5855031c76fc82b0a84756e2c83703730c894660516df"
+      "bytes": 18734,
+      "sha256": "5319f3bc370efa80d3f38b41ede2964ea0c56e1c23f2cdc69dc4b2490027d69a"
     },
     {
       "path": "rebuild.md",
@@ -485,13 +495,13 @@
     },
     {
       "path": "architecture.json",
-      "bytes": 36451,
-      "sha256": "a7f217c0775573f116b24f8c1e189f5d92a54a05834fabbe72faa70a9e961fad"
+      "bytes": 36448,
+      "sha256": "00951cb102b388085f05c418c46fde589ff808080d3db196bd0a977dca7407c0"
     },
     {
       "path": "architecture.md",
-      "bytes": 9791,
-      "sha256": "d8c6a7c4ba8da08a3863d0fc5d10b431f38a26842c5fc3ae4db096b0fb754c91"
+      "bytes": 9789,
+      "sha256": "6c58b19fa9c2915cd9c2f8caa986c6dbb8f7923aa88e2a55ac53ea0dd5ef49fd"
     }
   ]
 }

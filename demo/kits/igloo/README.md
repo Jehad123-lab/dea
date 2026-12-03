@@ -20,6 +20,8 @@ npm run dev
 - No GSAP motion was alive on the page; `motion/keyframes.css` has the CSS motion.
 - ✔ `motion/keyframes.css`: the `@keyframes` the site ships and its transition styles as classes.
 - ✔ `kit/stack.json` + `report/stack.md`: what the site is built with (framework, engine and version), read after the recording from its own scripts and runtime markers, with each signal labelled ✔ Verified or ≈ Inferred, and the kit shell it calls for.
+- ≈ The first screen’s page is DEA’s own markup: absolute boxes and text where the site’s elements sat, keyed by their DOM path (`data-dea-k`). The site’s live WebGL input (pointer, scroll, viewport) is wired.
+- ≈ CSS `:hover`: this page has no rule the layout’s elements answer; `:active`, `:focus`, clicks, menus and route changes are not carried.
 - ✔ `shaders/MousePosProgressProgress2Shader.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for uTriangleAlpha. ✔ 4 value(s) from the live trace. Drivers: ≈ uMousePos ← a clock: +0.0705 per second (wall time here); ≈ uProgress ← a clock: +0.0022 per second (wall time here); ≈ uProgress2 ← a clock: +0.0018 per second (wall time here).
 - ✔ `shaders/ProgressProgress2Color1Shader.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for uTriangleAlpha. ✔ 5 value(s) from the live trace. Drivers: ≈ uProgress ← a clock: +0.0022 per second (wall time here); ≈ uProgress2 ← a clock: +0.0018 per second (wall time here).
 - ✔ `shaders/ProgressProgress2NoiseShader.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for uTriangleAlpha. ✔ 3 value(s) from the live trace. Drivers: ≈ uProgress ← a clock: +0.0022 per second (wall time here); ≈ uProgress2 ← a clock: +0.0018 per second (wall time here).
@@ -120,7 +122,7 @@ What DEA could not fully decode yet, what it knows anyway, its best reconstructi
 
 - design run: 20261130-150724-igloo-inc-b6ca53aa
 - motion run: skipped (quick mode)
-- reused from the cache (not observed again in this run): reference + capture (2026-12-03T12:27:20.005Z), assets (2026-11-30T15:09:45.609Z), design (2026-11-30T15:08:51.529Z), trace (2026-11-30T15:13:57.628Z)
+- reused from the cache (not observed again in this run): reference + capture (2026-12-03T12:27:20.005Z), design (2026-11-30T15:08:51.529Z), assets (2026-11-30T15:09:45.609Z), trace (2026-11-30T15:13:57.628Z)
 - assets run: 20261130-150851-igloo-inc-47e616f7
 - live trace run: 20261130-151039-igloo-inc-d8c89885
 

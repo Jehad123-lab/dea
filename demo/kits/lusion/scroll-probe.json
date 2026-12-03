@@ -10,7 +10,7 @@
     "afterWheel": 0,
     "moved": {
       "what": "div.preloader-percent-digit",
-      "dy": -67,
+      "dy": -84,
       "kind": "transform"
     },
     "movedCount": 12,
@@ -19,7 +19,7 @@
   },
   "verdict": {
     "mechanism": "wheel",
-    "wheelRatio": 0.168,
+    "wheelRatio": 0.21,
     "documentHeight": 900,
     "fixedCount": 9,
     "movingCount": 12,
@@ -27,8 +27,8 @@
     "hasBackgroundTransitions": false,
     "evidence": [
       "the window stayed at 0 px after scrolling a screen: the page does not scroll natively",
-      "a 400 px wheel moved div.preloader-percent-digit by -67 px (its transform changed): a virtual scroll moves the content, not the window",
-      "0.168 px of page per px of wheel"
+      "a 400 px wheel moved div.preloader-percent-digit by -84 px (its transform changed): a virtual scroll moves the content, not the window",
+      "0.21 px of page per px of wheel"
     ]
   }
 }

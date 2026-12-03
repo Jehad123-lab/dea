@@ -1,0 +1,55 @@
+[
+  {
+    "k": "body:2>div:2>header:1>div:1>a:2>svg:1",
+    "sel": "a:hover",
+    "at": "body:2>div:2>header:1>div:1>a:2",
+    "via": "inside",
+    "decls": {
+      "outline-color": "initial",
+      "outline-style": "initial"
+    },
+    "from": "declared",
+    "transition": "color 0.5s",
+    "cursor": "pointer",
+    "what": "Go to home page"
+  },
+  {
+    "k": "body:2>div:2>header:1>div:1>div:4>button:3>div:2>span:3>span:1",
+    "sel": "#header-right-talk-btn:not(.--is-contact-active):hover #header-right-talk-btn-dots",
+    "at": "body:2>div:2>header:1>div:1>div:4>button:3>div:2>span:3",
+    "via": "inside",
+    "decls": {
+      "transform": "scale(0) translateZ(0px)"
+    },
+    "from": "declared",
+    "transition": "transform 0.1s cubic-bezier(0.4, 0, 0.1, 1)",
+    "cursor": "pointer",
+    "what": ""
+  },
+  {
+    "k": "body:2>div:2>header:1>div:1>div:4>button:3>div:2>span:2",
+    "sel": "#header-right-talk-btn:not(.--is-contact-active):hover #header-right-talk-btn-text",
+    "at": "body:2>div:2>header:1>div:1>div:4>button:3>div:2>span:2",
+    "via": "self",
+    "decls": {
+      "transform": "translate3d(1.5em, 0px, 0px)"
+    },
+    "from": "declared",
+    "transition": "transform 0.3s cubic-bezier(0.4, 0, 0.1, 1)",
+    "cursor": "pointer",
+    "what": "LET'S TALK"
+  },
+  {
+    "k": "body:2>div:2>header:1>div:1>div:4>button:4>div:1>div:3>span:1",
+    "sel": "#header-right-menu-btn:hover #header-right-menu-btn-dots",
+    "at": "body:2>div:2>header:1>div:1>div:4>button:4>div:1>div:3",
+    "via": "inside",
+    "decls": {
+      "transform": "translateY(-0.1em) translateZ(0px) rotate(270deg)"
+    },
+    "from": "declared",
+    "transition": "transform 0.4s cubic-bezier(0.4, 0, 0.1, 1)",
+    "cursor": "pointer",
+    "what": ""
+  }
+]
