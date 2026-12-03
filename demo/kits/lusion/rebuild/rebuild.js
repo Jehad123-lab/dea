@@ -212,12 +212,20 @@ function mtAt(ch, ms) {
 
 export async function loadPipeline(base = './rebuild/') {
   const root = new URL(base, location.href);
-  const pipeline = await fetch(new URL('pipeline.json', root)).then((r) => r.json());
+  const fetchGz = async (name) => {
+    // the demo build serves data.bin and pipeline.json gzipped (demo/build.mjs); fall back to the plain file
+    if (typeof DecompressionStream !== 'undefined') {
+      const gz = await fetch(new URL(`${name}.gz`, root)).catch(() => null);
+      if (gz && gz.ok && gz.body) return new Response(gz.body.pipeThrough(new DecompressionStream('gzip')));
+    }
+    return fetch(new URL(name, root));
+  };
+  const pipeline = await fetchGz('pipeline.json').then((r) => r.json());
   const files = [];
   for (const m of pipeline.materials) files.push(m.vertex, m.fragment);
   const uniq = [...new Set(files)];
   const [bin, ...texts] = await Promise.all([
-    fetch(new URL(pipeline.data, root)).then((r) => r.arrayBuffer()),
+    fetchGz(pipeline.data).then((r) => r.arrayBuffer()),
     ...uniq.map((f) => fetch(new URL(f, root)).then((r) => r.text())),
   ]);
   const shaders = {};
