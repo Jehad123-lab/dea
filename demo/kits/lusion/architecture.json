@@ -1337,7 +1337,7 @@
   },
   "scroll": {
     "mechanism": "wheel",
-    "wheelRatio": 0.21,
+    "wheelRatio": 0.215,
     "documentHeight": 900,
     "fixedCount": 9,
     "movingCount": 12,
@@ -1345,8 +1345,8 @@
     "hasBackgroundTransitions": false,
     "evidence": [
       "the window stayed at 0 px after scrolling a screen: the page does not scroll natively",
-      "a 400 px wheel moved div.preloader-percent-digit by -84 px (its transform changed): a virtual scroll moves the content, not the window",
-      "0.21 px of page per px of wheel"
+      "a 400 px wheel moved div.preloader-percent-digit by 86 px (its transform changed): a virtual scroll moves the content, not the window",
+      "0.215 px of page per px of wheel"
     ]
   },
   "network": {
@@ -1423,7 +1423,7 @@
     {
       "id": "virtual-scroll",
       "label": "Virtual / damped scroll physics",
-      "evidence": "mechanism=wheel, wheelRatio=0.21, moving=12",
+      "evidence": "mechanism=wheel, wheelRatio=0.215, moving=12",
       "query": "Lenis smooth scroll React Three Fiber useScroll motion/react architecture",
       "passages": []
     }

@@ -2,7 +2,7 @@
 
 - **Stack**: three.js 158
 - **DOM-to-WebGL sync**: yes (pass 32 places its quad from a DOM rectangle (u_domxy, u_domwh))
-- **Scroll**: wheel (wheelRatio 0.21) · static 1260, moving 12, fixed 9 · the window stayed at 0 px after scrolling a screen: the page does not scroll natively; a 400 px wheel moved div.preloader-percent-digit by -84 px (its transform changed): a virtual scroll moves the content, not the window
+- **Scroll**: wheel (wheelRatio 0.215) · static 1260, moving 12, fixed 9 · the window stayed at 0 px after scrolling a screen: the page does not scroll natively; a 400 px wheel moved div.preloader-percent-digit by 86 px (its transform changed): a virtual scroll moves the content, not the window
 - **Network**: 127 requests · 1 3D models · 1 textures · 6 fonts
 
 ## Ordered Render & Post-Processing Chain
@@ -72,7 +72,7 @@
   - [Three js - Glossary | MDN](https://developer.mozilla.org/en-US/docs/Glossary/Three_js): # Three js three.js is a JavaScript-based WebGL engine that can run GPU-powered games and other graphics-powered apps straight from the browser. The three.js library provides many features and APIs fo...
 
 ### Virtual / damped scroll physics
-- **Evidence**: mechanism=wheel, wheelRatio=0.21, moving=12
+- **Evidence**: mechanism=wheel, wheelRatio=0.215, moving=12
 - **Search query**: `Lenis smooth scroll React Three Fiber useScroll motion/react architecture`
 
 ## Scalable Synthesis Notes

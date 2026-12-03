@@ -4,7 +4,7 @@ What the rebuilt page runs on, read from https://lusion.co (a --quick run): the 
 clock, the viewport and the live DOM rectangles, and every uniform that moved while DEA watched. Written by DEA; each
 number says where it came from — **measured** on the site, **read** from a uniform name, or **glue** (DEA's own wiring).
 
-- target: `react` · 2026-12-03T13:11:08.085Z
+- target: `react` · 2026-12-03T13:51:19.659Z
 - scroll pane: native document scroll (the default)
 - all five inputs are read in one place, `runtime/bus.ts`, which every kit ships byte for byte (three, react, next)
 
@@ -23,7 +23,7 @@ _≈ marks an input read from a uniform's name (Inferred); unmarked rows were me
 ## Scroll
 
 - no scroll tape was recorded for this run: the scroll uniforms follow the fitted line, and the scene does not change with the scroll stop by stop.
-- **measured**: the probe read `wheel`, 0.21 px of page per px of wheel, a 900 px page — 0.21 px of page per px of wheel
+- **measured**: the probe read `wheel`, 0.215 px of page per px of wheel, a 900 px page — 0.215 px of page per px of wheel
 - the kit's pane: native (default) — the document scrolls itself, so the keyboard, anchors, find-in-page and the browser's momentum all work.
 
 ## DOM boxes (Ufx)

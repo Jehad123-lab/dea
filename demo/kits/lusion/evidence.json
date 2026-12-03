@@ -1,8 +1,8 @@
 {
   "schema": "dea.evidence/1",
   "url": "https://lusion.co",
-  "runId": "20261203-131004-lusion-co-bd418f2d",
-  "madeAt": "2026-12-03T13:11:08.088Z",
+  "runId": "20261203-135017-lusion-co-d237b6a9",
+  "madeAt": "2026-12-03T13:51:19.662Z",
   "mode": "quick",
   "machine": "linux · 2 CPUs · 3 GB",
   "counts": {
@@ -255,8 +255,8 @@
     },
     {
       "path": "preview/index.html",
-      "bytes": 21913,
-      "sha256": "f430923bdce78f4db7c22437c01ea8ccadf0d2800a1f6927997ab6688f2f5b88"
+      "bytes": 21627,
+      "sha256": "db76c30549b5da7863a0c8e565e7c5e089cd36f1f7523db1a2626e72461f96ab"
     },
     {
       "path": "pipeline.js",
@@ -441,12 +441,12 @@
     {
       "path": "scroll-probe.json",
       "bytes": 849,
-      "sha256": "9a268daa417b6f417aef47f1e413d298972b27b16ab2d1ade5cb70d5449d91a3"
+      "sha256": "34ad36026d607782e3be99fb736c7bbb10b40374c0242608e5854db96bab8ba8"
     },
     {
       "path": "scroll-probe.json",
       "bytes": 849,
-      "sha256": "9a268daa417b6f417aef47f1e413d298972b27b16ab2d1ade5cb70d5449d91a3"
+      "sha256": "34ad36026d607782e3be99fb736c7bbb10b40374c0242608e5854db96bab8ba8"
     },
     {
       "path": "report/hover.json",
@@ -465,8 +465,8 @@
     },
     {
       "path": "src/Hero.jsx",
-      "bytes": 18734,
-      "sha256": "5319f3bc370efa80d3f38b41ede2964ea0c56e1c23f2cdc69dc4b2490027d69a"
+      "bytes": 18444,
+      "sha256": "1e1647abb855a5026f06c76cd3e8075a35040aa1e4e7d30ab5f748f9384537d0"
     },
     {
       "path": "rebuild.md",
@@ -476,7 +476,7 @@
     {
       "path": "self-check.json",
       "bytes": 1457,
-      "sha256": "0a1f108ed2a816f5b4a0073849be0f5cdc9c2c5bcf39e91618ca0a2436c90850"
+      "sha256": "2309ae72496603a35728310db6b6df865a6de1b6198e36f2a251be73ff344cd8"
     },
     {
       "path": "self-check.md",
@@ -486,7 +486,7 @@
     {
       "path": "self-check.json",
       "bytes": 1457,
-      "sha256": "0a1f108ed2a816f5b4a0073849be0f5cdc9c2c5bcf39e91618ca0a2436c90850"
+      "sha256": "2309ae72496603a35728310db6b6df865a6de1b6198e36f2a251be73ff344cd8"
     },
     {
       "path": "self-check.md",
@@ -495,13 +495,13 @@
     },
     {
       "path": "architecture.json",
-      "bytes": 36448,
-      "sha256": "00951cb102b388085f05c418c46fde589ff808080d3db196bd0a977dca7407c0"
+      "bytes": 36450,
+      "sha256": "93915e417b123094e651514dc8b9cc7ac2a9d30b993a4f2cfa886afc30a1e1d2"
     },
     {
       "path": "architecture.md",
-      "bytes": 9789,
-      "sha256": "6c58b19fa9c2915cd9c2f8caa986c6dbb8f7923aa88e2a55ac53ea0dd5ef49fd"
+      "bytes": 9790,
+      "sha256": "d16cbd4f0708963d7c97c3983045efbe0cabf03392750a44bc71f611692f81b4"
     }
   ]
 }
