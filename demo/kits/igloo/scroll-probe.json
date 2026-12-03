@@ -1,0 +1,29 @@
+{
+  "raw": {
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "scrolledTo": 0,
+    "docHeight": 900,
+    "wheel": 400,
+    "afterWheel": 0,
+    "moved": null,
+    "movedCount": 0,
+    "fixedCount": 0,
+    "elements": 7
+  },
+  "verdict": {
+    "mechanism": "unknown",
+    "wheelRatio": null,
+    "documentHeight": 900,
+    "fixedCount": 0,
+    "movingCount": 0,
+    "staticCount": 7,
+    "hasBackgroundTransitions": false,
+    "evidence": [
+      "the window stayed at 0 px after scrolling a screen: the page does not scroll natively",
+      "no element moved while the wheel ran (7 element(s) read, 0 fixed): the scroll could not be read here"
+    ]
+  }
+}

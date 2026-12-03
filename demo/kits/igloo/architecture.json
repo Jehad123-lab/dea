@@ -811,15 +811,24 @@
       ]
     }
   ],
-  "domSyncDetected": true,
+  "domSyncDetected": false,
+  "domSync": {
+    "detected": false,
+    "signals": [],
+    "quads": 0
+  },
   "scroll": {
     "mechanism": "unknown",
     "wheelRatio": null,
-    "documentHeight": null,
+    "documentHeight": 900,
     "fixedCount": 0,
     "movingCount": 0,
-    "staticCount": 0,
-    "hasBackgroundTransitions": false
+    "staticCount": 7,
+    "hasBackgroundTransitions": false,
+    "evidence": [
+      "the window stayed at 0 px after scrolling a screen: the page does not scroll natively",
+      "no element moved while the wheel ran (7 element(s) read, 0 fixed): the scroll could not be read here"
+    ]
   },
   "network": {
     "requests": 99,
@@ -861,47 +870,31 @@
       ]
     },
     {
-      "id": "dom-webgl-sync",
-      "label": "DOM-to-WebGL quad synchronization",
-      "evidence": "Full-screen / quad shaders sampling DOM or UFX textures",
-      "query": "sync DOM elements with WebGL Three.js quads scroll shader Codrops",
+      "id": "gpu-particles",
+      "label": "GPU particle / point-cloud simulation",
+      "evidence": "Point-cloud shader(s): NoiseNumbersProgressShader",
+      "query": "Three.js FBO GPGPU particles ping pong render target tutorial",
       "passages": [
-        {
-          "url": "https://developer.mozilla.org/en-US/docs/Games/Techniques/3D_on_the_web/Building_up_a_basic_demo_with_Three.js",
-          "title": "Building up a basic demo with Three.js - Game development | MDN",
-          "source": "mdn",
-          "text": "## Renderer\nA renderer is a tool that displays scenes right in your browser. There are a few renderers: WebGL is the default, and others include WebGPU, Canvas, SVG, CSS, and DOM. They differ in how everything is rendered, so the WebGL implementation will render differently than the CSS one. Despite the variety of ways they achieve the goal, the experience will look the same for the user. Thanks to this approach, a fallback can be used if a desired technology is not supported by the browser. For instance, the WebGPU renderer uses a WebGPU backend by default and a WebGL 2 backend as a fallback.",
-          "score": 1.944,
-          "offset": 3280
-        },
-        {
-          "url": "https://developer.mozilla.org/en-US/docs/Games/Techniques/3D_on_the_web/Building_up_a_basic_demo_with_Three.js",
-          "title": "Building up a basic demo with Three.js - Game development | MDN",
-          "source": "mdn",
-          "text": "## Summary\nNow you know the basics of Three.js; happy experimentation!\nYou can continue reading the 3D Games on the Web documentation if you want to learn more.\nYou could also try learning WebGL and WebGPU, to gain a better understanding of what's going on underneath.\nSee our WebGL documentation and WebGPU documentation for more information.",
-          "score": 1.434,
-          "offset": 17771
-        },
         {
           "url": "https://developer.mozilla.org/en-US/docs/Glossary/Three_js",
           "title": "Three js - Glossary | MDN",
           "source": "mdn",
           "text": "# Three js\nthree.js is a JavaScript-based WebGL engine that can run GPU-powered games and other graphics-powered apps straight from the browser. The three.js library provides many features and APIs for drawing 3D scenes in your browser.",
-          "score": 1.256,
+          "score": 0.159,
           "offset": 0
+        },
+        {
+          "url": "https://developer.mozilla.org/en-US/docs/Glossary/Three_js",
+          "title": "Three js - Glossary | MDN",
+          "source": "mdn",
+          "text": "## See also\n- three.js official website",
+          "score": 0.056,
+          "offset": 239
         }
       ]
-    },
-    {
-      "id": "gpu-particles",
-      "label": "GPU particle / point-cloud simulation",
-      "evidence": "Point-cloud shader(s): NoiseNumbersProgressShader",
-      "query": "Three.js FBO GPGPU particles ping pong render target tutorial",
-      "passages": []
     }
   ],
   "synthesisNotes": [
-    "Preserve pass order (scene → post → scene → grade → scene → bloom) in modular R3F / Three.js render targets.",
-    "Keep text/layout semantic in React/Next.js HTML for accessibility and responsiveness, and bind WebGL planes via ResizeObserver/getBoundingClientRect."
+    "Preserve pass order (scene → post → scene → grade → scene → bloom) in modular R3F / Three.js render targets."
   ]
 }

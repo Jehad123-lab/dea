@@ -1,0 +1,841 @@
+{
+  "site": "https://www.igloo.inc/",
+  "at": "2026-12-03T12:32:15.513Z",
+  "target": "react",
+  "counts": {
+    "held": 1,
+    "clocks": 0,
+    "ramps": 22,
+    "loops": 0,
+    "matrices": 87,
+    "perDraw": 0,
+    "feedback": 2,
+    "inputs": 4,
+    "tapeFrames": 0,
+    "scrollStops": 0
+  },
+  "held": [
+    {
+      "name": "modelMatrix (10#0)",
+      "program": 249,
+      "where": "program #249",
+      "source": "captured",
+      "detail": "the model moved between frame 1 and the scored frame 2; no matrix channel covers it, so it is held"
+    }
+  ],
+  "animated": [
+    {
+      "name": "uProgress",
+      "program": 228,
+      "where": "program #228",
+      "source": "measured",
+      "detail": "ramp: 75.5 s of samples from the recorded moment, then holds 0.963"
+    },
+    {
+      "name": "uIntroMaterialize",
+      "program": 230,
+      "where": "program #230",
+      "source": "measured",
+      "detail": "ramp: 54.7 s of samples from the recorded moment, then holds 1"
+    },
+    {
+      "name": "uProgress",
+      "program": 234,
+      "where": "program #234",
+      "source": "measured",
+      "detail": "ramp: 75.5 s of samples from the recorded moment, then holds 0.689"
+    },
+    {
+      "name": "uProgress2",
+      "program": 234,
+      "where": "program #234",
+      "source": "measured",
+      "detail": "ramp: 75.5 s of samples from the recorded moment, then holds 0.728"
+    },
+    {
+      "name": "uProgress",
+      "program": 236,
+      "where": "program #236",
+      "source": "measured",
+      "detail": "ramp: 75.5 s of samples from the recorded moment, then holds 0.689"
+    },
+    {
+      "name": "uProgress2",
+      "program": 236,
+      "where": "program #236",
+      "source": "measured",
+      "detail": "ramp: 75.5 s of samples from the recorded moment, then holds 0.728"
+    },
+    {
+      "name": "uAlpha",
+      "program": 236,
+      "where": "program #236",
+      "source": "measured",
+      "detail": "ramp: 68.7 s of samples from the recorded moment, then holds 1"
+    },
+    {
+      "name": "uProgress",
+      "program": 238,
+      "where": "program #238",
+      "source": "measured",
+      "detail": "ramp: 75.5 s of samples from the recorded moment, then holds 0.689"
+    },
+    {
+      "name": "uProgress2",
+      "program": 238,
+      "where": "program #238",
+      "source": "measured",
+      "detail": "ramp: 75.5 s of samples from the recorded moment, then holds 0.728"
+    },
+    {
+      "name": "uAlpha",
+      "program": 240,
+      "where": "program #240",
+      "source": "measured",
+      "detail": "ramp: 75.5 s of samples from the recorded moment, then holds 0.787"
+    },
+    {
+      "name": "uProgress",
+      "program": 242,
+      "where": "program #242",
+      "source": "measured",
+      "detail": "ramp: 75.5 s of samples from the recorded moment, then holds 0.689"
+    },
+    {
+      "name": "uProgress2",
+      "program": 242,
+      "where": "program #242",
+      "source": "measured",
+      "detail": "ramp: 75.5 s of samples from the recorded moment, then holds 0.728"
+    },
+    {
+      "name": "uAlpha",
+      "program": 244,
+      "where": "program #244",
+      "source": "measured",
+      "detail": "ramp: 75.5 s of samples from the recorded moment, then holds 0.41"
+    },
+    {
+      "name": "uAlpha",
+      "program": 254,
+      "where": "program #254",
+      "source": "measured",
+      "detail": "ramp: 75.5 s of samples from the recorded moment, then holds 0.11"
+    },
+    {
+      "name": "uAlpha",
+      "program": 256,
+      "where": "program #256",
+      "source": "measured",
+      "detail": "ramp: 75.5 s of samples from the recorded moment, then holds 0.058"
+    },
+    {
+      "name": "uIntroMaterialize",
+      "program": 256,
+      "where": "program #256",
+      "source": "measured",
+      "detail": "ramp: 16.7 s of samples from the recorded moment, then holds 1"
+    },
+    {
+      "name": "e0Intensity",
+      "program": 536,
+      "where": "EffectMaterial #536",
+      "source": "measured",
+      "detail": "ramp: 75.5 s of samples from the recorded moment, then holds 1.112"
+    },
+    {
+      "name": "uShow1",
+      "program": 247,
+      "where": "program #247",
+      "source": "measured",
+      "detail": "ramp: 106.2 s of samples from the recorded moment, then holds 0.551"
+    },
+    {
+      "name": "uShow1",
+      "program": 90,
+      "where": "program #90",
+      "source": "measured",
+      "detail": "ramp: 106.2 s of samples from the recorded moment, then holds 0.551"
+    },
+    {
+      "name": "uShow2",
+      "program": 247,
+      "where": "program #247",
+      "source": "measured",
+      "detail": "ramp: 106.2 s of samples from the recorded moment, then holds 0.306"
+    },
+    {
+      "name": "uShow2",
+      "program": 90,
+      "where": "program #90",
+      "source": "measured",
+      "detail": "ramp: 106.2 s of samples from the recorded moment, then holds 0.306"
+    },
+    {
+      "name": "uShow",
+      "program": 86,
+      "where": "program #86",
+      "source": "measured",
+      "detail": "ramp: 106.2 s of samples from the recorded moment, then holds 0.554"
+    }
+  ],
+  "loops": [],
+  "matrices": [
+    {
+      "name": "viewMatrix",
+      "program": 234,
+      "where": "program #234",
+      "source": "captured",
+      "detail": "view matrix over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "viewMatrix",
+      "program": 236,
+      "where": "program #236",
+      "source": "captured",
+      "detail": "view matrix over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "viewMatrix",
+      "program": 238,
+      "where": "program #238",
+      "source": "captured",
+      "detail": "view matrix over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "viewMatrix",
+      "program": 240,
+      "where": "program #240",
+      "source": "captured",
+      "detail": "view matrix over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "viewMatrix",
+      "program": 242,
+      "where": "program #242",
+      "source": "captured",
+      "detail": "view matrix over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "viewMatrix",
+      "program": 247,
+      "where": "program #247",
+      "source": "captured",
+      "detail": "view matrix over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "viewMatrix",
+      "program": 249,
+      "where": "program #249",
+      "source": "captured",
+      "detail": "view matrix over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "viewMatrix",
+      "program": 252,
+      "where": "program #252",
+      "source": "captured",
+      "detail": "view matrix over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "viewMatrix",
+      "program": 254,
+      "where": "program #254",
+      "source": "captured",
+      "detail": "view matrix over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "viewMatrix",
+      "program": 256,
+      "where": "program #256",
+      "source": "captured",
+      "detail": "view matrix over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "viewMatrix",
+      "program": 258,
+      "where": "program #258",
+      "source": "captured",
+      "detail": "view matrix over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "viewMatrix",
+      "program": 259,
+      "where": "program #259",
+      "source": "captured",
+      "detail": "view matrix over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 228,
+      "where": "program #228",
+      "source": "captured",
+      "detail": "model matrix over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 1 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 2 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 3 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 4 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 5 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 6 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 7 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 8 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 9 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 10 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 11 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 12 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 13 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 14 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 15 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 16 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 17 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 18 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 19 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 20 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 21 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 22 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 23 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 24 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 25 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 26 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 27 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 28 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 29 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 30 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 31 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 32 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 33 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 34 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 35 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 36 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 37 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 38 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 39 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 40 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 41 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 42 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 43 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 44 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 45 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 46 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 47 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 48 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 49 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 50 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 51 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 52 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 53 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 54 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 55 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 56 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 57 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 58 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 59 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 60 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 61 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 62 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 63 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 64 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 65 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 66 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 67 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 68 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 69 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 230,
+      "where": "program #230",
+      "source": "captured",
+      "detail": "model matrix of draw 70 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 244,
+      "where": "program #244",
+      "source": "captured",
+      "detail": "model matrix of draw 84 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 247,
+      "where": "program #247",
+      "source": "captured",
+      "detail": "model matrix of draw 85 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 252,
+      "where": "program #252",
+      "source": "captured",
+      "detail": "model matrix of draw 88 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 257,
+      "where": "program #257",
+      "source": "captured",
+      "detail": "model matrix of draw 91 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    }
+  ],
+  "perDraw": [],
+  "feedback": [
+    {
+      "name": "pass 22 (pingpong)",
+      "program": 243,
+      "where": "program #243",
+      "source": "measured",
+      "detail": "ping-pong between framebuffers 555 and 596, 2 uniform(s) move per frame; runs live on the live targets, its pointer uniforms follow the live pointer"
+    },
+    {
+      "name": "pass 24 (pingpong)",
+      "program": 501,
+      "where": "program #501",
+      "source": "measured",
+      "detail": "ping-pong between framebuffers 567 and 547, 2 uniform(s) move per frame; runs live on the live targets, its pointer uniforms follow the live pointer"
+    }
+  ],
+  "inputs": [
+    {
+      "name": "uMousePos.0",
+      "program": 242,
+      "where": "program #242",
+      "source": "decoded",
+      "detail": "pointer (x): value = recorded + 1440 x (live − recorded)"
+    },
+    {
+      "name": "uMousePos.1",
+      "program": 242,
+      "where": "program #242",
+      "source": "decoded",
+      "detail": "pointer (y): value = recorded + 900 x (live − recorded)"
+    },
+    {
+      "name": "resolution.0",
+      "program": 540,
+      "where": "SMAAWeightsMaterial #540",
+      "source": "decoded",
+      "detail": "viewport (width): value = recorded + 1 x (live − recorded)"
+    },
+    {
+      "name": "resolution.1",
+      "program": 540,
+      "where": "SMAAWeightsMaterial #540",
+      "source": "decoded",
+      "detail": "viewport (height): value = recorded + 1 x (live − recorded)"
+    }
+  ]
+}

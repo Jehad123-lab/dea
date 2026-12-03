@@ -9,8 +9,8 @@
 //   const rb = createRebuild(canvas, data);         // or mountRebuild(element)
 //   rb.renderFrames();                              // the recorded frames once (the picture DEA scored)
 //   rb.start();                                     // live: the simulation runs on from the recorded moment, clock
-//                                                   // uniforms follow real time, the camera holds the scored frame,
-//                                                   // pointer / scroll / window-size uniforms follow live input
+//                                                   // uniforms follow real time, cameras and model matrices follow the
+//                                                   // matrix time tape, pointer / scroll / window-size uniforms follow live input
 //   rb.setInput({ x: 0.7, y: 0.4 });                // drive the input yourself (x, y in 0..1, scroll in px, width, height)
 //   rb.resize(1280, 720);                           // drawing buffer, screen-sized render targets and camera aspect
 //   rb.materials[3].uniforms.uIntensity.value = 2;  // any uniform; blend, depth and side are material properties
@@ -146,22 +146,78 @@ function createScrollTape(info) {
 }
 
 
+function mtMul(a, b, n) {
+  const out = new Array(n).fill(0), s = n === 16 ? 4 : 3;
+  for (let c = 0; c < s; c++) for (let r = 0; r < s; r++) {
+    let v = 0;
+    for (let k = 0; k < s; k++) v += a[k * s + r] * b[c * s + k];
+    out[c * s + r] = v;
+  }
+  return out;
+}
+function mtAffine(a) {
+  return a.length === 16 && Math.abs(a[3]) < 1e-6 && Math.abs(a[7]) < 1e-6 && Math.abs(a[11]) < 1e-6 && Math.abs(a[15] - 1) < 1e-6;
+}
+function mtQuat(m, s) {
+  const r = [m[0] / s[0], m[1] / s[0], m[2] / s[0], m[4] / s[1], m[5] / s[1], m[6] / s[1], m[8] / s[2], m[9] / s[2], m[10] / s[2]];
+  const m00 = r[0], m10 = r[1], m20 = r[2], m01 = r[3], m11 = r[4], m21 = r[5], m02 = r[6], m12 = r[7], m22 = r[8];
+  const tr = m00 + m11 + m22;
+  let x, y, z, w;
+  if (tr > 0) { const q = Math.sqrt(tr + 1) * 2; w = 0.25 * q; x = (m21 - m12) / q; y = (m02 - m20) / q; z = (m10 - m01) / q; }
+  else if (m00 > m11 && m00 > m22) { const q = Math.sqrt(1 + m00 - m11 - m22) * 2; w = (m21 - m12) / q; x = 0.25 * q; y = (m01 + m10) / q; z = (m02 + m20) / q; }
+  else if (m11 > m22) { const q = Math.sqrt(1 + m11 - m00 - m22) * 2; w = (m02 - m20) / q; x = (m01 + m10) / q; y = 0.25 * q; z = (m12 + m21) / q; }
+  else { const q = Math.sqrt(1 + m22 - m00 - m11) * 2; w = (m10 - m01) / q; x = (m02 + m20) / q; y = (m12 + m21) / q; z = 0.25 * q; }
+  const l = Math.hypot(x, y, z, w) || 1;
+  return [x / l, y / l, z / l, w / l];
+}
+function mtQuatMat(q) {
+  const x = q[0], y = q[1], z = q[2], w = q[3];
+  const x2 = x + x, y2 = y + y, z2 = z + z;
+  const xx = x * x2, xy = x * y2, xz = x * z2, yy = y * y2, yz = y * z2, zz = z * z2, wx = w * x2, wy = w * y2, wz = w * z2;
+  return [1 - (yy + zz), xy + wz, xz - wy, xy - wz, 1 - (xx + zz), yz + wx, xz + wy, yz - wx, 1 - (xx + yy)];
+}
+function mtBlend(a, b, w, n) {
+  if (w <= 0) return a.slice();
+  if (w >= 1) return b.slice();
+  if (n === 16 && mtAffine(a) && mtAffine(b)) {
+    const sa = [Math.hypot(a[0], a[1], a[2]), Math.hypot(a[4], a[5], a[6]), Math.hypot(a[8], a[9], a[10])];
+    const sb = [Math.hypot(b[0], b[1], b[2]), Math.hypot(b[4], b[5], b[6]), Math.hypot(b[8], b[9], b[10])];
+    if (sa[0] > 1e-9 && sa[1] > 1e-9 && sa[2] > 1e-9 && sb[0] > 1e-9 && sb[1] > 1e-9 && sb[2] > 1e-9) {
+      const qa = mtQuat(a, sa), qb = mtQuat(b, sb);
+      let d = qa[0] * qb[0] + qa[1] * qb[1] + qa[2] * qb[2] + qa[3] * qb[3];
+      const sg = d < 0 ? -1 : 1;
+      const q = [qa[0] + (qb[0] * sg - qa[0]) * w, qa[1] + (qb[1] * sg - qa[1]) * w, qa[2] + (qb[2] * sg - qa[2]) * w, qa[3] + (qb[3] * sg - qa[3]) * w];
+      const l = Math.hypot(q[0], q[1], q[2], q[3]) || 1;
+      const R = mtQuatMat([q[0] / l, q[1] / l, q[2] / l, q[3] / l]);
+      const s = [sa[0] + (sb[0] - sa[0]) * w, sa[1] + (sb[1] - sa[1]) * w, sa[2] + (sb[2] - sa[2]) * w];
+      return [R[0] * s[0], R[1] * s[0], R[2] * s[0], 0, R[3] * s[1], R[4] * s[1], R[5] * s[1], 0, R[6] * s[2], R[7] * s[2], R[8] * s[2], 0, a[12] + (b[12] - a[12]) * w, a[13] + (b[13] - a[13]) * w, a[14] + (b[14] - a[14]) * w, 1];
+    }
+  }
+  return a.map((x, i) => x + (b[i] - x) * w);
+}
+function mtAt(ch, ms) {
+  const t = ch.t;
+  if (!t.length) return null;
+  let a = 0, b = 0, w = 0;
+  if (t.length === 1 || ms <= t[0]) { a = b = 0; }
+  else if (ms >= t[t.length - 1]) { a = b = t.length - 1; }
+  else {
+    let lo = 0, hi = t.length - 1;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (t[mid] <= ms) lo = mid; else hi = mid; }
+    a = lo; b = hi; w = (ms - t[a]) / (t[b] - t[a] || 1);
+  }
+  return mtMul(ch.corr, mtBlend(ch.m[a], ch.m[b], w, ch.n), ch.n);
+}
+
+
 export async function loadPipeline(base = './rebuild/') {
   const root = new URL(base, location.href);
-  const fetchGz = async (name) => {
-    // the demo build serves data.bin and pipeline.json gzipped (demo/build.mjs); fall back to the plain file
-    if (typeof DecompressionStream !== 'undefined') {
-      const gz = await fetch(new URL(`${name}.gz`, root)).catch(() => null);
-      if (gz && gz.ok && gz.body) return new Response(gz.body.pipeThrough(new DecompressionStream('gzip')));
-    }
-    return fetch(new URL(name, root));
-  };
-  const pipeline = await fetchGz('pipeline.json').then((r) => r.json());
+  const pipeline = await fetch(new URL('pipeline.json', root)).then((r) => r.json());
   const files = [];
   for (const m of pipeline.materials) files.push(m.vertex, m.fragment);
   const uniq = [...new Set(files)];
   const [bin, ...texts] = await Promise.all([
-    fetchGz(pipeline.data).then((r) => r.arrayBuffer()),
+    fetch(new URL(pipeline.data, root)).then((r) => r.arrayBuffer()),
     ...uniq.map((f) => fetch(new URL(f, root)).then((r) => r.text())),
   ]);
   const shaders = {};
@@ -173,6 +229,14 @@ const FACTOR = { 0: 200, 1: 201, 768: 202, 769: 203, 770: 204, 771: 205, 772: 20
 const EQUATION = { 32774: 100, 32778: 101, 32779: 102, 32775: 103, 32776: 104 };
 const DEPTH = { 512: 0, 519: 1, 513: 2, 515: 3, 514: 4, 518: 5, 516: 6, 517: 7 };
 const TYPED = { 5126: Float32Array, 5131: Uint16Array, 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5124: Int32Array, 5125: Uint32Array };
+
+// P1 (the Playback plan's input bus): every kit ships runtime/bus.ts, which owns the clock, the pointer, the scroll, the
+// viewport and the live DOM rectangles, and puts itself on window.__deaBus. The runner reads them there instead of
+// registering wheel/scroll/pointer listeners of its own: one page, one reading of its inputs, so the scene, the page scroll
+// and the DOM quads cannot disagree. A page without a bus (a Framer component carries this file alone) keeps the
+// runner's own listeners below, which the bus then makes unnecessary.
+const deaBus = () => (typeof window === 'undefined' ? null : window.__deaBus || null);
+
 
 export function createRebuild(canvas, data, options = {}) {
   const THREE = options.THREE || THREE_NS;
@@ -201,7 +265,30 @@ export function createRebuild(canvas, data, options = {}) {
     return (base + x.o) % 4 === 0 ? new T(ab, base + x.o, x.n) : new T(ab.slice(base + x.o, base + x.o + x.n * 4));
   };
   const errors = [];
-  const fail = (m) => { if (errors.length < 50) errors.push(m); };
+  // Round 75: an error is said out loud once, not only collected (the plan's chapter 3.5: fail() only pushed into a list).
+  // console.warn once per distinct message, so the console stays readable, and the whole list on window.__deaKit when the kit
+  // runs on a dev server. No backslashes here: this file is a String.raw template (see the note at the top of runner.ts).
+  const dev =
+    options.dev != null
+      ? Boolean(options.dev)
+      : typeof location !== 'undefined' &&
+        (location.hostname === 'localhost' || location.hostname === '0.0.0.0' || location.hostname === '[::1]' ||
+          location.hostname.indexOf('127.') === 0 || (location.search || '').indexOf('deadev') >= 0);
+  const said = new Set();
+  let kitApi = null;
+  const publish = () => {
+    if (dev && typeof window !== 'undefined' && kitApi) {
+      try { window.__deaKit = kitApi; } catch (e) {}
+    }
+  };
+  const fail = (m) => {
+    if (errors.length < 50) errors.push(m);
+    if (!said.has(m)) {
+      said.add(m);
+      try { console.warn('[dea kit] ' + m); } catch (e) {}
+    }
+    publish();
+  };
   const at = p.attrs || {};
   canvas.width = p.canvas.w;
   canvas.height = p.canvas.h;
@@ -681,13 +768,35 @@ export function createRebuild(canvas, data, options = {}) {
   const inputsOf = new Map();
   for (const m of inputs) { if (!inputsOf.has(m.program)) inputsOf.set(m.program, []); inputsOf.get(m.program).push(m); }
   const live = { x: 0.5, y: 0.5, px: 0.5, py: 0.5, vx: 0, vy: 0, scroll: 0, wheel: 0, wheelSeen: false, width: p.viewport ? p.viewport.w : p.canvas.cssW || p.canvas.w, height: p.viewport ? p.viewport.h : p.canvas.cssH || p.canvas.h };
+  // P1: the live rectangle of each DOM quad (pipeline.json "domBoxes"), by the key the bus knows it under
+  const boxes = p.domBoxes || [];
+  const liveBoxes = {};
+  const boxFrame = (b, U) => {
+    const d = liveBoxes[b.key];
+    const r = d && d.live ? d : null;
+    if (!r) return false;
+    // the recorded rectangle is the fallback: an element that is not on the kit's page leaves the quad where it was recorded
+    if (b.xy && b.wh && U[b.xy] && U[b.wh]) {
+      U[b.xy].value = [r.x, r.y];
+      U[b.wh].value = [r.w, r.h];
+    } else {
+      // a single vec4 rectangle uniform (Lusion's u_ufxRect): x, y, w, h
+      for (const n of Object.keys(U)) {
+        if (!/^(u_?)?(ufx|dom)?_?rect$/i.test(n) && !/u_domXYWH/i.test(n)) continue;
+        if (Array.isArray(U[n].value) && U[n].value.length >= 4) U[n].value = [r.x, r.y, r.w, r.h];
+      }
+    }
+    return true;
+  };
   // start where the recording was: the eased state of each input begins at its recorded value
   const eased = new Map();
   const live0 = Object.assign({}, live);
   const signalOf = (m, L = live) => {
     if (m.kind === 'pointer') return m.axis === 'y' ? L.y : L.x;
     if (m.kind === 'pointer-velocity') return m.axis === 'y' ? L.vy : L.vx;
-    if (m.kind === 'scroll') return m.lo != null ? Math.min(m.hi, Math.max(m.lo, L.scroll)) : L.scroll;
+    // P1: the scroll is passed as it is (page px x the measured ratio, on the bus): the range the probe happened to see is not a
+    // limit, so scrolling past the recorded extent still moves the page
+    if (m.kind === 'scroll') return L.scroll;
     if (m.kind === 'viewport') return m.axis === 'height' ? L.height : m.axis === 'aspect' ? L.width / L.height : L.width;
     return 0;
   };
@@ -698,7 +807,9 @@ export function createRebuild(canvas, data, options = {}) {
   const delta = (m, e, e2) => {
     if (scrollFrame && m.kind === 'scroll') return 0;
     const cl = (v, lo, hi) => (lo != null && hi != null ? Math.min(hi, Math.max(lo, v)) : v);
-    const d = m.scale * (cl(e, m.lo, m.hi) - cl(signalOf(m, live0), m.lo, m.hi)) + (m.axis2 ? m.scale2 * (cl(e2 == null ? 0.5 : e2, m.lo2, m.hi2) - cl(0.5, m.lo2, m.hi2)) : 0);
+    // a scroll is never held inside the range the probe saw (P1): the page keeps scrolling past it
+    const cr = (v, lo, hi) => (m.kind === 'scroll' ? v : cl(v, lo, hi));
+    const d = m.scale * (cr(e, m.lo, m.hi) - cr(signalOf(m, live0), m.lo, m.hi)) + (m.axis2 ? m.scale2 * (cl(e2 == null ? 0.5 : e2, m.lo2, m.hi2) - cl(0.5, m.lo2, m.hi2)) : 0);
     // and never by more than the value was seen to move while the probe watched
     return m.span != null ? Math.max(-m.span, Math.min(m.span, d)) : d;
   };
@@ -736,6 +847,18 @@ export function createRebuild(canvas, data, options = {}) {
     matIn.get(ord).items.push({ name: m.uniform.slice(0, h), m });
   }
   for (const fr of p.frames) { let n = 0; for (const s of fr.steps) if (s.op === 'draw') s._ord = n++; }
+  // Round 81: the draw's ordinal inside its own program (a per-draw uniform is numbered per program, so another program drawing
+  // in between does not shift it)
+  for (const fr of p.frames) {
+    const pm = new Map();
+    for (const s of fr.steps) {
+      if (s.op !== 'draw') continue;
+      const pr = p.materials[s.material] ? p.materials[s.material].program : -1;
+      const o = pm.get(pr) || 0;
+      s._pord = o;
+      pm.set(pr, o + 1);
+    }
+  }
   // A matrix moved component by component is no rotation any more (a column gets longer, two columns lean on each other)
   // and the object shears, flips or vanishes. After the inputs have moved a matrix its 3x3 block is made orthogonal again,
   // each column keeping the length it had in the recording, so what a fit can do to it is turn and slide it.
@@ -761,9 +884,12 @@ export function createRebuild(canvas, data, options = {}) {
     if (!inputTouched || !matIn.size) return;
     const L = matIn.get(step._ord);
     if (!L || L.program !== p.materials[step.material].program) return;
+    // Round 78: a matrix the time tape carries is left to the tape (the tape is the measured series of the real matrix; a fit
+    // over a few input samples is not)
+    const covered = tapeCover.get(L.program);
     const dv = (m) => { const k = m.program + '|' + m.uniform + '|' + m.component; const e = eased.get(k); if (e == null) return NaN; return delta(m, e, eased.get(k + '|2')); };
     const cam = step.camera != null ? cameras[step.camera] : null;
-    const mv = (name) => L.items.filter((x) => x.name === name);
+    const mv = (name) => (covered && covered.has(name) ? [] : L.items.filter((x) => x.name === name));
     if (cam) {
       if (!cam._rec) cam._rec = { view: cam.matrixWorldInverse.elements.slice(), proj: cam.projectionMatrix.elements.slice() };
       for (const x of mv('viewMatrix')) { const d = dv(x.m); if (Number.isFinite(d)) cam.matrixWorldInverse.elements[x.m.component] = cam._rec.view[x.m.component] + d; }
@@ -813,8 +939,41 @@ export function createRebuild(canvas, data, options = {}) {
       el.forEach((v, c) => { const k = 'M' + step._ord + '|' + n + '|' + c; const st = follow.get(k); if (st) follow.set(k, { b: st.b, w: v }); });
     }
   };
-  const applyInputs = (programId, U, dirtySet) => {
-    if (!inputTouched) return;
+  // Round 78: the matrix time tape. A camera's view and projection, or a draw's model matrix, is set from its measured series at
+  // the kit's own clock: the recorded matrix plus what the series says moved since (mtAt, replay/matrices.ts). An affine matrix
+  // turns as a rotation between two samples, so nothing shears; a projection keeps the aspect the kit resized to.
+  const applyMatrixTape = (step, obj, U, dirtySet) => {
+    if (!matrixTape.length) return;
+    const prog = p.materials[step.material].program;
+    const list = matrixOf.get(prog);
+    if (!list) return;
+    const ms = nowMs() - t0;
+    const cam = step.camera != null ? cameras[step.camera] : null;
+    for (const ch of list) {
+      if (ch.kind === 'projection' && (size.w !== base.w || size.h !== base.h)) continue;
+      const v = mtAt(ch, ms);
+      if (!v) continue;
+      if (ch.kind === 'view') {
+        if (!cam || (ch.cam != null && ch.cam !== step.camera)) continue;
+        cam.matrixWorldInverse.fromArray(v);
+        cam.matrixWorld.copy(cam.matrixWorldInverse).invert();
+        cam.matrix.copy(cam.matrixWorld);
+      } else if (ch.kind === 'projection') {
+        if (!cam || (ch.cam != null && ch.cam !== step.camera)) continue;
+        cam.projectionMatrix.fromArray(v);
+        cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+      } else if (ch.kind === 'model' || ch.kind === 'modelview') {
+        // Round 81: a per-draw channel is numbered inside its program (another program drawing in between does not shift it)
+        if (ch.k !== -1 && (ch.pk ? ch.k !== step._pord : ch.k !== step._ord)) continue;
+        obj.matrixWorld.fromArray(v);
+        obj.matrix.copy(obj.matrixWorld);
+      } else {
+        const u = U[ch.uniform];
+        if (u) { u.value = v; dirtySet.add(ch.uniform); }
+      }
+    }
+  };
+  const applyInputs = (programId, U, dirtySet) => {    if (!inputTouched) return;
     const list = inputsOf.get(programId);
     if (!list) return;
     for (const m of list) {
@@ -832,6 +991,8 @@ export function createRebuild(canvas, data, options = {}) {
   };
   const setInput = (o) => {
     inputTouched = true;
+    if (o.x != null && Number.isFinite(+o.x) && Math.abs(+o.x - live.x) > 1e-4) pointerMoved = true;
+    if (o.y != null && Number.isFinite(+o.y) && Math.abs(+o.y - live.y) > 1e-4) pointerMoved = true;
     if (o.wheel != null) live.wheelSeen = true;
     for (const k of ['x', 'y', 'scroll', 'wheel', 'width', 'height']) if (o[k] != null && Number.isFinite(+o[k])) live[k] = +o[k];
   };
@@ -948,18 +1109,79 @@ export function createRebuild(canvas, data, options = {}) {
   // ---- steps -----------------------------------------------------------------------------------------------------------
   const clocks = p.clocks || [];
   const ramps = p.ramps || [];
-  // Round 66: replay/ramps.ts rampAt (linear between samples, held at both ends)
-  const rampAt = (r, ms) => {
-    const t = r.t, v = r.v;
-    if (!t.length) return 0;
-    if (ms <= t[0]) return v[0];
-    if (ms >= t[t.length - 1]) return v[v.length - 1];
+  // Round 78: the matrix time tape (replay/matrices.ts): cameras and model matrices over time, each anchored on the recorded
+  // matrix, so the scored frame is unchanged and the camera keeps moving after it
+  const matrixTape = p.matrixTape || [];
+  const matrixOf = new Map();
+  const tapeCover = new Map();
+  for (const ch of matrixTape) {
+    if (!matrixOf.has(ch.program)) matrixOf.set(ch.program, []);
+    matrixOf.get(ch.program).push(ch);
+    const s = tapeCover.get(ch.program) || new Set();
+    s.add(ch.uniform);
+    tapeCover.set(ch.program, s);
+  }
+  // Round 81: per-draw channels (a uniform set once per object): each program's draws, each with its own measured series
+  const perDraw = p.perDraw || [];
+  const perDrawOf = new Map();
+  for (const c of perDraw) {
+    if (!perDrawOf.has(c.program)) perDrawOf.set(c.program, []);
+    perDrawOf.get(c.program).push(c);
+  }
+  // Round 78: a feedback loop (a paint simulation) runs live on the live render targets; its pointer uniforms follow the live
+  // pointer instead of the recorded tape, and until the pointer has moved the recorded values stay (the picture DEA scored)
+  const feedbackPasses = new Set((p.feedback || []).map((f) => f.pass));
+  let pointerMoved = false;
+  // Round 66: replay/ramps.ts rampAt (linear between samples, held at both ends; Round 78: a looping ramp wraps at its period)
+  const rampPose = (t, msIn, lp) => {
+    let ms = msIn;
+    if (!t.length) return { lo: 0, hi: 0, w: 0 };
+    if (lp && lp > 0 && ms > t[t.length - 1]) { const end = t[t.length - 1]; ms = end - lp + ((ms - end) % lp); }
+    if (ms <= t[0]) return { lo: 0, hi: 0, w: 0 };
+    if (ms >= t[t.length - 1]) return { lo: t.length - 1, hi: t.length - 1, w: 0 };
     let lo = 0, hi = t.length - 1;
     while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (t[mid] <= ms) lo = mid; else hi = mid; }
-    return v[lo] + (v[hi] - v[lo]) * ((ms - t[lo]) / (t[hi] - t[lo] || 1));
+    return { lo, hi, w: (ms - t[lo]) / (t[hi] - t[lo] || 1) };
+  };
+  const rampAt = (r, msIn) => {
+    const v = r.v || [];
+    if (!v.length) return 0;
+    const p = rampPose(r.t, msIn, r.lp);
+    return v[p.lo] + (v[p.hi] - v[p.lo]) * p.w;
+  };
+  // Round 80: a vector ramp (a vec4 that drifts) plays component by component from the trace's own samples
+  const rampAtVec = (r, msIn) => {
+    const vv = r.vv || [];
+    if (!vv.length) return [];
+    const p = rampPose(r.t, msIn, r.lp);
+    const a = vv[p.lo], b = vv[p.hi];
+    if (p.w <= 0 || a === b) return a.slice();
+    return a.map((x, i) => x + (((b[i] == null ? x : b[i]) - x) * p.w));
+  };
+  // Round 81: a per-draw channel at ms for the draw numbered o inside its program. Null when this draw was not recorded
+  // (the kit draws something the trace did not see there): it keeps the recorded value instead of another object's.
+  const perDrawAt = (c, o, msIn) => {
+    let d = null;
+    for (const x of c.draws) if (x.o === o) { d = x; break; }
+    if (!d) return null;
+    const p = rampPose(d.t, msIn);
+    const a = d.vv[p.lo], b = d.vv[p.hi];
+    if (!a) return null;
+    if (p.w <= 0 || a === b) return a.slice();
+    return a.map((x, i) => x + (((b[i] == null ? x : b[i]) - x) * p.w));
+  };
+  // write a vector back where the material keeps it: a plain array stays an array, a THREE.Vector2/3/4 gets its components
+  const rampWrite = (u, comps) => {
+    const cur = u.value;
+    if (Array.isArray(cur)) { u.value = comps.slice(); return; }
+    if (cur && typeof cur === 'object' && typeof cur.setComponent === 'function') { for (let i = 0; i < comps.length; i++) cur.setComponent(i, comps[i]); return; }
+    if (cur && typeof cur === 'object' && 'x' in cur) { for (const n of ['x', 'y', 'z', 'w']) { const i = 'xyzw'.indexOf(n); if (i >= 0 && i < comps.length) cur[n] = comps[i]; } return; }
+    u.value = comps.slice();
   };
   const animate = options.animate !== false;
-  const t0 = performance.now();
+  // P1: the clock is the bus's when the page has one (the same ms the kit's components read), performance.now() otherwise
+  const nowMs = () => { const b = deaBus(); if (b) { const s = b.read ? b.read() : null; if (s && typeof s.ms === 'number') return s.ms; } return performance.now(); };
+  const t0 = nowMs();
   const passOff = new Set();
   const draw = (step) => {
     const mi = step.material;
@@ -968,15 +1190,47 @@ export function createRebuild(canvas, data, options = {}) {
     for (const k of dirty[mi]) if (!(k in step.uniforms)) setUniform(U, k, m.uniforms[k]);
     dirty[mi].clear();
     for (const [k, v] of Object.entries(step.uniforms)) { setUniform(U, k, bl && bl.step.uniforms && k in bl.step.uniforms ? lerpV(v, bl.step.uniforms[k], bl.w) : v); dirty[mi].add(k); }
-    // a uniform the site sets only while the pointer moves (a splat's point and force): set from the live pointer
-    if (tape && step.frame >= RF && step.frame < SB && step.tk) for (const a of tape.info.uniforms || []) if (a.p === m.program && U[a.n] && step.tk[a.n] === a.k) { const lv = tape.uniform(a.p, a.n, a.k); if (lv) { setUniform(U, a.n, lv); dirty[mi].add(a.n); } }
-    if (animate) for (const c of clocks) if (c.program === m.program && U[c.uniform]) { U[c.uniform].value = c.base + c.rate * (performance.now() - t0); dirty[mi].add(c.uniform); }
+    // a uniform the site sets only while the pointer moves (a splat's point and force): set from the live pointer. Round 78: a
+    // feedback loop's pass does not replay the recorded pointer tape at all (see below)
+    if (tape && !feedbackPasses.has(step.pass) && step.frame >= RF && step.frame < SB && step.tk) for (const a of tape.info.uniforms || []) if (a.p === m.program && U[a.n] && step.tk[a.n] === a.k) { const lv = tape.uniform(a.p, a.n, a.k); if (lv) { setUniform(U, a.n, lv); dirty[mi].add(a.n); } }
+    if (animate) for (const c of clocks) if (c.program === m.program && U[c.uniform]) { U[c.uniform].value = c.base + c.rate * (nowMs() - t0); dirty[mi].add(c.uniform); }
     // Round 66: tweened uniforms (pipeline.json "ramps") play from the recorded moment and hold their last value; they win over
     // the steady pin, which holds everything else at the recorded frame
-    if (animate && ramps.length) for (const r of ramps) if (r.program === m.program && U[r.uniform] && typeof U[r.uniform].value === 'number') { U[r.uniform].value = rampAt(r, performance.now() - t0); dirty[mi].add(r.uniform); }
+    if (animate && ramps.length) for (const r of ramps) if (r.program === m.program && U[r.uniform]) { if (r.vv && r.vv.length) { rampWrite(U[r.uniform], rampAtVec(r, nowMs() - t0)); dirty[mi].add(r.uniform); } else if (typeof U[r.uniform].value === 'number') { U[r.uniform].value = rampAt(r, nowMs() - t0); dirty[mi].add(r.uniform); } }
+    // Round 78: a feedback loop's pointer uniforms follow the live pointer (the splat lands where the mouse is, not where the
+    // tape went). Its simulation passes already run every frame on the live render targets; this is the input they read.
+    // Round 83: the live input is applied last, on top of what the recorded moment, the clocks, the ramps and the per-draw tape
+    // wrote this frame. Before this the input went first and the per-draw tape wrote over it again — lusion.co's u_selfRotation
+    // and u_selfPositionRadius are per-draw tape uniforms, so the 408 pointer channels the probe measured did nothing in the kit.
+    // followed() keeps each uniform's own base, so the delta rides on the tape's value instead of replacing it.
     if (animate) applyInputs(m.program, U, dirty[mi]);
+    if (animate && feedbackPasses.has(step.pass) && pointerMoved && tape) for (const a of tape.info.uniforms || []) if (a.p === m.program && U[a.n]) { const lv = tape.uniform(a.p, a.n); if (lv) { setUniform(U, a.n, lv); dirty[mi].add(a.n); } }
+    // P1: a DOM quad's rectangle is read from its element (through the bus) every frame it draws, not replayed from the moment
+    // it was recorded: scroll the page and the twin follows the element it belongs to
+    if (animate && boxes.length) for (const b of boxes) if (b.material === mi && boxFrame(b, U)) for (const n of b.xy && b.wh ? [b.xy, b.wh] : Object.keys(U)) dirty[mi].add(n);
+    // Round 81: the per-draw time tape. A uniform the site sets once per object (a shape's position and rotation, its
+    // neighbours' lists) is written with this draw's own measured value, found by the draw's ordinal inside its program; the
+    // recorded moment is exact and only what came after it moves. A live feedback pass keeps its own loop (nothing is written
+    // over it), and with animate off nothing moves at all.
+    if (animate && perDraw.length && step._pord != null && !feedbackPasses.has(step.pass)) {
+      const list = perDrawOf.get(m.program);
+      if (list) {
+        const ms = nowMs() - t0;
+        for (const c of list) {
+          const u = U[c.uniform];
+          if (!u) continue;
+          const v = perDrawAt(c, step._pord, ms);
+          if (!v) continue;
+          if (Array.isArray(u.value)) u.value = v.slice();
+          else if (v.length === 1 && typeof u.value === 'number') u.value = v[0];
+          else rampWrite(u, v);
+          dirty[mi].add(c.uniform);
+        }
+      }
+    }
     const obj = objectOf(step);
     if (animate) applyMatrices(step, obj, U, dirty[mi]);
+    if (animate) applyMatrixTape(step, obj, U, dirty[mi]);
     obj.material.uniformsNeedUpdate = true;
     const cm = m.state.colorMask;
     maskOverride = cm.some(Boolean) && !cm.every(Boolean) ? cm : null;
@@ -1025,7 +1279,7 @@ export function createRebuild(canvas, data, options = {}) {
       // Round 48: clocks inside uniform blocks (pipeline.json "uboClocks"): the recorded time is replaced by real time
       if (animate && p.uboClocks) {
         const cur2 = raw.get(b.buf);
-        for (const c of p.uboClocks) if (c.buf === b.buf && cur2 && c.byte + 4 <= cur2.byteLength) new DataView(cur2.buffer, cur2.byteOffset, cur2.byteLength).setFloat32(c.byte, c.base + c.rate * (performance.now() - t0), true);
+        for (const c of p.uboClocks) if (c.buf === b.buf && cur2 && c.byte + 4 <= cur2.byteLength) new DataView(cur2.buffer, cur2.byteOffset, cur2.byteLength).setFloat32(c.byte, c.base + c.rate * (nowMs() - t0), true);
       }
       uboDirty.add(b.buf);
       bufferChanged(b.buf);
@@ -1075,6 +1329,23 @@ export function createRebuild(canvas, data, options = {}) {
   let lastAbs = -1;
   let raf = 0;
   let unlisten = null;
+  // Round 75: the loop's own state. 30 bad frames in a row is a broken kit, not a hiccup: it stops and says so (the plan's
+  // chapter 10: one bad frame is skipped and counted, the loop never stops on its own until the run of errors is real).
+  let running = false;
+  let bad = 0;
+  let fatal = null;
+  let contextLost = false;
+  const MAX_BAD = 30;
+  /** the loop is over for good: stop it, hide the canvas (the kit's poster shows behind it) and tell the page */
+  const fatalStop = (message) => {
+    fatal = message;
+    api.stop();
+    try { canvas.style.visibility = 'hidden'; } catch (e) {}
+    try {
+      if (typeof window !== 'undefined' && typeof CustomEvent === 'function')
+        window.dispatchEvent(new CustomEvent('dea-kit-fatal', { detail: { message: message, errors: errors.slice(0, 50) } }));
+    } catch (e) {}
+  };
   const api = {
     renderer,
     gl,
@@ -1086,6 +1357,10 @@ export function createRebuild(canvas, data, options = {}) {
     uniforms: uniformSets,
     passes: p.passes,
     inputs,
+    /** Round 78: the matrix channels the kit plays (view / projection / model over time) */
+    matrixTape,
+    /** Round 78: the feedback loops the kit runs live */
+    feedback: p.feedback || [],
     renderFrames(n = RF) {
       for (let k = 0; k < n; k++) {
         if (animate) stepInputs();
@@ -1106,7 +1381,7 @@ export function createRebuild(canvas, data, options = {}) {
         // already spent on this frame. The jump from the last frame back to the first is blended only when the loop closes
         // on itself (pipeline.json loop.closed, or options.smoothWrap); options.smooth false shows the frames as recorded
         if (looping && f < RF && !blend && options.smooth !== false) {
-          const now = performance.now();
+          const now = nowMs();
           if (!loopNext) loopNext = now + p.loop.ms[f];
           const nx = (f + 1) % RF;
           const w = 1 - (loopNext - now) / p.loop.ms[f];
@@ -1118,7 +1393,7 @@ export function createRebuild(canvas, data, options = {}) {
         if (looping && f < RF) {
           // the next frame once this one has been up as long as it was on the site (a slow display skips none: each frame's
           // uploads run in order); a fast one shows it again meanwhile
-          const now = performance.now();
+          const now = nowMs();
           if (!loopNext) loopNext = now + p.loop.ms[f];
           if (now >= loopNext) {
             frame = (f + 1) % RF;
@@ -1130,25 +1405,103 @@ export function createRebuild(canvas, data, options = {}) {
     tape,
     scrollTape,
     start() {
-      const loop = () => { api.renderFrames(1); raf = requestAnimationFrame(loop); };
+      if (running) return api;
+      running = true;
+      bad = 0;
+      fatal = null;
+      const loop = () => {
+        if (!running) return;
+        // the next frame is booked before this one runs: a throw below costs this frame, never the loop (Round 75)
+        raf = requestAnimationFrame(loop);
+        try {
+          api.renderFrames(1);
+          bad = 0;
+        } catch (e) {
+          bad++;
+          // the same failure said once, however many frames it lasts (the count is on the fatal line)
+          fail('frame skipped: ' + ((e && e.message) || String(e)));
+          if (bad >= MAX_BAD) fatalStop('stopped after ' + bad + ' bad frames in a row: ' + ((e && e.message) || String(e)));
+        }
+      };
       raf = requestAnimationFrame(loop);
       if (options.listen !== false && typeof window !== 'undefined') {
-        // real pointer, touch, scroll and window size drive the measured uniforms
-        const onMove = (e) => { const t = e.touches ? e.touches[0] : e; if (t) setInput({ x: t.clientX / innerWidth, y: t.clientY / innerHeight }); };
-        let wheel = 0, native = false;
-        const ratio = (scrollTape && scrollTape.info.ratio) || 1;
-        const onWheel = (e) => { wheel = Math.max(0, wheel + e.deltaY); if (!native) setInput({ scroll: wheel, wheel }); else setInput({ wheel }); };
-        const onScroll = () => { if (scrollY >= Math.max(40, innerHeight * 0.2)) native = true; if (native) setInput({ scroll: scrollY, wheel: scrollY * ratio }); };
-        const onResize = () => { setInput({ width: innerWidth, height: innerHeight }); if (options.resize !== false) api.fit(); };
-        addEventListener('pointermove', onMove, { passive: true });
-        addEventListener('touchmove', onMove, { passive: true });
-        addEventListener('wheel', onWheel, { passive: true });
-        addEventListener('scroll', onScroll, { passive: true });
-        addEventListener('resize', onResize);
-        unlisten = () => { for (const [n, f] of [['pointermove', onMove], ['touchmove', onMove], ['wheel', onWheel], ['scroll', onScroll], ['resize', onResize]]) removeEventListener(n, f); };
+        const bus = deaBus();
+        if (bus) {
+          // the recorded scroll tape is keyed by wheel px; a page that scrolls natively is converted with the measured ratio
+          try { if (bus.setRatio) bus.setRatio((scrollTape && scrollTape.info.ratio) || 1); } catch (e) {}
+          // P1: the page's inputs come from the bus (runtime/bus.ts): pointer, scroll, viewport — and with them the DOM
+          // rectangles of the quads, registered here so this scene follows its elements. The runner adds no wheel, scroll
+          // or pointer listener of its own: one page, one reading.
+          const offs = [];
+          for (const b of boxes) {
+            try {
+              // the site's selector when the kit page carries it, otherwise the element sitting on the recorded rectangle: a
+              // kit's markup is DEA's own, so the site's ids are usually not there. Looked up once, and again only if it leaves.
+              let el = null;
+              offs.push(bus.box(b.key, () => {
+                if (el && el.isConnected) return el;
+                el = null;
+                for (const s of b.selectors || [b.selector]) { const q = document.querySelector(s); if (q) { el = q; break; } }
+                if (!el && b.rect && bus.elementForRect) el = bus.elementForRect(b.rect);
+                return el;
+              }));
+            } catch (e) { fail('dom box ' + b.key + ': ' + ((e && e.message) || String(e))); }
+          }
+          let lastW = 0, lastH = 0;
+          const off = bus.subscribe((s) => {
+            try {
+              const p2 = s.pointer || {};
+              const vp2 = s.viewport || { w: innerWidth, h: innerHeight };
+              setInput({ x: p2.x, y: p2.y, scroll: s.scroll ? s.scroll.y : 0, wheel: s.scroll ? s.scroll.wheel : 0, width: vp2.w, height: vp2.h });
+              const d = s.dom || {};
+              for (const k of Object.keys(d)) liveBoxes[k] = d[k];
+              // the drawing buffer follows the window, as the page's own canvas would
+              if ((vp2.w !== lastW || vp2.h !== lastH) && lastW) {
+                if (options.resize !== false) api.fit();
+                else resize(vp2.w * (options.pixelRatio || 1), vp2.h * (options.pixelRatio || 1));
+              }
+              lastW = vp2.w;
+              lastH = vp2.h;
+            } catch (e) { fail('bus input: ' + ((e && e.message) || String(e))); }
+          });
+          unlisten = () => { off(); for (const f of offs) { try { f(); } catch (e) {} } };
+        } else {
+          // a page without the bus (a Framer code component carries this file alone): its own listeners, as before
+          const onMove = (e) => { const t = e.touches ? e.touches[0] : e; if (t) setInput({ x: t.clientX / innerWidth, y: t.clientY / innerHeight }); };
+          let wheel = 0, native = false;
+          const ratio = (scrollTape && scrollTape.info.ratio) || 1;
+          const onWheel = (e) => { wheel = Math.max(0, wheel + e.deltaY); if (!native) setInput({ scroll: wheel, wheel }); else setInput({ wheel }); };
+          const onScroll = () => { if (scrollY >= Math.max(40, innerHeight * 0.2)) native = true; if (native) setInput({ scroll: scrollY, wheel: scrollY * ratio }); };
+          const onResize = () => { setInput({ width: innerWidth, height: innerHeight }); if (options.resize !== false) api.fit(); };
+          addEventListener('pointermove', onMove, { passive: true });
+          addEventListener('touchmove', onMove, { passive: true });
+          addEventListener('wheel', onWheel, { passive: true });
+          addEventListener('scroll', onScroll, { passive: true });
+          addEventListener('resize', onResize);
+          unlisten = () => { for (const [n, f] of [['pointermove', onMove], ['touchmove', onMove], ['wheel', onWheel], ['scroll', onScroll], ['resize', onResize]]) removeEventListener(n, f); };
+        }
       }
     },
-    stop() { cancelAnimationFrame(raf); if (unlisten) unlisten(); unlisten = null; },
+    stop() {
+      running = false;
+      bad = 0;
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      if (unlisten) unlisten();
+      unlisten = null;
+    },
+    /** what the loop is doing, for a caller that has to know before it starts it again */
+    get running() { return running; },
+    /** set when the loop gave up (30 bad frames in a row); the message is on screen through the page's error boundary */
+    get fatal() { return fatal; },
+    /** true between webglcontextlost and webglcontextrestored */
+    get contextLost() { return contextLost; },
+    /** the live inputs as they are now, so a rebuild after a context restore carries on where the page was */
+    getInput() {
+      const o = { x: live.x, y: live.y, scroll: live.scroll, width: live.width, height: live.height };
+      if (live.wheelSeen) o.wheel = live.wheel;
+      return o;
+    },
     /** drive the input yourself: x, y (0..1 of the window), scroll (px), width, height (CSS px) */
     setInput,
     /** resize the drawing buffer, the screen-sized render targets and the cameras' aspect */
@@ -1158,6 +1511,50 @@ export function createRebuild(canvas, data, options = {}) {
     get size() { return { w: size.w, h: size.h }; },
     setPassEnabled(i, on) { if (on) passOff.delete(i); else passOff.add(i); },
     setUniform(materialIndex, name, v) { setUniform(uniformSets[materialIndex], name, v); p.materials[materialIndex].uniforms[name] = v; },
+  };
+  kitApi = api;
+  publish();
+
+  // ---- WebGL context loss (Round 75) -----------------------------------------------------------------------------------
+  // The browser takes the GPU back on its own: a driver reset, too many contexts, a laptop waking. The site's own three.js
+  // renderer does this, so the kit does too: preventDefault asks the browser for a restore event, the loop stops, and on the
+  // restore the caller rebuilds the render graph from pipeline.json (mountRebuild does it) and carries on with the inputs the
+  // page had. Nothing is guessed: the graph, its bytes and its passes all come from the recording.
+  const onLost = (e) => {
+    try { e.preventDefault(); } catch (x) {}
+    contextLost = true;
+    api.stop();
+    fail('WebGL context lost: the render loop is stopped until the browser restores it');
+    try {
+      if (typeof window !== 'undefined' && typeof CustomEvent === 'function') window.dispatchEvent(new CustomEvent('dea-kit-contextlost'));
+    } catch (x) {}
+    if (options.onContextLost) { try { options.onContextLost(); } catch (x) {} }
+  };
+  const onRestored = () => {
+    contextLost = false;
+    // the page can stop showing its "waiting for the context" state: the loop is about to run again
+    try {
+      if (typeof window !== 'undefined' && typeof CustomEvent === 'function') window.dispatchEvent(new CustomEvent('dea-kit-contextrestored'));
+    } catch (x) {}
+    if (options.onContextRestored) {
+      try { options.onContextRestored(api.getInput()); return; } catch (e) { fail('context restored, but rebuilding failed: ' + ((e && e.message) || String(e))); }
+    }
+    fail('WebGL context restored: the canvas is empty; mount it again to rebuild the render graph');
+  };
+  if (canvas && typeof canvas.addEventListener === 'function') {
+    canvas.addEventListener('webglcontextlost', onLost, false);
+    canvas.addEventListener('webglcontextrestored', onRestored, false);
+  }
+  api.removeContextListeners = () => {
+    if (!canvas || typeof canvas.removeEventListener !== 'function') return;
+    canvas.removeEventListener('webglcontextlost', onLost, false);
+    canvas.removeEventListener('webglcontextrestored', onRestored, false);
+  };
+  /** stop the loop for good and let go of the canvas listeners (a React unmount, a page change) */
+  api.dispose = () => {
+    api.stop();
+    api.removeContextListeners();
+    try { renderer.dispose(); } catch (e) {}
   };
   return api;
 }
@@ -1174,9 +1571,68 @@ export async function mountRebuild(el = document.body, options = {}) {
     : 'position:absolute;pointer-events:none;left:' + b.x + 'px;top:' + b.y + 'px;width:' + b.cssW + 'px;height:' + b.cssH + 'px';
   if (!full) options = Object.assign({ resize: false }, options);
   el.appendChild(c);
-  const rb = createRebuild(c, data, options);
-  if (full && !options.once) rb.fit();
-  if (options.once) rb.renderFrames();
-  else rb.start();
-  return rb;
+
+  // Round 75: the canvas can lose its context and get it back, and the GL objects are gone with it. So the mount owns the
+  // rebuild and can make a new one from the same pipeline.json; the object it returns reads through to the live one, so a
+  // caller that held rb.renderer or rb.stop() keeps working after a restore.
+  let current = null;
+  let input = {};
+  let stopped = false;
+  let lost = false;
+  const make = () =>
+    Object.assign({}, options, {
+      onContextLost: () => { lost = true; if (current) { try { input = current.getInput(); } catch (e) {} } },
+      onContextRestored: () => {
+        lost = false;
+        if (stopped) return;
+        // the event fires while the browser is still putting the canvas back together: rebuild on the next task, not inside it
+        setTimeout(() => { if (!stopped) rebuild(input); }, 0);
+      },
+    });
+  const rebuild = (carry) => {
+    if (current) { try { current.stop(); } catch (e) {} try { current.dispose(); } catch (e) {} }
+    current = createRebuild(c, data, make());
+    if (carry) { try { current.setInput(carry); } catch (e) {} }
+    if (full && !options.once) current.fit();
+    if (options.once) current.renderFrames();
+    else current.start();
+    c.style.visibility = '';
+    return current;
+  };
+  rebuild(input);
+
+  const ctl = {
+    get rebuild() { return current; },
+    get renderer() { return current.renderer; },
+    get gl() { return current.gl; },
+    get pipeline() { return current.pipeline; },
+    get errors() { return current.errors; },
+    get materials() { return current.materials; },
+    get uniforms() { return current.uniforms; },
+    get cameras() { return current.cameras; },
+    get passes() { return current.passes; },
+    get tape() { return current.tape; },
+    get scrollTape() { return current.scrollTape; },
+    get size() { return current.size; },
+    get running() { return current.running; },
+    get fatal() { return current.fatal; },
+    get contextLost() { return lost || current.contextLost; },
+    /** the canvas the graph is drawn into (the same one across a context restore) */
+    canvas: c,
+    renderFrames(n) { return current.renderFrames(n); },
+    start() { stopped = false; return current.start(); },
+    stop() { stopped = true; if (current) current.stop(); },
+    dispose() { stopped = true; if (current) current.dispose(); },
+    setInput(o) { input = Object.assign(input, o); return current.setInput(o); },
+    getInput() { return current.getInput(); },
+    resize(w, h) { return current.resize(w, h); },
+    fit() { return current.fit(); },
+    setPassEnabled(i, on) { return current.setPassEnabled(i, on); },
+    setUniform(idx, name, v) { return current.setUniform(idx, name, v); },
+  };
+
+  // a handle for the page: DEA's own live check (and anyone in the console) reads the mounted rebuild here, beside the kit's
+  // error list on window.__deaKit (Round 75). The uniform sets are the live ones every frame writes.
+  try { if (typeof window !== 'undefined') { const k = (window.__deaKit = window.__deaKit || {}); k.rebuild = ctl; } } catch (e) {}
+  return ctl;
 }

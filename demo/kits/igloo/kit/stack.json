@@ -1,0 +1,86 @@
+{
+  "site": "https://www.igloo.inc/",
+  "readAt": "2026-12-03T12:32:15.979Z",
+  "engine": {
+    "name": "three.js",
+    "version": "r165",
+    "category": "3d / webgl",
+    "label": "Verified",
+    "evidence": [
+      "window.__THREE__: 165"
+    ]
+  },
+  "ui": null,
+  "builder": null,
+  "hosting": {
+    "name": "Vercel",
+    "version": null,
+    "category": "hosting",
+    "label": "Verified",
+    "evidence": [
+      "x-vercel-id"
+    ]
+  },
+  "target": {
+    "value": "react",
+    "source": "you (--to react)",
+    "scene": null,
+    "why": "you chose the react shell; the site's own evidence reads three"
+  },
+  "versions": {
+    "three": {
+      "site": "r165",
+      "kit": "r170",
+      "why": "the editable rebuild needs three.js r170 or newer"
+    }
+  },
+  "signals": [
+    {
+      "name": "three.js",
+      "version": "r165",
+      "category": "3d / webgl",
+      "label": "Verified",
+      "evidence": [
+        "window.__THREE__: 165"
+      ]
+    },
+    {
+      "name": "GSAP",
+      "version": "3.12.5",
+      "category": "animation",
+      "label": "Verified",
+      "evidence": [
+        "window.gsapVersions: [\"3.12.5\"]"
+      ]
+    },
+    {
+      "name": "Vercel",
+      "version": null,
+      "category": "hosting",
+      "label": "Verified",
+      "evidence": [
+        "x-vercel-id"
+      ]
+    },
+    {
+      "name": "Cloudflare",
+      "version": null,
+      "category": "hosting",
+      "label": "Verified",
+      "evidence": [
+        "server / cf-ray: cloudflare"
+      ]
+    },
+    {
+      "name": "Vite",
+      "version": null,
+      "category": "build tool",
+      "label": "Inferred",
+      "evidence": [
+        "https://www.igloo.inc/assets/index-2e130bc1.js"
+      ],
+      "why": "the entry script is /assets/<name>-<hash>.js, the Vite build naming"
+    }
+  ],
+  "notes": []
+}

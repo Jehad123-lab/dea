@@ -1,8 +1,8 @@
 # Architecture & Technique Breakdown: https://www.igloo.inc/
 
 - **Stack**: three.js 165
-- **DOM-to-WebGL sync**: yes
-- **Scroll**: unknown · static 0, moving 0, fixed 0
+- **DOM-to-WebGL sync**: no
+- **Scroll**: unknown · static 7, moving 0, fixed 0 · the window stayed at 0 px after scrolling a screen: the page does not scroll natively; no element moved while the wheel ran (7 element(s) read, 0 fixed): the scroll could not be read here
 - **Network**: 99 requests · 66 3D models · 46 textures · 0 fonts
 
 ## Ordered Render & Post-Processing Chain
@@ -54,19 +54,13 @@
   - [Building up a basic demo with Three.js - Game development | MDN](https://developer.mozilla.org/en-US/docs/Games/Techniques/3D_on_the_web/Building_up_a_basic_demo_with_Three.js): # Building up a basic demo with Three.js A typical 3D scene in a game — even the simplest one — contains standard items like shapes located in a coordinate system, a camera to view it, lights and mate...
   - [Three js - Glossary | MDN](https://developer.mozilla.org/en-US/docs/Glossary/Three_js): # Three js three.js is a JavaScript-based WebGL engine that can run GPU-powered games and other graphics-powered apps straight from the browser. The three.js library provides many features and APIs fo...
 
-### DOM-to-WebGL quad synchronization
-- **Evidence**: Full-screen / quad shaders sampling DOM or UFX textures
-- **Search query**: `sync DOM elements with WebGL Three.js quads scroll shader Codrops`
-- **References**:
-  - [Building up a basic demo with Three.js - Game development | MDN](https://developer.mozilla.org/en-US/docs/Games/Techniques/3D_on_the_web/Building_up_a_basic_demo_with_Three.js): ## Renderer A renderer is a tool that displays scenes right in your browser. There are a few renderers: WebGL is the default, and others include WebGPU, Canvas, SVG, CSS, and DOM. They differ in how e...
-  - [Building up a basic demo with Three.js - Game development | MDN](https://developer.mozilla.org/en-US/docs/Games/Techniques/3D_on_the_web/Building_up_a_basic_demo_with_Three.js): ## Summary Now you know the basics of Three.js; happy experimentation! You can continue reading the 3D Games on the Web documentation if you want to learn more. You could also try learning WebGL and W...
-  - [Three js - Glossary | MDN](https://developer.mozilla.org/en-US/docs/Glossary/Three_js): # Three js three.js is a JavaScript-based WebGL engine that can run GPU-powered games and other graphics-powered apps straight from the browser. The three.js library provides many features and APIs fo...
-
 ### GPU particle / point-cloud simulation
 - **Evidence**: Point-cloud shader(s): NoiseNumbersProgressShader
 - **Search query**: `Three.js FBO GPGPU particles ping pong render target tutorial`
+- **References**:
+  - [Three js - Glossary | MDN](https://developer.mozilla.org/en-US/docs/Glossary/Three_js): # Three js three.js is a JavaScript-based WebGL engine that can run GPU-powered games and other graphics-powered apps straight from the browser. The three.js library provides many features and APIs fo...
+  - [Three js - Glossary | MDN](https://developer.mozilla.org/en-US/docs/Glossary/Three_js): ## See also - three.js official website...
 
 ## Scalable Synthesis Notes
 
 - Preserve pass order (scene → post → scene → grade → scene → bloom) in modular R3F / Three.js render targets.
-- Keep text/layout semantic in React/Next.js HTML for accessibility and responsiveness, and bind WebGL planes via ResizeObserver/getBoundingClientRect.

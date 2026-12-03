@@ -1,4 +1,4 @@
-// The render pipeline of one recorded frame of https://lusion.co/, rebuilt by DEA.
+// The render pipeline of one recorded frame of https://lusion.co, rebuilt by DEA.
 // Verified: the order of the passes, the size and type of each render target, and which textures each pass read
 // (recorded at the WebGL calls). Inferred: the wiring of samplers to targets below, and the scene hooks for passes
 // that drew the site's own meshes with library materials.
@@ -12,9 +12,9 @@ import { createMaterial as BlackTunnelMaterialMaterial } from './shaders/BlackTu
 import { createMaterial as BlackTunnelMaterial2Material } from './shaders/BlackTunnelMaterial2.js';
 import { createMaterial as BlackTunnelMaterial3Material } from './shaders/BlackTunnelMaterial3.js';
 import { createMaterial as ShaderMaterial6Material } from './shaders/ShaderMaterial6.js';
-import { createMaterial as ShaderMaterial7Material } from './shaders/ShaderMaterial7.js';
 import { createMaterial as WhiteTunnelMaterialMaterial } from './shaders/WhiteTunnelMaterial.js';
 import { createMaterial as WhiteTunnelMaterial2Material } from './shaders/WhiteTunnelMaterial2.js';
+import { createMaterial as RawShaderMaterialMaterial } from './shaders/RawShaderMaterial.js';
 
 export function createPipeline(renderer, hooks = {}) {
   const targets = {
@@ -50,9 +50,9 @@ export function createPipeline(renderer, hooks = {}) {
     p26: BlackTunnelMaterial2Material(),
     p28: BlackTunnelMaterial3Material(),
     p45: ShaderMaterial6Material(),
-    p47: ShaderMaterial7Material(),
     p27: WhiteTunnelMaterialMaterial(),
     p29: WhiteTunnelMaterial2Material(),
+    p21: RawShaderMaterialMaterial(),
   };
   const input = (material, wiring) => {
     for (const [sampler, id] of Object.entries(wiring)) if (material.uniforms[sampler] && targets[id]) material.uniforms[sampler].value = targets[id].texture;
@@ -67,7 +67,7 @@ export function createPipeline(renderer, hooks = {}) {
     { target: 't5', run: () => hooks.scene?.(renderer, { pass: 2, reads: ["t7"] }) }, // pass 2: RawShaderMaterial → t5 (1 draw): draw your scene here
     { target: 't6', run: () => hooks.scene?.(renderer, { pass: 3, reads: ["t5"] }) }, // pass 3: RawShaderMaterial → t6 (1 draw): draw your scene here
     { target: 't5', run: () => hooks.scene?.(renderer, { pass: 4, reads: ["t6"] }) }, // pass 4: RawShaderMaterial → t5 (1 draw): draw your scene here
-    { target: 't65', run: () => hooks.scene?.(renderer, { pass: 5, reads: ["t67","t68"] }) }, // pass 5: ShaderMaterial, ShaderMaterial, ShaderMaterial… → t65 (41 draws): draw your scene here (uses materials.p35)
+    { target: 't65', run: () => hooks.scene?.(renderer, { pass: 5, reads: ["t67","t68"] }) }, // pass 5: ShaderMaterial, ShaderMaterial, ShaderMaterial… → t65 (37 draws): draw your scene here (uses materials.p35)
     { target: 't69', run: () => hooks.scene?.(renderer, { pass: 6, reads: ["t65"] }) }, // pass 6: RawShaderMaterial → t69 (1 draw): draw your scene here
     { target: 't65', run: () => hooks.scene?.(renderer, { pass: 7, reads: ["t68","t67","t69"] }) }, // pass 7: ShaderMaterial → t65 (1 draw): draw your scene here (uses materials.p34)
     { target: 't69', run: () => hooks.scene?.(renderer, { pass: 8, reads: ["t65"] }) }, // pass 8: RawShaderMaterial → t69 (1 draw): draw your scene here
@@ -79,7 +79,7 @@ export function createPipeline(renderer, hooks = {}) {
     { target: 't75', run: () => hooks.scene?.(renderer, { pass: 14, reads: ["t74"] }) }, // pass 14: RawShaderMaterial → t75 (1 draw): draw your scene here
     { target: 't76', run: () => hooks.scene?.(renderer, { pass: 15, reads: ["t75"] }) }, // pass 15: RawShaderMaterial → t76 (1 draw): draw your scene here
     { target: 't77', run: () => hooks.scene?.(renderer, { pass: 16, reads: ["t76"] }) }, // pass 16: RawShaderMaterial → t77 (1 draw): draw your scene here
-    { target: 't65', run: () => hooks.scene?.(renderer, { pass: 17, reads: ["t68","t67","t71"] }) }, // pass 17: ShaderMaterial → t65 (1 draw): draw your scene here (uses materials.p32)
+    { target: 't65', run: () => hooks.scene?.(renderer, { pass: 17, reads: ["t68","t67","t71"] }) }, // pass 17: ShaderMaterial, ShaderMaterial → t65 (5 draws): draw your scene here (uses materials.p32)
     { target: 't69', run: () => hooks.scene?.(renderer, { pass: 18, reads: ["t65"] }) }, // pass 18: RawShaderMaterial → t69 (1 draw): draw your scene here
     { target: 't65', run: () => hooks.scene?.(renderer, { pass: 19, reads: ["t68","t67","t69"] }) }, // pass 19: ShaderMaterial → t65 (1 draw): draw your scene here (uses materials.p34)
     { target: 't69', run: () => hooks.scene?.(renderer, { pass: 20, reads: ["t65"] }) }, // pass 20: RawShaderMaterial → t69 (1 draw): draw your scene here
@@ -93,7 +93,7 @@ export function createPipeline(renderer, hooks = {}) {
     { target: 't77', run: () => hooks.scene?.(renderer, { pass: 28, reads: ["t76"] }) }, // pass 28: RawShaderMaterial → t77 (1 draw): draw your scene here
     { target: 't65', run: () => hooks.scene?.(renderer, { pass: 29, reads: ["t68","t67","t71"] }) }, // pass 29: ShaderMaterial, ShaderMaterial → t65 (7 draws): draw your scene here (uses materials.p32)
     { target: 't78', run: () => hooks.scene?.(renderer, { pass: 30, reads: ["t65"] }) }, // pass 30: RawShaderMaterial → t78 (1 draw): draw your scene here
-    { target: 't65', run: () => hooks.scene?.(renderer, { pass: 31, reads: ["t78"] }) }, // pass 31: RawShaderMaterial, RawShaderMaterial, ShaderMaterial… → t65 (4 draws): draw your scene here
+    { target: 't65', run: () => hooks.scene?.(renderer, { pass: 31, reads: ["t78"] }) }, // pass 31: RawShaderMaterial, RawShaderMaterial → t65 (2 draws): draw your scene here
     { target: 't79', run: () => hooks.scene?.(renderer, { pass: 32, reads: ["t65"] }) }, // pass 32: RawShaderMaterial → t79 (1 draw): draw your scene here
     { target: 't78', run: () => hooks.scene?.(renderer, { pass: 33, reads: ["t79","t7","t67"] }) }, // pass 33: RawShaderMaterial → t78 (1 draw): draw your scene here
     { target: 't65', run: () => hooks.scene?.(renderer, { pass: 34, reads: ["t78"] }) }, // pass 34: RawShaderMaterial → t65 (1 draw): draw your scene here

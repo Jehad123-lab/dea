@@ -1,5 +1,5 @@
 {
-  "site": "https://lusion.co/",
+  "site": "https://lusion.co",
   "stack": [
     "three.js 158"
   ],
@@ -103,7 +103,7 @@
         "p33",
         "p30"
       ],
-      "draws": 41,
+      "draws": 37,
       "inputs": [
         "t67",
         "t68"
@@ -121,7 +121,7 @@
       ],
       "role": "scene",
       "owner": null,
-      "reason": "41 draw(s) into t65: a scene pass",
+      "reason": "37 draw(s) into t65: a scene pass",
       "confidence": "inferred"
     },
     {
@@ -374,9 +374,10 @@
       "index": 17,
       "target": "t65",
       "programs": [
-        "p32"
+        "p32",
+        "p30"
       ],
-      "draws": 1,
+      "draws": 5,
       "inputs": [
         "t68",
         "t67",
@@ -384,6 +385,7 @@
       ],
       "targetText": "t65 (1440×900 RGBA8)",
       "programNames": [
+        "ShaderMaterial",
         "ShaderMaterial"
       ],
       "inputTexts": [
@@ -391,9 +393,9 @@
         "t67 (128×128 RGBA8 LDR_RGB1_0.png)",
         "t71 (720×450 RGBA8)"
       ],
-      "role": "post",
+      "role": "scene",
       "owner": null,
-      "reason": "runs after the scene into a render target with one draw",
+      "reason": "5 draw(s) into t65: a scene pass",
       "confidence": "inferred"
     },
     {
@@ -697,20 +699,16 @@
       "target": "t65",
       "programs": [
         "p3",
-        "p21",
-        "p48",
-        "p47"
+        "p21"
       ],
-      "draws": 4,
+      "draws": 2,
       "inputs": [
         "t78"
       ],
       "targetText": "t65 (1440×900 RGBA8)",
       "programNames": [
         "RawShaderMaterial",
-        "RawShaderMaterial",
-        "ShaderMaterial",
-        "ShaderMaterial"
+        "RawShaderMaterial"
       ],
       "inputTexts": [
         "t78 (1440×900 RGBA8)"
@@ -1235,29 +1233,6 @@
       ]
     },
     {
-      "owner": "ShaderMaterial7",
-      "role": "scene",
-      "fullscreen": false,
-      "points": false,
-      "uniforms": [
-        "u_scrollY",
-        "u_viewportResolution",
-        "u_aspect",
-        "u_margin",
-        "u_radius",
-        "u_showRatio",
-        "u_hideRatio",
-        "u_colorBg",
-        "u_color0",
-        "u_color1",
-        "u_aoThreshold"
-      ],
-      "drivers": [
-        "viewport"
-      ],
-      "samplers": []
-    },
-    {
       "owner": "WhiteTunnelMaterial",
       "role": "scene",
       "fullscreen": false,
@@ -1332,20 +1307,50 @@
         "u_armbTexture",
         "u_norTexture"
       ]
+    },
+    {
+      "owner": "RawShaderMaterial",
+      "role": "post",
+      "fullscreen": true,
+      "points": false,
+      "uniforms": [
+        "u_viewportResolution",
+        "u_domXY",
+        "u_domWH",
+        "u_bgColor",
+        "u_aspect",
+        "u_globalRadius"
+      ],
+      "drivers": [
+        "viewport"
+      ],
+      "samplers": []
     }
   ],
   "domSyncDetected": true,
+  "domSync": {
+    "detected": true,
+    "signals": [
+      "pass 32 places its quad from a DOM rectangle (u_domxy, u_domwh)"
+    ],
+    "quads": 1
+  },
   "scroll": {
-    "mechanism": "unknown",
-    "wheelRatio": null,
-    "documentHeight": null,
-    "fixedCount": 0,
-    "movingCount": 0,
-    "staticCount": 0,
-    "hasBackgroundTransitions": false
+    "mechanism": "wheel",
+    "wheelRatio": 0.168,
+    "documentHeight": 900,
+    "fixedCount": 9,
+    "movingCount": 12,
+    "staticCount": 1260,
+    "hasBackgroundTransitions": false,
+    "evidence": [
+      "the window stayed at 0 px after scrolling a screen: the page does not scroll natively",
+      "a 400 px wheel moved div.preloader-percent-digit by -67 px (its transform changed): a virtual scroll moves the content, not the window",
+      "0.168 px of page per px of wheel"
+    ]
   },
   "network": {
-    "requests": 126,
+    "requests": 127,
     "models": 1,
     "textures": 1,
     "fonts": 6
@@ -1386,7 +1391,7 @@
     {
       "id": "dom-webgl-sync",
       "label": "DOM-to-WebGL quad synchronization",
-      "evidence": "Full-screen / quad shaders sampling DOM or UFX textures",
+      "evidence": "pass 32 places its quad from a DOM rectangle (u_domxy, u_domwh)",
       "query": "sync DOM elements with WebGL Three.js quads scroll shader Codrops",
       "passages": [
         {
@@ -1414,9 +1419,17 @@
           "offset": 0
         }
       ]
+    },
+    {
+      "id": "virtual-scroll",
+      "label": "Virtual / damped scroll physics",
+      "evidence": "mechanism=wheel, wheelRatio=0.168, moving=12",
+      "query": "Lenis smooth scroll React Three Fiber useScroll motion/react architecture",
+      "passages": []
     }
   ],
   "synthesisNotes": [
+    "Use Lenis for smooth wheel damping paired with motion/react useScroll + useTransform instead of fixed-pixel absolute positioning.",
     "Preserve pass order (distortion → blur → blur → blur → scene → post) in modular R3F / Three.js render targets.",
     "Keep text/layout semantic in React/Next.js HTML for accessibility and responsiveness, and bind WebGL planes via ResizeObserver/getBoundingClientRect."
   ]

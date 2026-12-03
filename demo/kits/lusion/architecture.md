@@ -1,9 +1,9 @@
-# Architecture & Technique Breakdown: https://lusion.co/
+# Architecture & Technique Breakdown: https://lusion.co
 
 - **Stack**: three.js 158
-- **DOM-to-WebGL sync**: yes
-- **Scroll**: unknown · static 0, moving 0, fixed 0
-- **Network**: 126 requests · 1 3D models · 1 textures · 6 fonts
+- **DOM-to-WebGL sync**: yes (pass 32 places its quad from a DOM rectangle (u_domxy, u_domwh))
+- **Scroll**: wheel (wheelRatio 0.168) · static 1260, moving 12, fixed 9 · the window stayed at 0 px after scrolling a screen: the page does not scroll natively; a 400 px wheel moved div.preloader-percent-digit by -67 px (its transform changed): a virtual scroll moves the content, not the window
+- **Network**: 127 requests · 1 3D models · 1 textures · 6 fonts
 
 ## Ordered Render & Post-Processing Chain
 
@@ -11,7 +11,7 @@
 3. **blur** → `t5` (1 draw): RawShaderMaterial (one of 3 consecutive passes that never upscale, 360px → 180px: a mip / blur pyramid) ≈
 4. **blur** → `t6` (1 draw): RawShaderMaterial (one of 3 consecutive passes that never upscale, 360px → 180px: a mip / blur pyramid) ≈
 5. **blur** → `t5` (1 draw): RawShaderMaterial (one of 3 consecutive passes that never upscale, 360px → 180px: a mip / blur pyramid) ≈
-6. **scene** → `t65` (41 draws): ShaderMaterial, ShaderMaterial, ShaderMaterial, ShaderMaterial (41 draw(s) into t65: a scene pass) ≈
+6. **scene** → `t65` (37 draws): ShaderMaterial, ShaderMaterial, ShaderMaterial, ShaderMaterial (37 draw(s) into t65: a scene pass) ≈
 7. **post** → `t69` (1 draw): RawShaderMaterial (runs after the scene into a render target with one draw) ≈
 8. **post** → `t65` (1 draw): ShaderMaterial (runs after the scene into a render target with one draw) ≈
 9. **post** → `t69` (1 draw): RawShaderMaterial (runs after the scene into a render target with one draw) ≈
@@ -23,7 +23,7 @@
 15. **blur** → `t75` (1 draw): RawShaderMaterial (one of 8 consecutive passes that never upscale, 1440px → 90px: a mip / blur pyramid) ≈
 16. **blur** → `t76` (1 draw): RawShaderMaterial (one of 8 consecutive passes that never upscale, 1440px → 90px: a mip / blur pyramid) ≈
 17. **blur** → `t77` (1 draw): RawShaderMaterial (one of 8 consecutive passes that never upscale, 1440px → 90px: a mip / blur pyramid) ≈
-18. **post** → `t65` (1 draw): ShaderMaterial (runs after the scene into a render target with one draw) ≈
+18. **scene** → `t65` (5 draws): ShaderMaterial, ShaderMaterial (5 draw(s) into t65: a scene pass) ≈
 19. **post** → `t69` (1 draw): RawShaderMaterial (runs after the scene into a render target with one draw) ≈
 20. **post** → `t65` (1 draw): ShaderMaterial (runs after the scene into a render target with one draw) ≈
 21. **post** → `t69` (1 draw): RawShaderMaterial (runs after the scene into a render target with one draw) ≈
@@ -49,9 +49,9 @@
 - **BlackTunnelMaterial2** (scene): drivers=[clock], samplers=[u_animationPositionTexture, u_animationOrientTexture, u_blackTunnelTexture, u_matcapTexture, u_envTexture, u_armbTexture, u_norTexture]
 - **BlackTunnelMaterial3** (scene): drivers=[clock], samplers=[u_animationPositionTexture, u_animationOrientTexture, u_blackTunnelTexture, u_matcapTexture, u_envTexture, u_armbTexture, u_norTexture]
 - **ShaderMaterial6** (scene): drivers=[viewport, clock], samplers=[u_screenPaintTexture, u_texture, u_blueNoiseTexture]
-- **ShaderMaterial7** (scene): drivers=[viewport], samplers=[none]
 - **WhiteTunnelMaterial** (scene): drivers=[clock], samplers=[u_animationPositionTexture, u_animationOrientTexture, u_matcapTexture, u_envTexture, u_armbTexture, u_norTexture]
 - **WhiteTunnelMaterial2** (scene): drivers=[clock], samplers=[u_animationPositionTexture, u_animationOrientTexture, u_matcapTexture, u_envTexture, u_armbTexture, u_norTexture]
+- **RawShaderMaterial** (post, fullscreen): drivers=[viewport], samplers=[none]
 
 ## Techniques & Online Research
 
@@ -64,14 +64,19 @@
   - [Three js - Glossary | MDN](https://developer.mozilla.org/en-US/docs/Glossary/Three_js): # Three js three.js is a JavaScript-based WebGL engine that can run GPU-powered games and other graphics-powered apps straight from the browser. The three.js library provides many features and APIs fo...
 
 ### DOM-to-WebGL quad synchronization
-- **Evidence**: Full-screen / quad shaders sampling DOM or UFX textures
+- **Evidence**: pass 32 places its quad from a DOM rectangle (u_domxy, u_domwh)
 - **Search query**: `sync DOM elements with WebGL Three.js quads scroll shader Codrops`
 - **References**:
   - [Building up a basic demo with Three.js - Game development | MDN](https://developer.mozilla.org/en-US/docs/Games/Techniques/3D_on_the_web/Building_up_a_basic_demo_with_Three.js): ## Renderer A renderer is a tool that displays scenes right in your browser. There are a few renderers: WebGL is the default, and others include WebGPU, Canvas, SVG, CSS, and DOM. They differ in how e...
   - [Building up a basic demo with Three.js - Game development | MDN](https://developer.mozilla.org/en-US/docs/Games/Techniques/3D_on_the_web/Building_up_a_basic_demo_with_Three.js): ## Summary Now you know the basics of Three.js; happy experimentation! You can continue reading the 3D Games on the Web documentation if you want to learn more. You could also try learning WebGL and W...
   - [Three js - Glossary | MDN](https://developer.mozilla.org/en-US/docs/Glossary/Three_js): # Three js three.js is a JavaScript-based WebGL engine that can run GPU-powered games and other graphics-powered apps straight from the browser. The three.js library provides many features and APIs fo...
 
+### Virtual / damped scroll physics
+- **Evidence**: mechanism=wheel, wheelRatio=0.168, moving=12
+- **Search query**: `Lenis smooth scroll React Three Fiber useScroll motion/react architecture`
+
 ## Scalable Synthesis Notes
 
+- Use Lenis for smooth wheel damping paired with motion/react useScroll + useTransform instead of fixed-pixel absolute positioning.
 - Preserve pass order (distortion → blur → blur → blur → scene → post) in modular R3F / Three.js render targets.
 - Keep text/layout semantic in React/Next.js HTML for accessibility and responsiveness, and bind WebGL planes via ResizeObserver/getBoundingClientRect.

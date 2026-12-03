@@ -8,7 +8,7 @@ const items = [
     "style": {
       "position": "absolute",
       "left": "77.49vw",
-      "top": "5.64vh",
+      "top": "5.56vh",
       "width": "9.33vw",
       "height": "4.98vh",
       "margin": "0",
@@ -23,7 +23,7 @@ const items = [
     "style": {
       "position": "absolute",
       "left": "85.03vw",
-      "top": "7.91vh",
+      "top": "7.82vh",
       "width": "0.27vw",
       "height": "0.44vh",
       "margin": "0",
@@ -38,7 +38,7 @@ const items = [
     "style": {
       "position": "absolute",
       "left": "87.89vw",
-      "top": "5.82vh",
+      "top": "5.56vh",
       "width": "7.11vw",
       "height": "4.98vh",
       "margin": "0",
@@ -53,7 +53,7 @@ const items = [
     "style": {
       "position": "absolute",
       "left": "93.51vw",
-      "top": "8.06vh",
+      "top": "7.8vh",
       "width": "0.3vw",
       "height": "0.49vh",
       "margin": "0",
@@ -68,12 +68,42 @@ const items = [
     "style": {
       "position": "absolute",
       "left": "93.04vw",
-      "top": "8.06vh",
+      "top": "7.8vh",
       "width": "0.3vw",
       "height": "0.49vh",
       "margin": "0",
       "background": "rgb(0, 0, 0)",
       "borderRadius": "100%"
+    }
+  },
+  {
+    "k": "body:2>div:3",
+    "tag": "div",
+    "text": "",
+    "style": {
+      "position": "absolute",
+      "left": "98.47vw",
+      "top": "40vh",
+      "width": "0.42vw",
+      "height": "20vh",
+      "margin": "0",
+      "background": "rgba(0, 0, 0, 0.1)",
+      "borderRadius": "3px"
+    }
+  },
+  {
+    "k": "body:2>div:3>div:1",
+    "tag": "div",
+    "text": "",
+    "style": {
+      "position": "absolute",
+      "left": "98.47vw",
+      "top": "40vh",
+      "width": "0.42vw",
+      "height": "4vh",
+      "margin": "0",
+      "background": "rgb(0, 0, 0)",
+      "borderRadius": "3px"
     }
   },
   {
@@ -97,7 +127,7 @@ const items = [
     "style": {
       "position": "absolute",
       "left": "79.07vw",
-      "top": "7.23vh",
+      "top": "7.15vh",
       "width": "5.07vw",
       "margin": "0",
       "fontFamily": "Aeonik",
@@ -118,7 +148,7 @@ const items = [
     "style": {
       "position": "absolute",
       "left": "89.47vw",
-      "top": "7.37vh",
+      "top": "7.11vh",
       "width": "2.85vw",
       "margin": "0",
       "fontFamily": "Aeonik",
@@ -139,7 +169,7 @@ const items = [
     "style": {
       "position": "absolute",
       "left": "28vw",
-      "top": "5.66vh",
+      "top": "5.14vh",
       "width": "3.89vw",
       "margin": "0",
       "fontFamily": "Aeonik",
@@ -160,8 +190,8 @@ const items = [
     "style": {
       "position": "absolute",
       "left": "32.37vw",
-      "top": "5.82vh",
-      "width": "7.17vw",
+      "top": "5.14vh",
+      "width": "7.15vw",
       "margin": "0",
       "fontFamily": "Aeonik",
       "fontSize": "max(10px, 2.5vw)",
@@ -180,9 +210,9 @@ const items = [
     "text": "3D",
     "style": {
       "position": "absolute",
-      "left": "40vw",
-      "top": "6.04vh",
-      "width": "3.36vw",
+      "left": "40.01vw",
+      "top": "5.14vh",
+      "width": "3.33vw",
       "margin": "0",
       "fontFamily": "Aeonik",
       "fontSize": "max(10px, 2.5vw)",
@@ -201,9 +231,9 @@ const items = [
     "text": "visual",
     "style": {
       "position": "absolute",
-      "left": "43.81vw",
-      "top": "6.27vh",
-      "width": "6.36vw",
+      "left": "43.83vw",
+      "top": "5.14vh",
+      "width": "6.32vw",
       "margin": "0",
       "fontFamily": "Aeonik",
       "fontSize": "max(10px, 2.5vw)",
@@ -223,7 +253,7 @@ const items = [
     "style": {
       "position": "absolute",
       "left": "50.64vw",
-      "top": "6.67vh",
+      "top": "5.14vh",
       "width": "12.22vw",
       "margin": "0",
       "fontFamily": "Aeonik",
@@ -234,8 +264,6 @@ const items = [
       "color": "rgb(0, 0, 0)",
       "textTransform": "none",
       "textAlign": "left",
-      "transform": "rotate(1.3deg)",
-      "transformOrigin": "50% 50%",
       "whiteSpace": "pre"
     }
   },
@@ -246,7 +274,7 @@ const items = [
     "style": {
       "position": "absolute",
       "left": "28vw",
-      "top": "11.53vh",
+      "top": "9.53vh",
       "width": "4.31vw",
       "margin": "0",
       "fontFamily": "Aeonik",
@@ -257,8 +285,174 @@ const items = [
       "color": "rgb(0, 0, 0)",
       "textTransform": "none",
       "textAlign": "left",
-      "transform": "rotate(2deg)",
-      "transformOrigin": "50% 50%",
+      "whiteSpace": "pre"
+    }
+  },
+  {
+    "k": "body:2>div:2>div:2>div:1>div:1>div:1>h1:1>div:2>div:2",
+    "tag": "div",
+    "text": "interactive",
+    "style": {
+      "position": "absolute",
+      "left": "32.79vw",
+      "top": "9.53vh",
+      "width": "11.67vw",
+      "margin": "0",
+      "fontFamily": "Aeonik",
+      "fontSize": "max(10px, 2.5vw)",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "lineHeight": "1.1",
+      "color": "rgb(0, 0, 0)",
+      "textTransform": "none",
+      "textAlign": "left",
+      "whiteSpace": "pre"
+    }
+  },
+  {
+    "k": "body:2>div:2>div:2>div:1>div:1>div:1>h1:1>div:2>div:3",
+    "tag": "div",
+    "text": "web",
+    "style": {
+      "position": "absolute",
+      "left": "44.94vw",
+      "top": "9.53vh",
+      "width": "4.86vw",
+      "margin": "0",
+      "fontFamily": "Aeonik",
+      "fontSize": "max(10px, 2.5vw)",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "lineHeight": "1.1",
+      "color": "rgb(0, 0, 0)",
+      "textTransform": "none",
+      "textAlign": "left",
+      "whiteSpace": "pre"
+    }
+  },
+  {
+    "k": "body:2>div:2>div:2>div:1>div:1>div:1>h1:1>div:2>div:4",
+    "tag": "div",
+    "text": "experiences",
+    "style": {
+      "position": "absolute",
+      "left": "50.29vw",
+      "top": "9.53vh",
+      "width": "13.61vw",
+      "margin": "0",
+      "fontFamily": "Aeonik",
+      "fontSize": "max(10px, 2.5vw)",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "lineHeight": "1.1",
+      "color": "rgb(0, 0, 0)",
+      "textTransform": "none",
+      "textAlign": "left",
+      "whiteSpace": "pre"
+    }
+  },
+  {
+    "k": "body:2>div:2>div:2>div:1>div:1>div:1>h1:1>div:3>div:1",
+    "tag": "div",
+    "text": "that",
+    "style": {
+      "position": "absolute",
+      "left": "28vw",
+      "top": "13.93vh",
+      "width": "4.51vw",
+      "margin": "0",
+      "fontFamily": "Aeonik",
+      "fontSize": "max(10px, 2.5vw)",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "lineHeight": "1.1",
+      "color": "rgb(0, 0, 0)",
+      "textTransform": "none",
+      "textAlign": "left",
+      "whiteSpace": "pre"
+    }
+  },
+  {
+    "k": "body:2>div:2>div:2>div:1>div:1>div:1>h1:1>div:3>div:2",
+    "tag": "div",
+    "text": "help",
+    "style": {
+      "position": "absolute",
+      "left": "33vw",
+      "top": "13.93vh",
+      "width": "4.86vw",
+      "margin": "0",
+      "fontFamily": "Aeonik",
+      "fontSize": "max(10px, 2.5vw)",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "lineHeight": "1.1",
+      "color": "rgb(0, 0, 0)",
+      "textTransform": "none",
+      "textAlign": "left",
+      "whiteSpace": "pre"
+    }
+  },
+  {
+    "k": "body:2>div:2>div:2>div:1>div:1>div:1>h1:1>div:3>div:3",
+    "tag": "div",
+    "text": "brands",
+    "style": {
+      "position": "absolute",
+      "left": "38.35vw",
+      "top": "13.93vh",
+      "width": "7.71vw",
+      "margin": "0",
+      "fontFamily": "Aeonik",
+      "fontSize": "max(10px, 2.5vw)",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "lineHeight": "1.1",
+      "color": "rgb(0, 0, 0)",
+      "textTransform": "none",
+      "textAlign": "left",
+      "whiteSpace": "pre"
+    }
+  },
+  {
+    "k": "body:2>div:2>div:2>div:1>div:1>div:1>h1:1>div:3>div:4",
+    "tag": "div",
+    "text": "stand",
+    "style": {
+      "position": "absolute",
+      "left": "46.54vw",
+      "top": "13.93vh",
+      "width": "6.32vw",
+      "margin": "0",
+      "fontFamily": "Aeonik",
+      "fontSize": "max(10px, 2.5vw)",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "lineHeight": "1.1",
+      "color": "rgb(0, 0, 0)",
+      "textTransform": "none",
+      "textAlign": "left",
+      "whiteSpace": "pre"
+    }
+  },
+  {
+    "k": "body:2>div:2>div:2>div:1>div:1>div:1>h1:1>div:3>div:5",
+    "tag": "div",
+    "text": "out",
+    "style": {
+      "position": "absolute",
+      "left": "53.35vw",
+      "top": "13.93vh",
+      "width": "3.75vw",
+      "margin": "0",
+      "fontFamily": "Aeonik",
+      "fontSize": "max(10px, 2.5vw)",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "lineHeight": "1.1",
+      "color": "rgb(0, 0, 0)",
+      "textTransform": "none",
+      "textAlign": "left",
       "whiteSpace": "pre"
     }
   },
@@ -268,9 +462,9 @@ const items = [
     "text": "SCROLL",
     "style": {
       "position": "absolute",
-      "left": "45.2vw",
-      "top": "96.31vh",
-      "width": "3.77vw",
+      "left": "45.17vw",
+      "top": "96.28vh",
+      "width": "3.82vw",
       "margin": "0",
       "fontFamily": "Aeonik",
       "fontSize": "max(10px, 1vw)",
@@ -280,7 +474,6 @@ const items = [
       "color": "rgb(0, 0, 0)",
       "textTransform": "uppercase",
       "textAlign": "left",
-      "opacity": "0.93",
       "whiteSpace": "pre"
     }
   },
@@ -290,9 +483,9 @@ const items = [
     "text": "TO",
     "style": {
       "position": "absolute",
-      "left": "49.15vw",
-      "top": "96.33vh",
-      "width": "1.35vw",
+      "left": "49.13vw",
+      "top": "96.28vh",
+      "width": "1.39vw",
       "margin": "0",
       "fontFamily": "Aeonik",
       "fontSize": "max(10px, 1vw)",
@@ -302,7 +495,6 @@ const items = [
       "color": "rgb(0, 0, 0)",
       "textTransform": "uppercase",
       "textAlign": "left",
-      "opacity": "0.83",
       "whiteSpace": "pre"
     }
   },
@@ -312,9 +504,9 @@ const items = [
     "text": "EXPLORE",
     "style": {
       "position": "absolute",
-      "left": "50.84vw",
-      "top": "96.38vh",
-      "width": "3.95vw",
+      "left": "50.66vw",
+      "top": "96.28vh",
+      "width": "4.31vw",
       "margin": "0",
       "fontFamily": "Aeonik",
       "fontSize": "max(10px, 1vw)",
@@ -324,7 +516,6 @@ const items = [
       "color": "rgb(0, 0, 0)",
       "textTransform": "uppercase",
       "textAlign": "left",
-      "opacity": "0.57",
       "whiteSpace": "pre"
     }
   }

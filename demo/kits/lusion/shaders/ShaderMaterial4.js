@@ -184,7 +184,7 @@ export function createMaterial(overrides = {}) {
       u_globalRadius: { value: 20 }, // float: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:4186:12405 (assigns .value); uploaded by hoisted.CUO_IjfL.js:3531:9458 (SingleUniform.setValueV1f [as setValue])
       u_blueNoiseTexture: { value: null }, // no texture was bound when DEA watched
       u_blueNoiseTexelSize: { value: new THREE.Vector2(0.0078, 0.0078) }, // vec2: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:3683:1030 (assigns .value); uploaded by hoisted.CUO_IjfL.js:3531:9579 (SingleUniform.setValueV2f [as setValue])
-      u_blueNoiseCoordOffset: { value: new THREE.Vector2(0.4229, 0.5966) }, // vec2: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:3531:9579 (SingleUniform.setValueV2f [as setValue])
+      u_blueNoiseCoordOffset: { value: new THREE.Vector2(0.9723, 0.024) }, // vec2: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:3531:9579 (SingleUniform.setValueV2f [as setValue])
       ...overrides,
     },
   });

@@ -74,5 +74,6 @@
     "recovered": 3,
     "unrecoverable": 0
   },
-  "quick": true
+  "quick": true,
+  "motion": null
 }

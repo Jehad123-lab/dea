@@ -1,0 +1,86 @@
+{
+  "site": "https://lusion.co",
+  "readAt": "2026-12-03T12:25:15.006Z",
+  "engine": {
+    "name": "three.js",
+    "version": "r158",
+    "category": "3d / webgl",
+    "label": "Verified",
+    "evidence": [
+      "window.__THREE__: 158"
+    ]
+  },
+  "ui": null,
+  "builder": {
+    "name": "Astro",
+    "version": null,
+    "category": "meta-framework",
+    "label": "Inferred",
+    "evidence": [
+      "https://lusion.co/_astro/hoisted.CUO_IjfL.js"
+    ],
+    "why": "assets are served from /_astro/, the folder an Astro build writes"
+  },
+  "hosting": {
+    "name": "Netlify",
+    "version": null,
+    "category": "hosting",
+    "label": "Verified",
+    "evidence": [
+      "server / x-nf-request-id: Netlify"
+    ]
+  },
+  "target": {
+    "value": "react",
+    "source": "you (--to react)",
+    "scene": null,
+    "why": "you chose the react shell; the site's own evidence reads three"
+  },
+  "versions": {
+    "three": {
+      "site": "r158",
+      "kit": "r170",
+      "why": "the editable rebuild needs three.js r170 or newer"
+    }
+  },
+  "signals": [
+    {
+      "name": "three.js",
+      "version": "r158",
+      "category": "3d / webgl",
+      "label": "Verified",
+      "evidence": [
+        "window.__THREE__: 158"
+      ]
+    },
+    {
+      "name": "Netlify",
+      "version": null,
+      "category": "hosting",
+      "label": "Verified",
+      "evidence": [
+        "server / x-nf-request-id: Netlify"
+      ]
+    },
+    {
+      "name": "Google Analytics / Tag Manager",
+      "version": null,
+      "category": "analytics",
+      "label": "Verified",
+      "evidence": [
+        "https://www.googletagmanager.com/gtag/js?id=G-W2XC5XK9QJ"
+      ]
+    },
+    {
+      "name": "Astro",
+      "version": null,
+      "category": "meta-framework",
+      "label": "Inferred",
+      "evidence": [
+        "https://lusion.co/_astro/hoisted.CUO_IjfL.js"
+      ],
+      "why": "assets are served from /_astro/, the folder an Astro build writes"
+    }
+  ],
+  "notes": []
+}

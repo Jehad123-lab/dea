@@ -4,7 +4,7 @@
 
 Made by DEA from what the site actually rendered. ✔ Verified = read from the live page. ≈ Inferred = DEA filled a gap.
 
-> **Provenance.** Source: https://www.igloo.inc/ · extracted 2026-11-30 with DEA.
+> **Provenance.** Source: https://www.igloo.inc/ · extracted 2026-12-03 with DEA.
 > The shaders, code, fonts, textures and models came from that site and belong to their owners: study them, and swap in your own before you ship anything public.
 
 ## Run it
@@ -19,6 +19,7 @@ npm run dev
 - ✔ `tokens/tokens.css` (CSS variables), `tokens/tailwind.preset.js`, `tokens/tokens.json` (W3C design tokens): colours, fonts, type sizes, durations and easing curves read from the rendered page.
 - No GSAP motion was alive on the page; `motion/keyframes.css` has the CSS motion.
 - ✔ `motion/keyframes.css`: the `@keyframes` the site ships and its transition styles as classes.
+- ✔ `kit/stack.json` + `report/stack.md`: what the site is built with (framework, engine and version), read after the recording from its own scripts and runtime markers, with each signal labelled ✔ Verified or ≈ Inferred, and the kit shell it calls for.
 - ✔ `shaders/MousePosProgressProgress2Shader.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for uTriangleAlpha. ✔ 4 value(s) from the live trace. Drivers: ≈ uMousePos ← a clock: +0.0705 per second (wall time here); ≈ uProgress ← a clock: +0.0022 per second (wall time here); ≈ uProgress2 ← a clock: +0.0018 per second (wall time here).
 - ✔ `shaders/ProgressProgress2Color1Shader.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for uTriangleAlpha. ✔ 5 value(s) from the live trace. Drivers: ≈ uProgress ← a clock: +0.0022 per second (wall time here); ≈ uProgress2 ← a clock: +0.0018 per second (wall time here).
 - ✔ `shaders/ProgressProgress2NoiseShader.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for uTriangleAlpha. ✔ 3 value(s) from the live trace. Drivers: ≈ uProgress ← a clock: +0.0022 per second (wall time here); ≈ uProgress2 ← a clock: +0.0018 per second (wall time here).
@@ -40,12 +41,15 @@ Two different things, scored separately. **(a) Capture replay**: the recorded ca
 | | canvas | page | in the kit |
 |---|---|---|---|
 | (a) capture replay | 100% | 100% | no (--own-assets): scored, then removed |
-| (b) editable rebuild (99.6% against (a)) | 99.6% | 99.7% | `rebuild/rebuild.js` + `public/rebuild/` (what the project runs) |
+| (b) editable rebuild (99.9% against (a)) | 99.9% | 100% | `rebuild/rebuild.js` + `public/rebuild/` (what the project runs) |
 
 - ✔ (b) `public/rebuild/pipeline.json`: 234 draws in the site's order as 29 RawShaderMaterials (GLSL in `public/rebuild/shaders/`), 6 camera(s), 20 render targets, 24 raw WebGL step(s). three.js reproduces the site's matrices from the camera and model matrix on 196 draw(s).
 - recorded in (b): 0.2 MB of vertex/index buffers and 7.1 MB of texture pixels and simulation start state; --own-assets: images are coarse colour grids and large meshes are stand-ins, 158 mesh(es) are stand-ins (158 coarse shapes, 0 boxes); their bytes are not in the kit. See `rebuild.md`.
-- timeline: 23 uniform ramps on 15 programs play 107.7 s from the recorded moment (85.5 s on a 193.2 s trace), then hold; left out: uAlpha on 4 programs (try --trace-ms 270000); the trace ended at the recorded moment for uIntro
-- text atlases kept as recorded: 5 images (40, 41, 42, 43, 153) sampled by 8 text programs (85, 89, 94, 280, 282, 285, 291, 292); skipped tNumbers on program 291 (image 146): no uploaded bytes (a cleared or rendered data texture)
+- timeline: 22 uniform ramps on 14 programs play 106.2 s from the recorded moment (87 s on a 193.2 s trace), then hold; left out: uAlpha on 4 programs (try --trace-ms 270000); the trace ended at the recorded moment for uIntro
+- matrix time tape: 87 channel(s) (0 measured, 87 captured) play 0 s past the recorded moment
+- per-draw time tape: none: uniforms a site sets once per draw are held at the scored frame
+- ✔ `report/motion.md` + `kit/motion.json`: every uniform, matrix and channel the kit moves or **holds**, by name and with its source (captured / measured / decoded / glue), so nothing pinned is hidden.
+- text atlases kept as recorded: 5 images (41, 42, 43, 44, 151) sampled by 8 text programs (86, 90, 95, 247, 249, 252, 258, 259); skipped tNumbers on program 258 (image 157): no uploaded bytes (a cleared or rendered data texture)
 
 ✔ DEA recorded 2 consecutive frames of the site's WebGL right before the reference screenshot: every call with its arguments, and every buffer, texture, shader program and render target as it was when the frames began (read back from the GPU). 45.8 MB in `public/replay/`.
 
@@ -53,7 +57,7 @@ Two different things, scored separately. **(a) Capture replay**: the recorded ca
 - ✔ `render-graph.md`: every pass in order, its target, programs, draws, the textures it reads, blend and depth.
 - ≈ Clock uniforms (a value named like time that grew between the frames) advance with real time; everything else replays as recorded, frame after frame. `replay.setUniform(program, name, value)` overrides a value, `replay.setPassEnabled(i, false)` switches a pass off.
 - (a) alone: canvas 100%, page 100%. The project does not run it: it is the reference.
-- ✔ `public/scene/scene.glb` + `scene/scene.js`: 18 mesh(es) read back from the GPU buffers with their model matrices and the camera (from the view and projection uniforms); see `scene/scene.md`. Rendered with a plain material it scores canvas 27.7%: the placement is the site's, the look is in the replay.
+- ✔ `public/scene/scene.glb` + `scene/scene.js`: 18 mesh(es) read back from the GPU buffers with their model matrices and the camera (from the view and projection uniforms); see `scene/scene.md`. Rendered with a plain material it scores canvas 27.5%: the placement is the site's, the look is in the replay.
 - ≈ --own-assets: 1 uploaded texture(s) in the replay are an 32×32 grid of their own average colours at the same size (tones, no detail); 4 lookup table(s) (colour LUTs, ramps, tiny data textures: the site's code tables, not artwork) are kept as recorded; render targets and geometry are the frames' own.
 
 ## How close the rebuild is
@@ -61,10 +65,10 @@ Two different things, scored separately. **(a) Capture replay**: the recorded ca
 DEA rendered `preview/index.html` and compared it with the original first screen after its intro (`preview/original.png` vs `preview/final.png`, side by side in `preview/side-by-side.png`). The score is 0.3 colour + 0.35 brightness layout + 0.35 edges, at 96×60.
 
 - Start: 29.2% similar
-- After DEA's own analysis (palette, screen colour, each shader, opacity): 99.7%
-- After research and retry: 99.7% (already 99.7% similar (target 92%))
-- Final parts: colour 99.9%, brightness layout 99.6%, edges 99.5%
-- **Canvas only** (the WebGL picture alone, the site's text hidden; 0.6 × SSIM at three scales + 0.2 × edges + 0.2 × tones): 58.1% at the start → 99.6%; canvas 99.6% (SSIM 99.8%, edges 99%, tones 99.5%)
+- After DEA's own analysis (palette, screen colour, each shader, opacity): 100%
+- After research and retry: 100% (already 100% similar (target 92%))
+- Final parts: colour 99.9%, brightness layout 100%, edges 100%
+- **Canvas only** (the WebGL picture alone, the site's text hidden; 0.6 × SSIM at three scales + 0.2 × edges + 0.2 × tones): 57.2% at the start → 99.9%; canvas 99.9% (SSIM 99.9%, edges 99.9%, tones 99.7%)
 - Kept parameters: background #a0a5b1, text #111111, font system-ui, size 64, program __rebuild, opacity 1
 - Page environment: DEA answered 8 CPU cores and 8 GB (navigator.hardwareConcurrency, deviceMemory).
 
@@ -116,7 +120,7 @@ What DEA could not fully decode yet, what it knows anyway, its best reconstructi
 
 - design run: 20261130-150724-igloo-inc-b6ca53aa
 - motion run: skipped (quick mode)
-- reused from the cache (not observed again in this run): reference + capture (2026-11-30T15:07:23.789Z), design (2026-11-30T15:08:51.529Z), assets (2026-11-30T15:09:45.609Z)
+- reused from the cache (not observed again in this run): reference + capture (2026-12-03T12:27:20.005Z), assets (2026-11-30T15:09:45.609Z), design (2026-11-30T15:08:51.529Z), trace (2026-11-30T15:13:57.628Z)
 - assets run: 20261130-150851-igloo-inc-47e616f7
 - live trace run: 20261130-151039-igloo-inc-d8c89885
 
