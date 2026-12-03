@@ -12,6 +12,7 @@ import { detectFeedback } from './feedback.ts';
 import { type Arg, type CaptureDoc, type Cmd, numbers, TEX_GRID, type VaoAttr } from './graph.ts';
 import { matrixChannelsFromFrames } from './matrices.ts';
 import { invert, mul } from './scene.ts';
+import { simplifyMesh } from './simplify.ts';
 
 export interface DrawState {
   blend: null | { src: number; dst: number; srcA: number; dstA: number; eq: number; eqA: number; color: number[] };
@@ -274,6 +275,13 @@ export interface StandInInfo {
   shellMiss?: string;
   /** Round 62: adaptive cells: uneven cells split, flat 2x2x2 blocks merged, under the plain grid's vertex count */
   cells?: { split: number; merged: number; budget: number };
+  /** Round 83: how it was made: the site's mesh simplified (edge collapse), or clustered onto a vertex grid */
+  method?: 'simplify' | 'cluster';
+  /** Round 83 (simplify): edges collapsed to reach the budget, and edges refused by the hard-edge or shape checks */
+  collapsed?: number;
+  refused?: number;
+  /** Round 83: triangles that share an edge with nothing (an open edge: a hole in the stand-in) */
+  holes?: number;
   /** Round 62: the grid this stand-in was clustered on, when not PROXY_GRID (a cost variant's finer grid) */
   grid?: number;
   /** Round 65: which draw this is (standInKey), so one object inside a shared buffer can be made real in a cost variant */
@@ -535,6 +543,31 @@ const slug = (s: string) =>
     .replace(/[^A-Za-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
     .slice(0, 40) || 'program';
+
+/**
+ * Round 83: how many edges of an index list belong to one triangle only. Every edge of a closed surface is shared by two
+ * triangles, so a count above zero is where the stand-in has a hole: the hairline seams the clustering stand-in left wherever
+ * the site's mesh was thinner than one of its cells.
+ */
+export function openEdges(idx: ArrayLike<number>): number {
+  const use = new Map<number, number>();
+  for (let i = 0; i + 2 < idx.length; i += 3) {
+    const a = idx[i];
+    const b = idx[i + 1];
+    const c = idx[i + 2];
+    for (const [p, q] of [
+      [a, b],
+      [b, c],
+      [c, a],
+    ] as const) {
+      const k = p < q ? p * 1_000_000 + q : q * 1_000_000 + p;
+      use.set(k, (use.get(k) ?? 0) + 1);
+    }
+  }
+  let n = 0;
+  for (const v of use.values()) if (v === 1) n++;
+  return n;
+}
 
 /** "3 mesh(es) are stand-ins (3 coarse shapes, 0 boxes)": the --own-assets summary, from the stats (boxes were over-reported before) */
 export function standinSummary(stats: Pick<RebuildStats, 'placeholders' | 'proxies'>): string {
@@ -1504,6 +1537,9 @@ export function proxyMesh(
  * own (`data`), so nothing is copied; with `ownAssets`, large mesh buffers are zeroed in `bin` (pass a copy) and drawn as
  * boxes, and the caller has already painted the site's images as placeholders.
  */
+/** Round 83: one simplification per (vertex buffer, draw range, stand-in budget): a batch drawn piece by piece is one mesh */
+const simplifiedCache = new Map<string, ReturnType<typeof simplifyMesh>>();
+
 export function rebuildPipeline(
   doc: CaptureDoc,
   bin: Uint8Array,
@@ -1525,6 +1561,12 @@ export function rebuildPipeline(
     folds?: 'flip' | 'drop';
     /** Round 62: 'adaptive' spends each stand-in's vertex budget on its uneven cells (default 'grid', the plain grid) */
     standInCells?: 'grid' | 'adaptive';
+    /**
+     * Round 83: how a stand-in is made. 'simplify' (default) collapses edges under the quadric error metric to the vertex
+     * budget the clustering would have used — the surface stays closed, so no hairline holes at a cap's rim or a plate's
+     * edge; 'cluster' is the older vertex-grid stand-in (one corner a cell), kept for the cost variants and for comparison.
+     */
+    standInMethod?: 'simplify' | 'cluster';
     /** Round 62, --own-assets-cost only: a finer (or coarser) grid for the draws reading one vertex buffer (Round 65: or these draws) */
     gridScale?: { buf?: number; draws?: string[]; scale: number };
     /** Round 70: the stand-in grid for every stand-in (--stand-in-grid; default PROXY_GRID = 16) */
@@ -2293,19 +2335,38 @@ export function rebuildPipeline(
       const base = opts.proxyGrid ?? PROXY_GRID;
       const g = gs && (gs.buf === pos.buf || gs.draws?.includes(dk)) ? Math.max(2, Math.round(base * gs.scale)) : base;
       if (g !== PROXY_GRID) info.grid = g;
-      const px = (opts.standInCells === 'adaptive' ? proxyMeshAdaptive : proxyMesh)(
-        tris,
-        (v) => [at(v, 0), at(v, 1), Math.min(3, pos.size) > 2 ? at(v, 2) : 0],
-        min,
-        max,
-        g,
-        extra,
-        { texGrid: opts.texGrid, place: opts.standInPlace, folds: opts.folds },
-      );
+      const posOfArr = (v: number) => [at(v, 0), at(v, 1), Math.min(3, pos.size) > 2 ? at(v, 2) : 0];
+      const clustered = (opts.standInCells === 'adaptive' ? proxyMeshAdaptive : proxyMesh)(tris, posOfArr, min, max, g, extra, {
+        texGrid: opts.texGrid,
+        place: opts.standInPlace,
+        folds: opts.folds,
+      });
+      // Round 83: the stand-in is the site's mesh simplified, not re-gridded. The clustering above says how many vertices a
+      // stand-in may keep (so no more of the site's shape is shipped than before); collapsing edges under the quadric error
+      // metric keeps that budget and keeps the surface closed — the cell corners of the old one left holes wherever the mesh
+      // was thinner than a cell (lusion.co's cap rims and the dark seams along its crosses at t = 0).
+      let px = clustered;
+      if (clustered && (opts.standInMethod ?? 'simplify') === 'simplify') {
+        // the same mesh drawn many times (lusion.co's 22 crosses read one buffer) is simplified once
+        const memoKey = `${pos.buf}|${step.first}|${step.count}|${step.index ? `${step.index.buf}:${step.index.offset}` : '-'}|${clustered.pos.length}`;
+        let q = simplifiedCache.get(memoKey) ?? null;
+        if (!q) {
+          q = simplifyMesh({ tris, posOf: posOfArr, extra, target: Math.max(16, Math.floor(clustered.pos.length / 3)) });
+          if (q) simplifiedCache.set(memoKey, q);
+        }
+        if (q && q.pos.length >= 3 && q.idx.length >= 3) {
+          px = { pos: q.pos, idx: q.idx, ...(q.attrs ? { attrs: q.attrs } : {}), flipped: 0, bothSides: 0, pushedOut: 0 };
+          info.method = 'simplify';
+          info.collapsed = q.collapsed;
+          info.refused = q.refused;
+        }
+      }
+      if (px && px === clustered) info.method = 'cluster';
       const pc = (px as { cells?: StandInInfo['cells'] } | null)?.cells;
       if (pc) info.cells = pc;
       if (px) {
         step.proxy = px;
+        info.holes = openEdges(px.idx);
         // Round 59: percentile bounds for matching outline shells to bodies (only outline-relevant work: cheap sort per axis)
         const rbx = robustBounds(tris, (v) => [at(v, 0), at(v, 1), Math.min(3, pos.size) > 2 ? at(v, 2) : 0]);
         made.push({ step, info, min, max, rmin: rbx.min, rmax: rbx.max });

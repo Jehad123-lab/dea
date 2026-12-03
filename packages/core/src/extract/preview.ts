@@ -1080,8 +1080,10 @@ export async function referenceShot(
   interact = false,
   /** what the scroll tape may add to the recording, in MB */
   tapeMb?: number,
-  /** P1: run the input probe even in a --quick run, on a 45 s budget (the full sweep waits for animation frames) */
+  /** P1: run the input probe even in a --quick run (Round 83: on the warm page, one pointer step per frame, inside the page) */
   inputProbe = false,
+  /** Round 83: the probe's wall-clock budget in ms (default: none in a full run, 120 s when --input-probe asks for one in a --quick run) */
+  probeMs = 0,
 ): Promise<{
   /** a frame after each step of the interaction script, on the live site */
   interaction?: Buffer[];
@@ -1127,6 +1129,9 @@ export async function referenceShot(
     // a loader still covering the page at the end buys more time (up to 2.5× or 3 minutes): software WebGL is slow
     const hardCap = Math.min(Math.max(ms * 2.5, ms), 180_000);
     let loader = false;
+    // Round 83: the input probe runs once, as soon as the page is up (see below)
+    let probe: ProbeData | null | undefined;
+    let probeRan = false;
     const watchStart = currentTimings()?.now() ?? 0;
     let quiet = 0;
     // ...and keeps buying it for as long as the loader's counter keeps rising, up to 7 minutes (full mode only)
@@ -1203,6 +1208,25 @@ export async function referenceShot(
       if (process.env.DEA_DEBUG_LOADER) console.error(whyLine);
       if (why !== lastWhy && whyNotes++ < 30) currentTimings()?.note(whyLine);
       lastWhy = why;
+      // Round 83: the input probe runs here, the moment the loading screen is gone and a canvas is drawing — before the rest
+      // of the watch and before the recording. It is the site at its freshest: its pointer response is live, the page has not
+      // yet been through the recording and the tapes, and on a software renderer (which loses the context after a couple of
+      // minutes here) the probe still has the frames it needs. The sweep runs inside the page, one step per frame, so it
+      // costs its frames and no round trips.
+      if ((inputProbe || interact) && !probeRan && !loader) {
+        const glFrames = (await page.evaluate(GL_ON_SCREEN).catch(() => -1)) as number;
+        if (glFrames >= 0) {
+          probeRan = true;
+          probe = await timed('input probe (pointer, scroll)', () =>
+            probeInputs(page, { ...(inputProbe && !interact ? { budgetMs: probeMs || 120_000 } : {}), ...(probeMs ? { budgetMs: probeMs } : {}) }).catch(
+              () => null,
+            ),
+          );
+          // park the pointer at the centre and let the site settle, so the recorded frame is the picture a visitor sees at rest
+          await page.mouse.move(Math.round(viewport.width / 2), Math.round(viewport.height / 2)).catch(() => {});
+          await page.waitForTimeout(2500);
+        }
+      }
       if (loader) {
         const pct = (await page.evaluate(LOADER_PROGRESS).catch(() => null)) as number | null;
         const rising = pct !== null && (lastPct === null || pct > lastPct);
@@ -1437,7 +1461,6 @@ export async function referenceShot(
           let interaction: Buffer[] | undefined;
           let interactionState: Array<StepState | null> | undefined;
           let layoutScroll: ScrollLayout | null | undefined;
-          let probe: ProbeData | null | undefined;
           let phase: PhaseInfo | null = null;
           if (interact) {
             // the scroll tape moved the page (a story that plays forward does not always come back to the top), so the scripted
@@ -1463,13 +1486,7 @@ export async function referenceShot(
             interaction = ran?.frames;
             interactionState = ran?.states;
             await ipage.evaluate('window.scrollTo(0, 0)').catch(() => {});
-            probe = await timed('input probe (pointer, scroll, resize)', () => probeInputs(ipage).catch(() => null));
             layoutScroll = await timed('first-screen boxes at a few scroll positions', () => readScrollLayouts(ipage, section).catch(() => null));
-          } else if (inputProbe) {
-            // P1: --input-probe in a --quick run. The full sweep counts animation frames and waits for them (minutes on a software
-            // GPU), so this one stops when its 45 s are spent and keeps whatever it saw: report/inputs.md then has measured |r|
-            // values for the pointer and the scroll, which the trace alone cannot give.
-            probe = await timed('input probe (pointer, scroll, resize; --quick budget 45 s)', () => probeInputs(page, { budgetMs: 45_000 }).catch(() => null));
           }
           // the screenshot at the recorded moment is the reference (the replay has that exact frame to match), unless it is a
           // flat loader while the watch had kept a detailed frame (Round 27): then the watched frame is the better reference

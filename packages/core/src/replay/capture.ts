@@ -583,10 +583,110 @@ export const REPLAY_CAPTURE_SCRIPT = String.raw`(() => {
     const varying = []; for (const [k, s] of D.sig) if (s.size > 1) varying.push({ draw: k, sizes: [...s].slice(0, 6) });
     return { frames: D.frames, draws: D.draws, verts: D.verts, uniforms, uploads, tex, varying, ms: Math.round(performance.now() - D.t0) };
   };
-  CAP.probeStart = () => { CAP.probe = { t0: performance.now(), cur: {}, series: {}, env: [], phases: [], mx: -1, my: -1, mats: new Map(), nkeys: 0 }; CAP.wheel = 0; CAP.moved = false; return true; };
-  CAP.probeStop = () => { const P = CAP.probe; CAP.probe = null; return P ? { series: P.series, env: P.env, phases: P.phases } : null; };
+  CAP.probeStart = () => { CAP.probe = { t0: performance.now(), cur: {}, series: {}, env: [], phases: [], mx: -1, my: -1, mats: new Map(), nkeys: 0, draws: [] }; CAP.stepPhase = null; CAP.adv = { calls: 0, done: 0 }; CAP.wheel = 0; CAP.moved = false; return true; };
+  CAP.probeStop = () => { const P = CAP.probe; const plan = CAP.planDone || CAP.planInfo(); CAP.probe = null; CAP.plan = null; return P ? { series: P.series, env: P.env, phases: P.phases, draws: P.draws, vp: { w: innerWidth, h: innerHeight }, plan } : null; };
   CAP.probeMark = (name) => { if (CAP.probe) CAP.probe.phases.push([name, CAP.probe.env.length]); return true; };
   CAP.probeFrames = () => (CAP.probe ? CAP.probe.env.length : -1);
+  CAP.rafSeen = 0;
+  CAP.probeDraws = () => (CAP.probe ? CAP.probe.draws.slice(-8) : []);
+  CAP.probeMovedCount = () => {
+    const P = CAP.probe;
+    if (!P) return -1;
+    let n = 0;
+    for (const k in P.series) {
+      const s = P.series[k];
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (const r of s) for (let i = 1; i < r.length; i++) { if (r[i] < lo) lo = r[i]; if (r[i] > hi) hi = r[i]; }
+      if (hi - lo > 1e-6) n++;
+    }
+    return n;
+  };
+  // ---- Round 83: the in-page probe driver, one pointer step per animation frame -------------------------------------------
+  // A sweep driven from outside the page (Playwright's mouse.move, then wait for a frame) costs one round trip and one whole
+  // frame per step, and the page only samples its uniforms at a frame boundary: on a software GPU a page drawing in 2.7 s a
+  // frame spent minutes on a 12-step sweep and the probe never left its first one. The plan runs inside the page instead:
+  // the step for the coming frame is dispatched right after the boundary that sampled the last one, so the sample for frame k
+  // carries the pointer of frame k and the uniforms frame k drew with. The events are the same ones a real pointer sends
+  // (a PointerEvent with clientX/clientY on the element under the point and on the canvas, plus the hover pair once), so a
+  // site reads them through its own handlers; a site that ignores an untrusted event is caught by the fit (its values do not
+  // move) and the caller re-sweeps with the browser's own pointer.
+  CAP.plan = null;
+  const pointerTo = (x, y) => {
+    let canvas = null;
+    try {
+      canvas = [...document.querySelectorAll('canvas')].sort((a, b) => b.width * b.height - a.width * a.height)[0] || null;
+    } catch (e) {}
+    const el = document.elementFromPoint(x, y) || document.body;
+    for (const node of [el, canvas]) {
+      if (!node) continue;
+      for (const type of ['pointermove', 'mousemove']) {
+        try {
+          node.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+        } catch (e) {}
+      }
+    }
+    if (CAP.probe) { CAP.probe.mx = x; CAP.probe.my = y; }
+    CAP.ptr = [x, y];
+  };
+  const hoverTo = (x, y) => {
+    // a page usually arms its pointer state on the first hover (a cursor, a hover class, a canvas listener that only answers
+    // once the pointer is inside it): enter first, then one small move, the way a person's pointer arrives
+    let canvas = null;
+    try { canvas = [...document.querySelectorAll('canvas')].sort((a, b) => b.width * b.height - a.width * a.height)[0] || null; } catch (e) {}
+    for (const node of [document.elementFromPoint(x, y) || document.body, canvas]) {
+      if (!node) continue;
+      for (const type of ['pointerover', 'pointerenter', 'mouseover', 'mouseenter']) {
+        try {
+          node.dispatchEvent(new PointerEvent(type, { bubbles: !type.endsWith('enter'), clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+        } catch (e) {}
+      }
+    }
+    try { window.focus(); } catch (e) {}
+  };
+  CAP.probePlan = (plan) => {
+    if (!Array.isArray(plan) || !plan.length) { CAP.planDone = CAP.planInfo(); CAP.plan = null; return true; }
+    CAP.plan = { steps: plan, i: 0, phase: null, hovered: false };
+    return true;
+  };
+  CAP.probeAt = () => (CAP.plan ? { i: CAP.plan.i, n: CAP.plan.steps.length, phase: CAP.plan.phase || null } : null);
+  CAP.planErrs = [];
+  CAP.adv = { calls: 0, done: 0 };
+  CAP.planInfo = () => ({ i: CAP.plan ? CAP.plan.i : -1, n: CAP.plan ? CAP.plan.steps.length : -1, errs: CAP.planErrs.slice(0, 4), calls: CAP.adv.calls, done: CAP.adv.done });
+  /** one step now, from outside the page's own loop: the fallback when a page stops handing the plan its frames */
+  CAP.probeStepNow = (step) => {
+    CAP.adv.calls++;
+    if (!CAP.probe) return false;
+    try {
+      if (step && step.phase && step.phase !== CAP.stepPhase) {
+        CAP.stepPhase = step.phase;
+        CAP.probe.phases.push([step.phase, CAP.probe.env.length]);
+      }
+      if (step && step.x != null && step.y != null) pointerTo(Math.round(innerWidth * step.x), Math.round(innerHeight * step.y));
+      CAP.adv.done++;
+    } catch (e) {
+      if (CAP.planErrs.length < 8) CAP.planErrs.push(String((e && e.message) || e).slice(0, 140));
+    }
+    return true;
+  };
+  CAP.probeAdvance = () => {
+    CAP.adv.calls++;
+    const P = CAP.plan;
+    if (!P || !CAP.probe || P.i >= P.steps.length) return false;
+    CAP.adv.done++;
+    const s = P.steps[P.i++];
+    try {
+      if (s.phase && s.phase !== P.phase) { P.phase = s.phase; CAP.probe.phases.push([s.phase, CAP.probe.env.length]); }
+      if (s.x == null || s.y == null) return true;
+      const x = Math.round(innerWidth * s.x);
+      const y = Math.round(innerHeight * s.y);
+      if (!P.hovered) { P.hovered = true; hoverTo(x, y); }
+      pointerTo(x, y);
+    } catch (e) {
+      if (CAP.planErrs.length < 8) CAP.planErrs.push(String((e && e.message) || e).slice(0, 140));
+    }
+    return true;
+  };
   const probeNote = (I, name, a) => {
     const kind = name.slice(7);
     const isMat = kind.startsWith('Matrix');
@@ -625,7 +725,15 @@ export const REPLAY_CAPTURE_SCRIPT = String.raw`(() => {
     const P = CAP.probe;
     if (P.env.length >= 4000) return;
     const t = Math.round(performance.now() - P.t0);
-    P.env.push([t, scrollSignal(), P.mx, P.my, innerWidth, innerHeight]);
+    // Round 83: the pointer the last frame was drawn with (set before the page's own callbacks run), so a sample carries the
+    // pointer and the uniforms of one and the same frame whoever dispatched the move
+    const pt = P.ptrDraw || [P.mx, P.my];
+    // Round 83: how many draws the frame before this sample made. A page that stops drawing (a lost context, a render loop
+    // switched to on-demand) leaves every value frozen: the sample still comes, so the freeze has to be measured, not assumed.
+    let drew = 0;
+    for (const r of CAP.contexts) { const gl = r.deref(); if (!gl) continue; const I = infos.get(gl); if (I) drew += I.draws; }
+    P.draws.push(drew);
+    P.env.push([t, scrollSignal(), pt[0], pt[1], innerWidth, innerHeight]);
     for (const k in P.cur) { const s = P.series[k] || (P.series[k] = []); s.push([t].concat(P.cur[k])); }
   };
 
@@ -692,8 +800,14 @@ export const REPLAY_CAPTURE_SCRIPT = String.raw`(() => {
   };
   window.requestAnimationFrame = function (cb) {
     return raf0.call(window, function (ts) {
-      if (ts !== lastTs) { lastTs = ts; try { boundary(); } catch (e) { err('boundary: ' + e); } }
+      if (ts !== lastTs) {
+        lastTs = ts;
+        CAP.rafSeen++;
+        try { boundary(); } catch (e) { err('boundary: ' + e); }
+        if (CAP.plan) { try { CAP.probeAdvance(); } catch (e) {} }
+      }
       if (CAP.hold) { held.push(cb); return; }
+      if (CAP.probe) CAP.probe.ptrDraw = [CAP.probe.mx, CAP.probe.my];
       const r = cb.apply(this, arguments);
       try { grabFrame(); } catch (e) { err('grab: ' + e); }
       return r;

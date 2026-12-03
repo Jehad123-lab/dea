@@ -348,7 +348,12 @@ common(
     .option('--virtual-scroll', "the kit's scroll pane moves its content itself; off by default, so the page scrolls natively")
     .option(
       '--input-probe',
-      'run the input probe in a --quick run too (45 s), so report/inputs.md has measured |r| for pointer and scroll (needs the capture taken in this run: a cached one carries no probe)',
+      'run the input probe in a --quick run too, so report/inputs.md has measured |r| for pointer and scroll (it sweeps inside the page, one step per frame, on the page that just recorded)',
+    )
+    .option('--probe-ms <ms>', 'how long the input probe may take (default: no limit in a full run, 120000 with --input-probe in a --quick run)')
+    .option(
+      '--stand-in-method <how>',
+      "with --own-assets: simplify (default) collapses the site's mesh edges to the stand-in budget and keeps the surface closed; cluster rebuilds it on a vertex grid (the older stand-in, holes at thin rims)",
     )
     .option('--no-research', 'do not search free sources for the techniques found')
     .option('--no-page', 'keep to the first screen: do not read the page below it (the whole page is read by default)')
@@ -409,6 +414,8 @@ common(
       budget?: string;
       virtualScroll?: boolean;
       inputProbe?: boolean;
+      probeMs?: string;
+      standInMethod?: string;
     },
   ) =>
     run(async () => {
@@ -463,6 +470,8 @@ common(
                 to: to as 'react' | 'next' | 'vanilla' | 'framer' | 'auto',
                 virtualScroll: Boolean(flags.virtualScroll),
                 inputProbe: Boolean(flags.inputProbe),
+                probeMs: flags.probeMs != null ? Number(flags.probeMs) : undefined,
+                standInMethod: flags.standInMethod === 'cluster' ? 'cluster' : flags.standInMethod === 'simplify' ? 'simplify' : undefined,
                 section: flags.section,
                 ownAssets: flags.ownAssets,
                 ownAssetsCost: flags.ownAssetsCost,
@@ -849,6 +858,11 @@ common(
     .option('--frames <n>', 'consecutive WebGL frames to record (default 2, 2-120; give extract the same value): more frames record a motion loop')
     .option('--no-replay', 'only the screenshot, no WebGL recording (no editable rebuild)')
     .option('--tape-mb <mb>', 'what the scroll tape may add to the recording (default 64); give extract the same value')
+    .option(
+      '--input-probe',
+      'also run the input probe (pointer and wheel, measured on the page) and keep it in the cache: a later extract with --input-probe reuses it',
+    )
+    .option('--probe-ms <ms>', 'how long the input probe may take (default: 120000)')
     .option('--cache-dir <dir>', 'where the content cache lives (default <home>/cache)')
     .option('--cache-max-mb <mb>', 'size cap of the content cache', '1024'),
 ).action(
@@ -861,6 +875,8 @@ common(
       frames?: string;
       replay: boolean;
       tapeMb?: string;
+      inputProbe?: boolean;
+      probeMs?: string;
       cacheDir?: string;
       cacheMaxMb: string;
     },
@@ -874,6 +890,8 @@ common(
         frames: flags.frames != null ? Number(flags.frames) : undefined,
         noReplay: !flags.replay,
         tapeMb: Number(flags.tapeMb) || undefined,
+        inputProbe: Boolean(flags.inputProbe),
+        probeMs: flags.probeMs != null ? Number(flags.probeMs) : undefined,
         cacheDir: flags.cacheDir,
         cacheMaxMb: Number(flags.cacheMaxMb) || 1024,
         onProgress: flags.json ? undefined : (s: string) => process.stderr.write(`  · ${s}\n`),

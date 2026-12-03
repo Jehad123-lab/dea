@@ -701,12 +701,17 @@ export interface ExtractOptions extends InspectOptions {
    */
   virtualScroll?: boolean;
   /**
-   * P1: run the input probe in a --quick run too (a full run always takes it). The probe moves the pointer, scrolls and resizes
-   * while every float uniform is sampled beside it; --quick keeps it to a 45 s budget, so report/inputs.md has measured |r|
-   * values for the pointer and the scroll instead of the trace's coarser reading. The probe belongs to the capture stage: a
-   * capture reused from the cache carries the probe it was made with, so a new one needs the capture taken again.
+   * P1: run the input probe in a --quick run too (a full run always takes it). The probe moves the pointer and turns the
+   * wheel while every float uniform is sampled beside it, so report/inputs.md has measured |r| values for the pointer and the
+   * scroll instead of the trace's coarser reading. Round 83: the sweep runs inside the page, one step per animation frame, on
+   * the page that just recorded — no reload, no round trip per step. The probe belongs to the capture stage: a capture reused
+   * from the cache carries the probe it was made with, so a new one needs the capture taken again.
    */
   inputProbe?: boolean;
+  /** Round 83: the probe's wall-clock budget in ms (default: none in a full run, 120 s when --input-probe asks for one in a --quick run) */
+  probeMs?: number;
+  /** Round 83: how --own-assets makes a stand-in: 'simplify' (default, edges collapsed, surface closed) or 'cluster' */
+  standInMethod?: 'simplify' | 'cluster';
 }
 
 /** What the recording and replay of the site's WebGL frames gave. */
@@ -1037,7 +1042,20 @@ async function referenceFor(
       ? `taking the reference screenshot: watching until the page settles (up to ${Math.round(ms / 1000)} s), the frame with the most detail`
       : 'taking the reference screenshot (after the intro, the frame with the most detail)',
   );
-  const r = await referenceShot(browser, url, vp, ms, opts.section ?? null, record, smart, frames, interact, opts.tapeMb, Boolean(opts.inputProbe));
+  const r = await referenceShot(
+    browser,
+    url,
+    vp,
+    ms,
+    opts.section ?? null,
+    record,
+    smart,
+    frames,
+    interact,
+    opts.tapeMb,
+    Boolean(opts.inputProbe),
+    opts.probeMs ?? 0,
+  );
   // a capture whose recording failed is not kept: the next run tries again
   if (cache && r.png && (!record || r.recording)) {
     const files: Record<string, string | Uint8Array> = {
@@ -1869,6 +1887,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
             sceneNodes,
             texGrid,
             ...(standInGrid ? { proxyGrid: standInGrid } : {}),
+            ...(opts.standInMethod ? { standInMethod: opts.standInMethod } : {}),
           });
           // P1: which element each quad is placed from. The recording holds the rectangle's numbers; the element was matched
           // in the page at the recorded moment, and pipeline.json carries its selector so the kit reads the rectangle live
@@ -2213,6 +2232,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                   texGrid: grid,
                   ...(standInGrid ? { proxyGrid: standInGrid } : {}),
                   standInPlace,
+                  ...(opts.standInMethod ? { standInMethod: opts.standInMethod } : {}),
                   shellsFromBody,
                   ...rest,
                 });
