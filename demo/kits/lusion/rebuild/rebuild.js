@@ -1567,7 +1567,9 @@ export async function mountRebuild(el = document.body, options = {}) {
   // a canvas that filled the window when DEA recorded it fills the window here too, and follows its size
   const full = vp && b.x <= 1 && b.y <= 1 && Math.abs(b.cssW - vp.w) <= 2 && Math.abs(b.cssH - vp.h) <= 2;
   c.style.cssText = full
-    ? 'position:fixed;pointer-events:none;left:0;top:0;width:100vw;height:100vh'
+    // Round 86: a window-filling canvas fills the element that holds it (a kit's stage, which keeps the recorded framing at
+    // any window size), not the window: a fixed canvas escaped its stage and covered the page's own text.
+    ? 'position:absolute;pointer-events:none;left:0;top:0;width:100%;height:100%'
     : 'position:absolute;pointer-events:none;left:' + b.x + 'px;top:' + b.y + 'px;width:' + b.cssW + 'px;height:' + b.cssH + 'px';
   if (!full) options = Object.assign({ resize: false }, options);
   el.appendChild(c);

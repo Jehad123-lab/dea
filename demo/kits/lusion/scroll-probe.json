@@ -9,26 +9,26 @@
     "wheel": 400,
     "afterWheel": 0,
     "moved": {
-      "what": "div.footer-address-line-wrapper",
-      "dy": 50872,
-      "kind": "layout"
+      "what": "div.preloader-percent-digit",
+      "dy": -84,
+      "kind": "transform"
     },
-    "movedCount": 1225,
+    "movedCount": 12,
     "fixedCount": 9,
-    "elements": 1330
+    "elements": 1281
   },
   "verdict": {
     "mechanism": "wheel",
-    "wheelRatio": 127.18,
+    "wheelRatio": 0.21,
     "documentHeight": 900,
     "fixedCount": 9,
-    "movingCount": 1225,
-    "staticCount": 96,
+    "movingCount": 12,
+    "staticCount": 1260,
     "hasBackgroundTransitions": false,
     "evidence": [
       "the window stayed at 0 px after scrolling a screen: the page does not scroll natively",
-      "a 400 px wheel moved div.footer-address-line-wrapper by 50872 px (its layout changed): a virtual scroll moves the content, not the window",
-      "127.18 px of page per px of wheel"
+      "a 400 px wheel moved div.preloader-percent-digit by -84 px (its transform changed): a virtual scroll moves the content, not the window",
+      "0.21 px of page per px of wheel"
     ]
   }
 }

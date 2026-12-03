@@ -1,8 +1,8 @@
 {
   "schema": "dea.evidence/1",
   "url": "https://lusion.co",
-  "runId": "20261203-142305-lusion-co-a8e31fef",
-  "madeAt": "2026-12-03T14:24:15.253Z",
+  "runId": "20261203-150252-lusion-co-7ef8c4f6",
+  "madeAt": "2026-12-03T15:04:02.173Z",
   "mode": "quick",
   "machine": "linux · 2 CPUs · 3 GB",
   "counts": {
@@ -17,7 +17,7 @@
       "area": "run",
       "claim": "The reference screenshot is the settled site (no loader visible).",
       "label": "Verified",
-      "measurement": "no loader element was visible at the reference (95 s after load)",
+      "measurement": "no loader element was visible at the reference (267 s after load)",
       "coverage": "complete",
       "limitations": [
         "a loader that does not use a recognisable element would not be seen"
@@ -28,15 +28,15 @@
       "area": "scene",
       "claim": "The capture replay draws the recorded frame the site drew.",
       "label": "Verified",
-      "measurement": "canvas 99.1%, page 99.9% against the reference; 2 recorded frame(s), 76 passes, 170 draws, 14 programs, 3.4 MB",
+      "measurement": "canvas 99.6%, page 99.9% against the reference; 2 recorded frame(s), 76 passes, 170 draws, 14 programs, 3.4 MB",
       "coverage": "partial",
       "limitations": [
         "a replay of one held frame scores near 100% by construction: it shows the recording plays back, not that motion or input is understood",
         "scored, but the recorded bytes are not in the kit (--own-assets)"
       ],
       "data": {
-        "canvas": 0.9909189677246011,
-        "page": 0.9986459219134403,
+        "canvas": 0.9958622843722933,
+        "page": 0.999352624743252,
         "frames": 2,
         "passes": 76,
         "draws": 170,
@@ -48,16 +48,16 @@
       "area": "scene",
       "claim": "The editable three.js rebuild draws the same picture as the capture replay.",
       "label": "Verified",
-      "measurement": "canvas 97.2%, page 99.4% against the reference; 98.1% against the replay",
+      "measurement": "canvas 98.6%, page 99.7% against the reference; 99% against the replay",
       "coverage": "partial",
       "limitations": [
         "one frame: the same caveat as the replay",
         "--own-assets: images are placeholders and big meshes are coarse stand-ins (or boxes), so this score is lower by design"
       ],
       "data": {
-        "canvas": 0.9722632468050698,
-        "page": 0.993733778996527,
-        "vsReplay": 0.9809248502235561
+        "canvas": 0.9858857289008187,
+        "page": 0.9974696480946377,
+        "vsReplay": 0.9898223945734952
       }
     },
     {
@@ -75,16 +75,16 @@
       "area": "boot",
       "claim": "No shader was being linked just before the reference.",
       "label": "Verified",
-      "measurement": "first canvas 794 ms, first draw 844 ms, last link 7853 ms, 48 programs",
+      "measurement": "first canvas 465 ms, first draw 525 ms, last link 172638 ms, 62 programs",
       "coverage": "complete",
       "limitations": [
         "timings are from a machine with a software renderer; their order is real, their size is not a desktop's"
       ],
       "data": {
-        "firstCanvasMs": 794,
-        "firstDrawMs": 844,
-        "lastLinkMs": 7853,
-        "programs": 48,
+        "firstCanvasMs": 465,
+        "firstDrawMs": 525,
+        "lastLinkMs": 172638,
+        "programs": 62,
         "linkingNearReference": 0
       }
     }
@@ -240,8 +240,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 365,
-      "sha256": "97ac12929702928b8a1b441565c0cca1bb337eb51ca52889dde98bae781a9054"
+      "bytes": 12268,
+      "sha256": "7610f886bb241805069d07ccc53eadc913d2e72236b669befc8ea5569f4950e6"
     },
     {
       "path": "vite.config.js",
@@ -255,8 +255,8 @@
     },
     {
       "path": "preview/index.html",
-      "bytes": 17440,
-      "sha256": "c24b809175b1fc68c9206719068575ddf37600cae4801b57e8ae2216eac104a7"
+      "bytes": 21980,
+      "sha256": "885c0bfbe4f62d617d531d0e015082eb0fe42f12cea1d0cb15c8f9461bf12136"
     },
     {
       "path": "pipeline.js",
@@ -264,169 +264,174 @@
       "sha256": "03f9309113a28773a03648593dff327d416d5699619309da009788c68427025a"
     },
     {
+      "path": "report/preloader.json",
+      "bytes": 9887,
+      "sha256": "4e4c6b6d49a9dbd0d272739da376145e123f893651dd94923923dd89202191a4"
+    },
+    {
       "path": "render-graph.md",
-      "bytes": 34796,
-      "sha256": "383d18de1fcc0def617a335d98411e55c4137e07255d373ad00e015bd9166268"
+      "bytes": 35058,
+      "sha256": "f0598c646413e528f2a1c95f721b515338c14047f5a4c43ed9135734845a8ee8"
     },
     {
       "path": "public/rebuild/pipeline.json",
-      "bytes": 778593,
-      "sha256": "aacec09b59306934daf94387571745c0c1101f64ae875390a54195223d5471dc"
+      "bytes": 503886,
+      "sha256": "027a0b9dc2419d003482ed6f9b024befc3f2756bdcedb7c40f8052d66cdc383c"
     },
     {
-      "path": "public/rebuild/shaders/program-14.vert",
+      "path": "public/rebuild/shaders/program-120.vert",
       "bytes": 424,
       "sha256": "a36a3557ba7415180702edd9641a6ad9835ec87bb719837493393af54b636c9f"
     },
     {
-      "path": "public/rebuild/shaders/program-14.frag",
+      "path": "public/rebuild/shaders/program-120.frag",
       "bytes": 2694,
       "sha256": "2ed2be7e6a65a91b5aa82771cbe6455a435c26be5ed01580fd5840b13d832c65"
     },
     {
-      "path": "public/rebuild/shaders/program-12.vert",
+      "path": "public/rebuild/shaders/program-122.vert",
       "bytes": 401,
       "sha256": "b27ebea4f3645ab7b5fd189eca6ae0f31e7697fe275f99c8d0c0634d11981e49"
     },
     {
-      "path": "public/rebuild/shaders/program-12.frag",
+      "path": "public/rebuild/shaders/program-122.frag",
       "bytes": 765,
       "sha256": "1ee023890dfdaed2099a9446b745e58d70c24fefb275d8bc83603ff6596c2d54"
     },
     {
-      "path": "public/rebuild/shaders/program-13.vert",
+      "path": "public/rebuild/shaders/program-124.vert",
       "bytes": 476,
       "sha256": "b06d2319da9e0a37b1271f0335e2f87e12ece8d83bb8066202e30ff4ac2273b0"
     },
     {
-      "path": "public/rebuild/shaders/program-13.frag",
+      "path": "public/rebuild/shaders/program-124.frag",
       "bytes": 1265,
       "sha256": "f08e03e8af378d2b093f498ba6f99149f6c895cf35744228da025514943e8fea"
     },
     {
-      "path": "public/rebuild/shaders/program-82.vert",
+      "path": "public/rebuild/shaders/program-135.vert",
       "bytes": 1819,
       "sha256": "5c165ce0d0fac35b7091e35c9439963d2d2e3202db262e6091f64dca9fb3f322"
     },
     {
-      "path": "public/rebuild/shaders/program-82.frag",
+      "path": "public/rebuild/shaders/program-135.frag",
       "bytes": 2701,
       "sha256": "36085d298f649cb14f5588f5cceb01f64ece94146a1c89891496b6b01301756e"
     },
     {
-      "path": "public/rebuild/shaders/program-85.vert",
+      "path": "public/rebuild/shaders/program-138.vert",
       "bytes": 1622,
       "sha256": "f27676f54cbb0bd2189b7749aa0e5c837e041bfb4ced92eafe19c1235ee0d7f9"
     },
     {
-      "path": "public/rebuild/shaders/program-85.frag",
+      "path": "public/rebuild/shaders/program-138.frag",
       "bytes": 1864,
       "sha256": "cf3d742e88390629accb424a13614d0d214d38b3d62fef745fc9c1b1a726ef06"
     },
     {
-      "path": "public/rebuild/shaders/program-113.vert",
+      "path": "public/rebuild/shaders/program-140.vert",
       "bytes": 1641,
       "sha256": "775136ac51b820d9cb927f966bb46121b681fd0376b76707f7049da0236c9358"
     },
     {
-      "path": "public/rebuild/shaders/program-113.frag",
+      "path": "public/rebuild/shaders/program-140.frag",
       "bytes": 1883,
       "sha256": "6bb0a20c8fcdb065444b3cad21e8b02e2cd58b28623b36f668280e71ea93954c"
     },
     {
-      "path": "public/rebuild/shaders/program-87.vert",
+      "path": "public/rebuild/shaders/program-141.vert",
       "bytes": 2762,
       "sha256": "a9d0a6a64737f32a8da977e107a32020f259a83c5b62f4f4fadfbab95ffcc4a9"
     },
     {
-      "path": "public/rebuild/shaders/program-87.frag",
+      "path": "public/rebuild/shaders/program-141.frag",
       "bytes": 12585,
       "sha256": "02a79bfebf69966d94f0f233a14f9f08f3be42a39db828b198b7aa4b97625b03"
     },
     {
-      "path": "public/rebuild/shaders/program-90.vert",
+      "path": "public/rebuild/shaders/program-144.vert",
       "bytes": 2818,
       "sha256": "9e7cc23d14f37a18c08df717d34c2ad4f6f06545b2e63ccb3a952047745a9a78"
     },
     {
-      "path": "public/rebuild/shaders/program-90.frag",
+      "path": "public/rebuild/shaders/program-144.frag",
       "bytes": 12641,
       "sha256": "c723375b389f78c2b6de5ead1b7b46ab94e6a3455624306d66837607b6c9776b"
     },
     {
-      "path": "public/rebuild/shaders/program-99.vert",
+      "path": "public/rebuild/shaders/program-153.vert",
       "bytes": 2794,
       "sha256": "887ae60f4beb7538bb9e16b260dfb662eab7ef0d3670b83ba3162354168d8474"
     },
     {
-      "path": "public/rebuild/shaders/program-99.frag",
+      "path": "public/rebuild/shaders/program-153.frag",
       "bytes": 12617,
       "sha256": "0fe4e5cd19012fd2c50c8a7a12ca91aa5c22f6b3e99d59b83fabb91ad080716a"
     },
     {
-      "path": "public/rebuild/shaders/program-101.vert",
+      "path": "public/rebuild/shaders/program-155.vert",
       "bytes": 579,
       "sha256": "d980120c130fe52342ea090968896e097f59b3b98c0fd61729bfa0a92f945178"
     },
     {
-      "path": "public/rebuild/shaders/program-101.frag",
+      "path": "public/rebuild/shaders/program-155.frag",
       "bytes": 1556,
       "sha256": "9099650d64d1e5ae376b474a7e2a55da042514294763b178bd8256d1997bf0c5"
     },
     {
-      "path": "public/rebuild/shaders/program-103.vert",
+      "path": "public/rebuild/shaders/program-157.vert",
       "bytes": 401,
       "sha256": "b27ebea4f3645ab7b5fd189eca6ae0f31e7697fe275f99c8d0c0634d11981e49"
     },
     {
-      "path": "public/rebuild/shaders/program-103.frag",
+      "path": "public/rebuild/shaders/program-157.frag",
       "bytes": 1806,
       "sha256": "26f11523403c7485d01fafeea9a9ff66f4d6af46492635a4f8ab0752facaef73"
     },
     {
-      "path": "public/rebuild/shaders/program-107.vert",
+      "path": "public/rebuild/shaders/program-161.vert",
       "bytes": 746,
       "sha256": "30f0efb3e25ba8fbbce3d71666e7b3c2aa72916a41277c7db92ee00c5e6c157c"
     },
     {
-      "path": "public/rebuild/shaders/program-107.frag",
+      "path": "public/rebuild/shaders/program-161.frag",
       "bytes": 1852,
       "sha256": "4dfa2b8d6206154cd088595d5f14b5bce1f70bec0ca23b8c7ba604d98c587c21"
     },
     {
-      "path": "public/rebuild/shaders/program-109.vert",
+      "path": "public/rebuild/shaders/program-163.vert",
       "bytes": 1046,
       "sha256": "0763f042060e0f5ef3b8bc4b64408d9f44d9cccb0977de4c3bba51e959317a44"
     },
     {
-      "path": "public/rebuild/shaders/program-109.frag",
+      "path": "public/rebuild/shaders/program-163.frag",
       "bytes": 4770,
       "sha256": "e8342710d6abe35e78cfc65ef609eee2cb47d84a13c52562c31faa31196292f0"
     },
     {
-      "path": "public/rebuild/shaders/program-112.vert",
+      "path": "public/rebuild/shaders/program-166.vert",
       "bytes": 666,
       "sha256": "4742976bded9f167889c74a1b642f20bd8859588784757cd3a0156e0f9073781"
     },
     {
-      "path": "public/rebuild/shaders/program-112.frag",
+      "path": "public/rebuild/shaders/program-166.frag",
       "bytes": 1670,
       "sha256": "626131ba5e8b38eb076035a4f1c5b1bbad4c148d32b6b5a141c41c9562142066"
     },
     {
       "path": "public/rebuild/data.bin",
-      "bytes": 3663296,
-      "sha256": "1a495b52df96f474f0eadcc9373a89b8cb4836486e5c1515684369fcfedc240c"
+      "bytes": 3660256,
+      "sha256": "5ab78e9f02b960badb57e175a47cb7c597969493497b73314b3d0f2d65a48c3e"
     },
     {
       "path": "rebuild/rebuild.js",
-      "bytes": 91469,
-      "sha256": "1e35853f929ff1ab2e20da1985d2812157648ade7870ae9d8c88c7d2eddcd7c5"
+      "bytes": 91702,
+      "sha256": "7f34ec2e23f88ba91bdc0cd54ebdefab1a91550cf8e201b5c321ba81f883f846"
     },
     {
       "path": "public/scene/scene.glb",
       "bytes": 22352,
-      "sha256": "a65e4501ee6729441db9e2fb86fbf52de1bef4f2b90352f522bbe78a6bdc8fd0"
+      "sha256": "f20f0a7a9ff3f9a82cabfc785dd31c0ed19cd839ac9fbe09c1320a39bf7a9f82"
     },
     {
       "path": "scene/scene.js",
@@ -436,17 +441,17 @@
     {
       "path": "scene/scene.md",
       "bytes": 2458,
-      "sha256": "e038588c96195036750526187147bf8d5f48c10b3b9528e6a999992c483e8fb5"
+      "sha256": "0f5ce0ac30c53938efaf9a6f36df7d96792576d13323f07a50f233694cd18324"
     },
     {
       "path": "scroll-probe.json",
-      "bytes": 861,
-      "sha256": "f3aa33805ac1cdff0659dca913cda5b776ff1d883fce7a6db8966264eb11d48d"
+      "bytes": 849,
+      "sha256": "9a268daa417b6f417aef47f1e413d298972b27b16ab2d1ade5cb70d5449d91a3"
     },
     {
       "path": "scroll-probe.json",
-      "bytes": 861,
-      "sha256": "f3aa33805ac1cdff0659dca913cda5b776ff1d883fce7a6db8966264eb11d48d"
+      "bytes": 849,
+      "sha256": "9a268daa417b6f417aef47f1e413d298972b27b16ab2d1ade5cb70d5449d91a3"
     },
     {
       "path": "report/hover.json",
@@ -460,48 +465,48 @@
     },
     {
       "path": "layout.json",
-      "bytes": 11423,
-      "sha256": "ff909cdd803860a33d9d7d55b59e938ce8d7581e84db08143930196f044e3d83"
+      "bytes": 16148,
+      "sha256": "a35769cae7c85c84a39438ad9b448db5b1fc414b5cea2030ea960e1e32915b6c"
     },
     {
       "path": "src/Hero.jsx",
-      "bytes": 13022,
-      "sha256": "615c65ff23503f07346009366202c6a7730e4169a11806b4acb7708c011bd141"
+      "bytes": 18890,
+      "sha256": "779ded6a314d690d177e62b07ec7f8e85a0b8c5b5590c95303edc829d58af34c"
     },
     {
       "path": "rebuild.md",
-      "bytes": 11070,
-      "sha256": "8970c57a93a004422cbe6379a5a7a42acd3a5a897bd3ca6d16cd88c6efa082fc"
+      "bytes": 11142,
+      "sha256": "bf21ec371ef6920c5f279e30c34cea8c17b3605068a77a5c9b901519ee4d02a2"
     },
     {
       "path": "self-check.json",
-      "bytes": 1637,
-      "sha256": "75f65dcc71ea582cea13f77a4e56c36df28941ef4dd49be2f134a3f00bdc4951"
+      "bytes": 1457,
+      "sha256": "0a1f108ed2a816f5b4a0073849be0f5cdc9c2c5bcf39e91618ca0a2436c90850"
     },
     {
       "path": "self-check.md",
-      "bytes": 673,
-      "sha256": "d81c0b590ae794eef6d76e50d4a8f123b8585712787ec5a1f97d87c5e5201a01"
+      "bytes": 581,
+      "sha256": "8eeb3d8022be9d8ccf8fa453bdb91861d5f4119a7d18a070c77413ac33dc027c"
     },
     {
       "path": "self-check.json",
-      "bytes": 1637,
-      "sha256": "75f65dcc71ea582cea13f77a4e56c36df28941ef4dd49be2f134a3f00bdc4951"
+      "bytes": 1457,
+      "sha256": "0a1f108ed2a816f5b4a0073849be0f5cdc9c2c5bcf39e91618ca0a2436c90850"
     },
     {
       "path": "self-check.md",
-      "bytes": 673,
-      "sha256": "d81c0b590ae794eef6d76e50d4a8f123b8585712787ec5a1f97d87c5e5201a01"
+      "bytes": 581,
+      "sha256": "8eeb3d8022be9d8ccf8fa453bdb91861d5f4119a7d18a070c77413ac33dc027c"
     },
     {
       "path": "architecture.json",
-      "bytes": 36459,
-      "sha256": "79a2065e39d33081237f3b482c46d74499418736a7e0c66fc1c41bd757bbaa16"
+      "bytes": 36448,
+      "sha256": "00951cb102b388085f05c418c46fde589ff808080d3db196bd0a977dca7407c0"
     },
     {
       "path": "architecture.md",
-      "bytes": 9798,
-      "sha256": "a81b4cdd1408d8563579a4e5799fb79f4e24496d38b96bab15f6c316bc2ab268"
+      "bytes": 9789,
+      "sha256": "6c58b19fa9c2915cd9c2f8caa986c6dbb8f7923aa88e2a55ac53ea0dd5ef49fd"
     }
   ]
 }

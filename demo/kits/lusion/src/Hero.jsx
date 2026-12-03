@@ -8,7 +8,7 @@ const items = [
     "style": {
       "position": "absolute",
       "left": "calc(var(--dea-w) * 0.774902)",
-      "top": "calc(var(--dea-h) * 0.056856)",
+      "top": "calc(var(--dea-h) * 0.055556)",
       "width": "calc(var(--dea-w) * 0.093294)",
       "height": "calc(var(--dea-h) * 0.049774)",
       "margin": "0",
@@ -23,7 +23,7 @@ const items = [
     "style": {
       "position": "absolute",
       "left": "calc(var(--dea-w) * 0.850304)",
-      "top": "calc(var(--dea-h) * 0.079547)",
+      "top": "calc(var(--dea-h) * 0.078247)",
       "width": "calc(var(--dea-w) * 0.002734)",
       "height": "calc(var(--dea-h) * 0.004375)",
       "margin": "0",
@@ -38,7 +38,7 @@ const items = [
     "style": {
       "position": "absolute",
       "left": "calc(var(--dea-w) * 0.878928)",
-      "top": "calc(var(--dea-h) * 0.059057)",
+      "top": "calc(var(--dea-h) * 0.055556)",
       "width": "calc(var(--dea-w) * 0.071072)",
       "height": "calc(var(--dea-h) * 0.049774)",
       "margin": "0",
@@ -53,7 +53,7 @@ const items = [
     "style": {
       "position": "absolute",
       "left": "calc(var(--dea-w) * 0.935059)",
-      "top": "calc(var(--dea-h) * 0.081505)",
+      "top": "calc(var(--dea-h) * 0.078003)",
       "width": "calc(var(--dea-w) * 0.003038)",
       "height": "calc(var(--dea-h) * 0.004861)",
       "margin": "0",
@@ -68,7 +68,7 @@ const items = [
     "style": {
       "position": "absolute",
       "left": "calc(var(--dea-w) * 0.930436)",
-      "top": "calc(var(--dea-h) * 0.081505)",
+      "top": "calc(var(--dea-h) * 0.078003)",
       "width": "calc(var(--dea-w) * 0.003038)",
       "height": "calc(var(--dea-h) * 0.004861)",
       "margin": "0",
@@ -97,7 +97,7 @@ const items = [
     "style": {
       "position": "absolute",
       "left": "calc(var(--dea-w) * 0.790701)",
-      "top": "calc(var(--dea-h) * 0.072793)",
+      "top": "calc(var(--dea-h) * 0.071493)",
       "width": "calc(var(--dea-w) * 0.050694)",
       "margin": "0",
       "fontFamily": "Aeonik",
@@ -108,6 +108,9 @@ const items = [
       "color": "rgb(255, 255, 255)",
       "textTransform": "uppercase",
       "textAlign": "center",
+      "userSelect": "none",
+      "WebkitUserSelect": "none",
+      "cursor": "pointer",
       "whiteSpace": "pre"
     }
   },
@@ -118,7 +121,7 @@ const items = [
     "style": {
       "position": "absolute",
       "left": "calc(var(--dea-w) * 0.894727)",
-      "top": "calc(var(--dea-h) * 0.074613)",
+      "top": "calc(var(--dea-h) * 0.071111)",
       "width": "calc(var(--dea-w) * 0.028472)",
       "margin": "0",
       "fontFamily": "Aeonik",
@@ -129,6 +132,9 @@ const items = [
       "color": "rgb(0, 0, 0)",
       "textTransform": "uppercase",
       "textAlign": "center",
+      "userSelect": "none",
+      "WebkitUserSelect": "none",
+      "cursor": "pointer",
       "whiteSpace": "pre"
     }
   },
@@ -138,9 +144,9 @@ const items = [
     "text": "We",
     "style": {
       "position": "absolute",
-      "left": "calc(var(--dea-w) * 0.279964)",
-      "top": "calc(var(--dea-h) * 0.056635)",
-      "width": "calc(var(--dea-w) * 0.038943)",
+      "left": "calc(var(--dea-w) * 0.279991)",
+      "top": "calc(var(--dea-h) * 0.051563)",
+      "width": "calc(var(--dea-w) * 0.038889)",
       "margin": "0",
       "fontFamily": "Aeonik",
       "fontSize": "calc(var(--dea-h) * 0.04)",
@@ -150,6 +156,8 @@ const items = [
       "color": "rgb(0, 0, 0)",
       "textTransform": "none",
       "textAlign": "left",
+      "userSelect": "none",
+      "WebkitUserSelect": "none",
       "whiteSpace": "pre"
     }
   },
@@ -159,9 +167,9 @@ const items = [
     "text": "create",
     "style": {
       "position": "absolute",
-      "left": "calc(var(--dea-w) * 0.323677)",
-      "top": "calc(var(--dea-h) * 0.058195)",
-      "width": "calc(var(--dea-w) * 0.071657)",
+      "left": "calc(var(--dea-w) * 0.323741)",
+      "top": "calc(var(--dea-h) * 0.051563)",
+      "width": "calc(var(--dea-w) * 0.071528)",
       "margin": "0",
       "fontFamily": "Aeonik",
       "fontSize": "calc(var(--dea-h) * 0.04)",
@@ -171,6 +179,8 @@ const items = [
       "color": "rgb(0, 0, 0)",
       "textTransform": "none",
       "textAlign": "left",
+      "userSelect": "none",
+      "WebkitUserSelect": "none",
       "whiteSpace": "pre"
     }
   },
@@ -180,9 +190,9 @@ const items = [
     "text": "3D",
     "style": {
       "position": "absolute",
-      "left": "calc(var(--dea-w) * 0.400008)",
-      "top": "calc(var(--dea-h) * 0.060437)",
-      "width": "calc(var(--dea-w) * 0.033578)",
+      "left": "calc(var(--dea-w) * 0.40013)",
+      "top": "calc(var(--dea-h) * 0.051563)",
+      "width": "calc(var(--dea-w) * 0.033333)",
       "margin": "0",
       "fontFamily": "Aeonik",
       "fontSize": "calc(var(--dea-h) * 0.04)",
@@ -192,6 +202,8 @@ const items = [
       "color": "rgb(0, 0, 0)",
       "textTransform": "none",
       "textAlign": "left",
+      "userSelect": "none",
+      "WebkitUserSelect": "none",
       "whiteSpace": "pre"
     }
   },
@@ -201,9 +213,9 @@ const items = [
     "text": "visual",
     "style": {
       "position": "absolute",
-      "left": "calc(var(--dea-w) * 0.438122)",
-      "top": "calc(var(--dea-h) * 0.062696)",
-      "width": "calc(var(--dea-w) * 0.0636)",
+      "left": "calc(var(--dea-w) * 0.438325)",
+      "top": "calc(var(--dea-h) * 0.051563)",
+      "width": "calc(var(--dea-w) * 0.063194)",
       "margin": "0",
       "fontFamily": "Aeonik",
       "fontSize": "calc(var(--dea-h) * 0.04)",
@@ -213,6 +225,8 @@ const items = [
       "color": "rgb(0, 0, 0)",
       "textTransform": "none",
       "textAlign": "left",
+      "userSelect": "none",
+      "WebkitUserSelect": "none",
       "whiteSpace": "pre"
     }
   },
@@ -223,7 +237,7 @@ const items = [
     "style": {
       "position": "absolute",
       "left": "calc(var(--dea-w) * 0.50638)",
-      "top": "calc(var(--dea-h) * 0.06674)",
+      "top": "calc(var(--dea-h) * 0.051563)",
       "width": "calc(var(--dea-w) * 0.122222)",
       "margin": "0",
       "fontFamily": "Aeonik",
@@ -234,8 +248,8 @@ const items = [
       "color": "rgb(0, 0, 0)",
       "textTransform": "none",
       "textAlign": "left",
-      "transform": "rotate(1.3deg)",
-      "transformOrigin": "50% 50%",
+      "userSelect": "none",
+      "WebkitUserSelect": "none",
       "whiteSpace": "pre"
     }
   },
@@ -246,7 +260,7 @@ const items = [
     "style": {
       "position": "absolute",
       "left": "calc(var(--dea-w) * 0.279991)",
-      "top": "calc(var(--dea-h) * 0.115342)",
+      "top": "calc(var(--dea-h) * 0.095556)",
       "width": "calc(var(--dea-w) * 0.043056)",
       "margin": "0",
       "fontFamily": "Aeonik",
@@ -257,8 +271,192 @@ const items = [
       "color": "rgb(0, 0, 0)",
       "textTransform": "none",
       "textAlign": "left",
-      "transform": "rotate(2deg)",
-      "transformOrigin": "50% 50%",
+      "userSelect": "none",
+      "WebkitUserSelect": "none",
+      "whiteSpace": "pre"
+    }
+  },
+  {
+    "k": "body:2>div:2>div:2>div:1>div:1>div:1>h1:1>div:2>div:2",
+    "tag": "div",
+    "text": "interactive",
+    "style": {
+      "position": "absolute",
+      "left": "calc(var(--dea-w) * 0.327908)",
+      "top": "calc(var(--dea-h) * 0.095556)",
+      "width": "calc(var(--dea-w) * 0.116667)",
+      "margin": "0",
+      "fontFamily": "Aeonik",
+      "fontSize": "calc(var(--dea-h) * 0.04)",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "lineHeight": "1.1",
+      "color": "rgb(0, 0, 0)",
+      "textTransform": "none",
+      "textAlign": "left",
+      "userSelect": "none",
+      "WebkitUserSelect": "none",
+      "whiteSpace": "pre"
+    }
+  },
+  {
+    "k": "body:2>div:2>div:2>div:1>div:1>div:1>h1:1>div:2>div:3",
+    "tag": "div",
+    "text": "web",
+    "style": {
+      "position": "absolute",
+      "left": "calc(var(--dea-w) * 0.449436)",
+      "top": "calc(var(--dea-h) * 0.095556)",
+      "width": "calc(var(--dea-w) * 0.048611)",
+      "margin": "0",
+      "fontFamily": "Aeonik",
+      "fontSize": "calc(var(--dea-h) * 0.04)",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "lineHeight": "1.1",
+      "color": "rgb(0, 0, 0)",
+      "textTransform": "none",
+      "textAlign": "left",
+      "userSelect": "none",
+      "WebkitUserSelect": "none",
+      "whiteSpace": "pre"
+    }
+  },
+  {
+    "k": "body:2>div:2>div:2>div:1>div:1>div:1>h1:1>div:2>div:4",
+    "tag": "div",
+    "text": "experiences",
+    "style": {
+      "position": "absolute",
+      "left": "calc(var(--dea-w) * 0.502908)",
+      "top": "calc(var(--dea-h) * 0.095556)",
+      "width": "calc(var(--dea-w) * 0.136111)",
+      "margin": "0",
+      "fontFamily": "Aeonik",
+      "fontSize": "calc(var(--dea-h) * 0.04)",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "lineHeight": "1.1",
+      "color": "rgb(0, 0, 0)",
+      "textTransform": "none",
+      "textAlign": "left",
+      "userSelect": "none",
+      "WebkitUserSelect": "none",
+      "whiteSpace": "pre"
+    }
+  },
+  {
+    "k": "body:2>div:2>div:2>div:1>div:1>div:1>h1:1>div:3>div:1",
+    "tag": "div",
+    "text": "that",
+    "style": {
+      "position": "absolute",
+      "left": "calc(var(--dea-w) * 0.279991)",
+      "top": "calc(var(--dea-h) * 0.139549)",
+      "width": "calc(var(--dea-w) * 0.045139)",
+      "margin": "0",
+      "fontFamily": "Aeonik",
+      "fontSize": "calc(var(--dea-h) * 0.04)",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "lineHeight": "1.1",
+      "color": "rgb(0, 0, 0)",
+      "textTransform": "none",
+      "textAlign": "left",
+      "userSelect": "none",
+      "WebkitUserSelect": "none",
+      "whiteSpace": "pre"
+    }
+  },
+  {
+    "k": "body:2>div:2>div:2>div:1>div:1>div:1>h1:1>div:3>div:2",
+    "tag": "div",
+    "text": "help",
+    "style": {
+      "position": "absolute",
+      "left": "calc(var(--dea-w) * 0.329991)",
+      "top": "calc(var(--dea-h) * 0.139549)",
+      "width": "calc(var(--dea-w) * 0.048611)",
+      "margin": "0",
+      "fontFamily": "Aeonik",
+      "fontSize": "calc(var(--dea-h) * 0.04)",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "lineHeight": "1.1",
+      "color": "rgb(0, 0, 0)",
+      "textTransform": "none",
+      "textAlign": "left",
+      "userSelect": "none",
+      "WebkitUserSelect": "none",
+      "whiteSpace": "pre"
+    }
+  },
+  {
+    "k": "body:2>div:2>div:2>div:1>div:1>div:1>h1:1>div:3>div:3",
+    "tag": "div",
+    "text": "brands",
+    "style": {
+      "position": "absolute",
+      "left": "calc(var(--dea-w) * 0.383464)",
+      "top": "calc(var(--dea-h) * 0.139549)",
+      "width": "calc(var(--dea-w) * 0.077083)",
+      "margin": "0",
+      "fontFamily": "Aeonik",
+      "fontSize": "calc(var(--dea-h) * 0.04)",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "lineHeight": "1.1",
+      "color": "rgb(0, 0, 0)",
+      "textTransform": "none",
+      "textAlign": "left",
+      "userSelect": "none",
+      "WebkitUserSelect": "none",
+      "whiteSpace": "pre"
+    }
+  },
+  {
+    "k": "body:2>div:2>div:2>div:1>div:1>div:1>h1:1>div:3>div:4",
+    "tag": "div",
+    "text": "stand",
+    "style": {
+      "position": "absolute",
+      "left": "calc(var(--dea-w) * 0.465408)",
+      "top": "calc(var(--dea-h) * 0.139549)",
+      "width": "calc(var(--dea-w) * 0.063194)",
+      "margin": "0",
+      "fontFamily": "Aeonik",
+      "fontSize": "calc(var(--dea-h) * 0.04)",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "lineHeight": "1.1",
+      "color": "rgb(0, 0, 0)",
+      "textTransform": "none",
+      "textAlign": "left",
+      "userSelect": "none",
+      "WebkitUserSelect": "none",
+      "whiteSpace": "pre"
+    }
+  },
+  {
+    "k": "body:2>div:2>div:2>div:1>div:1>div:1>h1:1>div:3>div:5",
+    "tag": "div",
+    "text": "out",
+    "style": {
+      "position": "absolute",
+      "left": "calc(var(--dea-w) * 0.533464)",
+      "top": "calc(var(--dea-h) * 0.139549)",
+      "width": "calc(var(--dea-w) * 0.0375)",
+      "margin": "0",
+      "fontFamily": "Aeonik",
+      "fontSize": "calc(var(--dea-h) * 0.04)",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "lineHeight": "1.1",
+      "color": "rgb(0, 0, 0)",
+      "textTransform": "none",
+      "textAlign": "left",
+      "userSelect": "none",
+      "WebkitUserSelect": "none",
       "whiteSpace": "pre"
     }
   },
@@ -268,9 +466,9 @@ const items = [
     "text": "SCROLL",
     "style": {
       "position": "absolute",
-      "left": "calc(var(--dea-w) * 0.451986)",
-      "top": "calc(var(--dea-h) * 0.963146)",
-      "width": "calc(var(--dea-w) * 0.037694)",
+      "left": "calc(var(--dea-w) * 0.451736)",
+      "top": "calc(var(--dea-h) * 0.963021)",
+      "width": "calc(var(--dea-w) * 0.038194)",
       "margin": "0",
       "fontFamily": "Aeonik",
       "fontSize": "calc(var(--dea-h) * 0.016)",
@@ -280,7 +478,8 @@ const items = [
       "color": "rgb(0, 0, 0)",
       "textTransform": "uppercase",
       "textAlign": "left",
-      "opacity": "0.93",
+      "userSelect": "none",
+      "WebkitUserSelect": "none",
       "whiteSpace": "pre"
     }
   },
@@ -290,9 +489,9 @@ const items = [
     "text": "TO",
     "style": {
       "position": "absolute",
-      "left": "calc(var(--dea-w) * 0.491538)",
-      "top": "calc(var(--dea-h) * 0.963342)",
-      "width": "calc(var(--dea-w) * 0.013452)",
+      "left": "calc(var(--dea-w) * 0.491319)",
+      "top": "calc(var(--dea-h) * 0.963021)",
+      "width": "calc(var(--dea-w) * 0.013889)",
       "margin": "0",
       "fontFamily": "Aeonik",
       "fontSize": "calc(var(--dea-h) * 0.016)",
@@ -302,7 +501,8 @@ const items = [
       "color": "rgb(0, 0, 0)",
       "textTransform": "uppercase",
       "textAlign": "left",
-      "opacity": "0.83",
+      "userSelect": "none",
+      "WebkitUserSelect": "none",
       "whiteSpace": "pre"
     }
   },
@@ -312,9 +512,9 @@ const items = [
     "text": "EXPLORE",
     "style": {
       "position": "absolute",
-      "left": "calc(var(--dea-w) * 0.508369)",
-      "top": "calc(var(--dea-h) * 0.963803)",
-      "width": "calc(var(--dea-w) * 0.039512)",
+      "left": "calc(var(--dea-w) * 0.506597)",
+      "top": "calc(var(--dea-h) * 0.963021)",
+      "width": "calc(var(--dea-w) * 0.043056)",
       "margin": "0",
       "fontFamily": "Aeonik",
       "fontSize": "calc(var(--dea-h) * 0.016)",
@@ -324,7 +524,8 @@ const items = [
       "color": "rgb(0, 0, 0)",
       "textTransform": "uppercase",
       "textAlign": "left",
-      "opacity": "0.57",
+      "userSelect": "none",
+      "WebkitUserSelect": "none",
       "whiteSpace": "pre"
     }
   }
