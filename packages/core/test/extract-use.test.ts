@@ -376,7 +376,7 @@ describe('extract: the first screen as the site laid it out', () => {
       position: 'absolute',
       left: 'calc(var(--dea-w) * 0.05)',
       top: 'calc(var(--dea-h) * 0.7)',
-      fontSize: 'max(10px, calc(var(--dea-h) * 0.16))',
+      fontSize: 'calc(var(--dea-h) * 0.16)',
       lineHeight: '1',
       textAlign: 'left',
     });

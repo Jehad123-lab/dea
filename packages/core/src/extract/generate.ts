@@ -638,7 +638,9 @@ export function heroStyles(
         width: vw(b.w + 2),
         margin: '0',
         fontFamily: b.fontFamily,
-        fontSize: `max(10px, ${uni ? `calc(var(--dea-h) * ${fr(b.fontSize / H)})` : vw(b.fontSize)})`,
+        // no 10px floor on a stage: the floor made the type bigger than the line gaps it was recorded with, so at a phone's
+        // width the words of one line ran into each other. The stage scales the whole picture, type included.
+        fontSize: uni ? `calc(var(--dea-h) * ${fr(b.fontSize / H)})` : `max(10px, ${vw(b.fontSize)})`,
         fontWeight: b.fontWeight,
         letterSpacing:
           b.letterSpacing === 'normal'

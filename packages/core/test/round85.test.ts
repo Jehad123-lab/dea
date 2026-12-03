@@ -196,7 +196,9 @@ describe('the stage a first screen is placed on', () => {
     // one factor for both axes and for the font: before Round 85 the type scaled with the width and the boxes with the height
     expect(html).toContain('left: calc(var(--dea-w) * ');
     expect(html).toContain('top: calc(var(--dea-h) * ');
-    expect(html).toContain('font-size: max(10px, calc(var(--dea-h) * ');
+    // no 10px floor on the stage: a floor bigger than the recorded line gap makes one line's words collide at phone widths
+    expect(html).toContain('font-size: calc(var(--dea-h) * ');
+    expect(html).not.toContain('font-size: max(10px, calc(var(--dea-h)');
     // the canvas sits on the same stage as the DOM
     expect(html).toContain('#scene { left: calc((100vw - var(--dea-w)) / 2) !important;');
   });
