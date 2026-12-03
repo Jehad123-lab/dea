@@ -309,6 +309,27 @@ export const REPLAY_CAPTURE_SCRIPT = String.raw`(() => {
   };
 
   const UNIFORM_SET = {};
+  /**
+   * Round 84: a program's identity across page loads. The probe and the recording meet the same site's programs in two page
+   * loads, and a program's GL object id is a counter over every object the page made before it — lusion.co's paint program
+   * was 14 to the probe and 158 to the recording — so the live input measured on one never reached the other. The shader
+   * source the program compiled is the same in both: its FNV-1a hash names the program, and the extract maps one to the other
+   * by it. Nothing is guessed: two programs with the same source are the same program.
+   */
+  const hashSrc = (s) => {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0;
+    }
+    return ('0000000' + h.toString(16)).slice(-8);
+  };
+  const progHash = (gl, p) => {
+    const sh = call(gl, 'getAttachedShaders', p) || [];
+    let s = '';
+    for (const x of sh) s += (call(gl, 'getShaderSource', x) || '') + '\u0000';
+    return hashSrc(s);
+  };
   const snapProg = (I, id) => {
     const gl = I.gl; const p = objOf(id); if (!p) return;
     const shaders = (call(gl, 'getAttachedShaders', p) || []).map((s) => ({ type: call(gl, 'getShaderParameter', s, 0x8b4f), src: call(gl, 'getShaderSource', s) }));
@@ -344,7 +365,7 @@ export const REPLAY_CAPTURE_SCRIPT = String.raw`(() => {
       for (let i = 0; i < nt; i++) tf.push(call(gl, 'getTransformFeedbackVarying', p, i).name);
       tfMode = call(gl, 'getProgramParameter', p, 0x8c7f) || 0;
     }
-    I.rec.snap.programs.push({ id, shaders, attribs, uniforms, blocks, tf, tfMode });
+    I.rec.snap.programs.push({ id, hash: hashSrc(shaders.map((s) => s.src || '').join('\u0000') + '\u0000'), shaders, attribs, uniforms, blocks, tf, tfMode });
   };
 
   const snapRb = (I, id) => { const r = I.rb.get(id); I.rec.snap.renderbuffers.push({ id, ...(r || {}) }); };
@@ -583,8 +604,8 @@ export const REPLAY_CAPTURE_SCRIPT = String.raw`(() => {
     const varying = []; for (const [k, s] of D.sig) if (s.size > 1) varying.push({ draw: k, sizes: [...s].slice(0, 6) });
     return { frames: D.frames, draws: D.draws, verts: D.verts, uniforms, uploads, tex, varying, ms: Math.round(performance.now() - D.t0) };
   };
-  CAP.probeStart = () => { CAP.probe = { t0: performance.now(), cur: {}, series: {}, env: [], phases: [], mx: -1, my: -1, mats: new Map(), nkeys: 0, draws: [] }; CAP.stepPhase = null; CAP.adv = { calls: 0, done: 0 }; CAP.wheel = 0; CAP.moved = false; return true; };
-  CAP.probeStop = () => { const P = CAP.probe; const plan = CAP.planDone || CAP.planInfo(); CAP.probe = null; CAP.plan = null; return P ? { series: P.series, env: P.env, phases: P.phases, draws: P.draws, vp: { w: innerWidth, h: innerHeight }, plan } : null; };
+  CAP.probeStart = () => { CAP.probe = { t0: performance.now(), cur: {}, series: {}, env: [], phases: [], mx: -1, my: -1, mats: new Map(), nkeys: 0, draws: [], progs: {} }; CAP.stepPhase = null; CAP.adv = { calls: 0, done: 0 }; CAP.wheel = 0; CAP.moved = false; return true; };
+  CAP.probeStop = () => { const P = CAP.probe; const plan = CAP.planDone || CAP.planInfo(); CAP.probe = null; CAP.plan = null; return P ? { series: P.series, env: P.env, phases: P.phases, draws: P.draws, vp: { w: innerWidth, h: innerHeight }, plan, progs: P.progs } : null; };
   CAP.probeMark = (name) => { if (CAP.probe) CAP.probe.phases.push([name, CAP.probe.env.length]); return true; };
   CAP.probeFrames = () => (CAP.probe ? CAP.probe.env.length : -1);
   CAP.rafSeen = 0;
@@ -852,7 +873,11 @@ export const REPLAY_CAPTURE_SCRIPT = String.raw`(() => {
       case 'drawArrays': case 'drawElements': case 'drawArraysInstanced': case 'drawElementsInstanced': case 'drawRangeElements':
         I.draws++; if (CAP.tDraw == null) CAP.tDraw = Math.round(performance.now()); if (CAP.probe) { try { probeDraw(I); } catch (e) {} } break;
       case 'linkProgram': if (CAP.links.length < 400) CAP.links.push(Math.round(performance.now())); break;
-      case 'useProgram': I.curProg = a[0] ? keep(a[0]) : 0; break;
+      case 'useProgram':
+        I.curProg = a[0] ? keep(a[0]) : 0;
+        // Round 84: the program's source hash, so the extract can find this program in the recording's own numbering
+        if (a[0] && CAP.probe && !CAP.probe.progs[I.curProg]) { try { CAP.probe.progs[I.curProg] = progHash(gl, a[0]); } catch (e) {} }
+        break;
       case 'getUniformLocation': if (ret) I.locs.set(ret, { p: keep(a[0]), n: a[1] }); break;
       case 'getExtension': if (ret) { I.exts.set(a[0], ret); wrapExt(I, a[0], ret); } break;
       case 'bindBuffer': if (a[1]) { const id = keep(a[1]); if (!I.bufKind.has(id)) I.bufKind.set(id, a[0] === 0x8893 ? 'element' : 'array'); } break;

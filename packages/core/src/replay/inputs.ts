@@ -33,6 +33,12 @@ export interface ProbeData {
   dead?: number;
   /** Round 83: how the pointer sweep went: steps sent of the plan's, why it ended, and what it cost */
   swept?: { sent: number; of: number; exit: string; err?: string; budgetMs: number | null; elapsedMs: number };
+  /**
+   * Round 84: each program the probe sampled, by the hash of its shader source. A program's GL id is a counter over every
+   * object its page load made before it, so the probe's 14 and the recording's 158 can be one program; the source they
+   * compiled is the same in both pages, and the extract maps the input it measured by that.
+   */
+  progs?: Record<string, string>;
 }
 
 export type InputKind = 'pointer' | 'pointer-velocity' | 'scroll' | 'viewport' | 'clock';
@@ -1018,4 +1024,41 @@ export function inputsSummary(inputs: InputMap[]): string {
     );
   }
   return parts.join(' · ') || 'only clocks';
+}
+
+/**
+ * Round 84: put the inputs the probe measured on the recording's own program ids.
+ *
+ * The probe and the recording meet a site's programs in two page loads. A program's GL id is a counter over every object its
+ * page made before it, so lusion.co's paint program was 14 to the probe and 158 to the recording: every channel the probe
+ * measured named a program the kit does not have, and the kit answered no pointer at all (Round 83 put 408 channels in
+ * `pipeline.json` and not one of them reached a material). The shader source a program compiled is the same in both pages;
+ * `progs` carries each probed program's hash of it (capture.ts) and `programs` carries the recording's own, so a channel goes
+ * to the program that compiled the same source. Two programs with the same source are the same code: a channel measured on
+ * one applies to both.
+ */
+export function mapProbePrograms(
+  measured: InputMap[],
+  progs: Record<string, string> | undefined,
+  programs: Array<{ id: number; hash?: string }>,
+): { inputs: InputMap[]; mapped: number; same: number; missed: Set<number> } {
+  const byHash = new Map<string, number[]>();
+  for (const P of programs) if (P.hash) byHash.set(P.hash, [...(byHash.get(P.hash) ?? []), P.id]);
+  const inputs: InputMap[] = [];
+  const missed = new Set<number>();
+  let mapped = 0;
+  let same = 0;
+  for (const m of measured) {
+    const h = progs?.[String(m.program)];
+    const ids = h ? byHash.get(h) : undefined;
+    if (!ids || !ids.length) {
+      missed.add(m.program);
+      inputs.push(m);
+      continue;
+    }
+    mapped++;
+    if (ids.includes(m.program)) same++;
+    for (const id of ids) inputs.push({ ...m, program: id });
+  }
+  return { inputs, mapped, same, missed };
 }

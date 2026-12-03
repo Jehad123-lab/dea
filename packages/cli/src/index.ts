@@ -355,6 +355,10 @@ common(
       '--stand-in-method <how>',
       "with --own-assets: simplify (default) collapses the site's mesh edges to the stand-in budget and keeps the surface closed; cluster rebuilds it on a vertex grid (the older stand-in, holes at thin rims)",
     )
+    .option(
+      '--stand-in-detail <n>',
+      "with --own-assets: how many times the clustering budget a simplified stand-in may keep (default 3; 1 is the old, faceted budget, up to the mesh's own vertex count)",
+    )
     .option('--no-research', 'do not search free sources for the techniques found')
     .option('--no-page', 'keep to the first screen: do not read the page below it (the whole page is read by default)')
     .option('--batch <file>', 'extract every URL in a text file (one per line)')
@@ -416,6 +420,7 @@ common(
       inputProbe?: boolean;
       probeMs?: string;
       standInMethod?: string;
+      standInDetail?: string;
     },
   ) =>
     run(async () => {
@@ -472,6 +477,7 @@ common(
                 inputProbe: Boolean(flags.inputProbe),
                 probeMs: flags.probeMs != null ? Number(flags.probeMs) : undefined,
                 standInMethod: flags.standInMethod === 'cluster' ? 'cluster' : flags.standInMethod === 'simplify' ? 'simplify' : undefined,
+                standInDetail: flags.standInDetail != null ? Number(flags.standInDetail) : undefined,
                 section: flags.section,
                 ownAssets: flags.ownAssets,
                 ownAssetsCost: flags.ownAssetsCost,

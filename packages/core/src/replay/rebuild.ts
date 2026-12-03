@@ -12,7 +12,7 @@ import { detectFeedback } from './feedback.ts';
 import { type Arg, type CaptureDoc, type Cmd, numbers, TEX_GRID, type VaoAttr } from './graph.ts';
 import { matrixChannelsFromFrames } from './matrices.ts';
 import { invert, mul } from './scene.ts';
-import { simplifyMesh } from './simplify.ts';
+import { type SimplifyExtra, simplifyMesh } from './simplify.ts';
 
 export interface DrawState {
   blend: null | { src: number; dst: number; srcA: number; dstA: number; eq: number; eqA: number; color: number[] };
@@ -1537,8 +1537,13 @@ export function proxyMesh(
  * own (`data`), so nothing is copied; with `ownAssets`, large mesh buffers are zeroed in `bin` (pass a copy) and drawn as
  * boxes, and the caller has already painted the site's images as placeholders.
  */
-/** Round 83: one simplification per (vertex buffer, draw range, stand-in budget): a batch drawn piece by piece is one mesh */
-const simplifiedCache = new Map<string, ReturnType<typeof simplifyMesh>>();
+/**
+ * Round 84: how much of the site's mesh a stand-in may keep, as a multiple of the vertex count the clustering stand-in would
+ * have used. 3 keeps lusion.co's 4,940-vertex crosses smooth at their rounded caps and arms (980 → 2,940 vertices) where the
+ * budget of 980 turned every tube into a faceted block; it is a cap, never a target, so a mesh the clustering already keeps in
+ * full stays as it is and a flat one keeps its few corners. `--stand-in-detail` / `--own-assets-cost` compare other values.
+ */
+export const STANDIN_DETAIL = 3;
 
 export function rebuildPipeline(
   doc: CaptureDoc,
@@ -1567,6 +1572,12 @@ export function rebuildPipeline(
      * edge; 'cluster' is the older vertex-grid stand-in (one corner a cell), kept for the cost variants and for comparison.
      */
     standInMethod?: 'simplify' | 'cluster';
+    /**
+     * Round 84: how many times the clustering stand-in's vertex count a simplified stand-in may keep (default STANDIN_DETAIL).
+     * The clustering budget alone (lusion.co's 4,940-vertex cross: 980) facets a rounded tube; the cap never exceeds the
+     * site's own vertex count.
+     */
+    standInDetail?: number;
     /** Round 62, --own-assets-cost only: a finer (or coarser) grid for the draws reading one vertex buffer (Round 65: or these draws) */
     gridScale?: { buf?: number; draws?: string[]; scale: number };
     /** Round 70: the stand-in grid for every stand-in (--stand-in-grid; default PROXY_GRID = 16) */
@@ -1653,6 +1664,9 @@ export function rebuildPipeline(
   const targets = new Set<number>();
   const bufUse = new Map<number, { mesh: boolean; other: boolean }>();
   const meshDraws: Array<{ step: DrawStep; pos: GeometryAttr }> = [];
+  // Round 84: one clustering and one simplification per mesh (per call: two pipelines in one process share no geometry)
+  const clusterCache = new Map<string, ReturnType<typeof proxyMesh> | null>();
+  const simplifiedCache = new Map<string, ReturnType<typeof simplifyMesh> | null>();
   let exposure: number | null = null;
 
   const vaosInit = new Map<number, { attrs: Map<number, VaoAttr>; el: number }>();
@@ -2247,6 +2261,25 @@ export function rebuildPipeline(
     // body from zeros (-19 points)
     const realBufs = new Set<number>();
     const made: ShellCandidate[] = [];
+    // Round 84: a mesh drawn by several programs is one stand-in. The draw that knows the most about the mesh (the most vertex
+    // inputs, a normal among them) decides its budget and its hard edges; every other draw of the same buffer and range uses
+    // that one simplification and keeps the inputs its own shader reads. Before this each program simplified the buffer on its
+    // own with its own attribute list, so lusion.co's far copy of a cross came out at 656 vertices and its lit copy at 980: two
+    // surfaces that should coincide no longer did, and the black far copy showed through the lit one along every arm and cap.
+    const meshKey = (step: DrawStep, pos: GeometryAttr): string =>
+      [pos.buf, pos.off, pos.stride, pos.size, pos.type, step.mode, step.first, step.count, step.index ? `${step.index.buf}:${step.index.offset}` : '-'].join(
+        '|',
+      );
+    const usableAttr = (a: GeometryAttr, pos: GeometryAttr) =>
+      a !== pos && a.name !== pos.name && !a.div && !a.int && ATTR_BYTES[a.type] && a.size >= 1 && a.size <= 4;
+    const groupRef = new Map<string, { step: DrawStep; pos: GeometryAttr; score: number }>();
+    for (const { step, pos } of meshDraws) {
+      const k = meshKey(step, pos);
+      const usable = step.attrs.filter((a) => usableAttr(a, pos));
+      const score = usable.length + (usable.some((a) => a.size === 3 && /normal/i.test(a.name)) ? 100 : 0);
+      const best = groupRef.get(k);
+      if (!best || score > best.score) groupRef.set(k, { step, pos, score });
+    }
     for (const { step, pos } of meshDraws) if (realMats.has(step.material)) realBufs.add(pos.buf);
     for (const b of opts.realBuffers ?? []) realBufs.add(b);
     // Round 65: buffers a real draw (realDraws) reads are kept, without making the other draws on them real
@@ -2308,54 +2341,72 @@ export function rebuildPipeline(
       // per-vertex attributes besides the position (not per-instance ones: those stay as recorded). Round 40: any float
       // view the shader gets (floats, half floats, normalized or plain integers: quantized normals and UVs of compressed
       // meshes); integer inputs (ivec, ids) cannot be averaged and are left out
-      const extra = step.attrs
-        .filter((a) => a !== pos && a.name !== pos.name && !a.div && !a.int && ATTR_BYTES[a.type] && a.size >= 1 && a.size <= 4)
-        .flatMap((a) => {
-          const AB = doc.snap.buffers.find((b) => b.id === a.buf);
-          if (!AB) return [];
-          const adv = new DataView(bin.buffer, bin.byteOffset + AB.o, AB.l);
-          const bytes = ATTR_BYTES[a.type];
-          const ast = a.stride || a.size * bytes;
-          return [
-            {
-              name: a.name,
-              size: a.size,
-              pick: isIdInput(a.name),
-              read: (v: number) =>
-                Array.from({ length: a.size }, (_, k) => {
-                  const o = a.off + v * ast + k * bytes;
-                  return o + bytes <= AB.l ? readAttrComponent(adv, o, a.type, a.norm) : 0;
-                }),
-            },
-          ];
-        });
-      info.kept = extra.map((e) => e.name);
+      const extraOf = (d: DrawStep, dp: GeometryAttr): SimplifyExtra[] =>
+        d.attrs
+          .filter((a) => a !== dp && a.name !== dp.name && !a.div && !a.int && ATTR_BYTES[a.type] && a.size >= 1 && a.size <= 4)
+          .flatMap((a) => {
+            const AB = doc.snap.buffers.find((b) => b.id === a.buf);
+            if (!AB) return [];
+            const adv = new DataView(bin.buffer, bin.byteOffset + AB.o, AB.l);
+            const bytes = ATTR_BYTES[a.type];
+            const ast = a.stride || a.size * bytes;
+            return [
+              {
+                name: a.name,
+                size: a.size,
+                pick: isIdInput(a.name),
+                read: (v: number) =>
+                  Array.from({ length: a.size }, (_, k) => {
+                    const o = a.off + v * ast + k * bytes;
+                    return o + bytes <= AB.l ? readAttrComponent(adv, o, a.type, a.norm) : 0;
+                  }),
+              },
+            ];
+          });
+      // Round 84: the group's own attribute list decides the stand-in; this draw keeps only the inputs its shader reads
+      const gk = meshKey(step, pos);
+      const ref = groupRef.get(gk) ?? { step, pos };
+      const extra = extraOf(ref.step, ref.pos);
+      const own = extraOf(step, pos);
+      info.kept = own.map((e) => e.name);
       info.dropped = info.dropped.filter((n) => !info.kept.includes(n));
       const gs = opts.gridScale;
       const base = opts.proxyGrid ?? PROXY_GRID;
       const g = gs && (gs.buf === pos.buf || gs.draws?.includes(dk)) ? Math.max(2, Math.round(base * gs.scale)) : base;
       if (g !== PROXY_GRID) info.grid = g;
       const posOfArr = (v: number) => [at(v, 0), at(v, 1), Math.min(3, pos.size) > 2 ? at(v, 2) : 0];
-      const clustered = (opts.standInCells === 'adaptive' ? proxyMeshAdaptive : proxyMesh)(tris, posOfArr, min, max, g, extra, {
-        texGrid: opts.texGrid,
-        place: opts.standInPlace,
-        folds: opts.folds,
-      });
+      // one clustering per mesh and grid (and per attribute list, because a normal splits a cell into six), not one per draw
+      const clusterKey = `${gk}|${g}|${opts.standInCells ?? 'grid'}|${extra.map((e) => e.name).join(',')}`;
+      let clustered = clusterCache.get(clusterKey);
+      if (clustered === undefined) {
+        clustered = (opts.standInCells === 'adaptive' ? proxyMeshAdaptive : proxyMesh)(tris, posOfArr, min, max, g, extra, {
+          texGrid: opts.texGrid,
+          place: opts.standInPlace,
+          folds: opts.folds,
+        });
+        clusterCache.set(clusterKey, clustered);
+      }
       // Round 83: the stand-in is the site's mesh simplified, not re-gridded. The clustering above says how many vertices a
-      // stand-in may keep (so no more of the site's shape is shipped than before); collapsing edges under the quadric error
-      // metric keeps that budget and keeps the surface closed — the cell corners of the old one left holes wherever the mesh
-      // was thinner than a cell (lusion.co's cap rims and the dark seams along its crosses at t = 0).
+      // stand-in may keep; collapsing edges under the quadric error metric keeps that budget and keeps the surface closed — the
+      // cell corners of the old one left holes wherever the mesh was thinner than a cell (lusion.co's cap rims and the dark
+      // seams along its crosses at t = 0). Round 84: the budget is the group's, raised by STANDIN_DETAIL (an 8-bit-thin budget
+      // faceted every rounded tube), and the simplification is the group's: one surface, however many programs draw it.
       let px = clustered;
       if (clustered && (opts.standInMethod ?? 'simplify') === 'simplify') {
-        // the same mesh drawn many times (lusion.co's 22 crosses read one buffer) is simplified once
-        const memoKey = `${pos.buf}|${step.first}|${step.count}|${step.index ? `${step.index.buf}:${step.index.offset}` : '-'}|${clustered.pos.length}`;
+        const detail = opts.standInDetail ?? STANDIN_DETAIL;
+        const flat = Math.max(16, Math.floor(clustered.pos.length / 3));
+        const target = Math.min(Math.max(16, info.vertices - 1), Math.max(16, Math.ceil(flat * detail)));
+        const memoKey = `${gk}|${g}|${target}|${extra.map((e) => e.name).join(',')}`;
         let q = simplifiedCache.get(memoKey) ?? null;
         if (!q) {
-          q = simplifyMesh({ tris, posOf: posOfArr, extra, target: Math.max(16, Math.floor(clustered.pos.length / 3)) });
+          q = simplifyMesh({ tris, posOf: posOfArr, extra, target });
           if (q) simplifiedCache.set(memoKey, q);
         }
         if (q && q.pos.length >= 3 && q.idx.length >= 3) {
-          px = { pos: q.pos, idx: q.idx, ...(q.attrs ? { attrs: q.attrs } : {}), flipped: 0, bothSides: 0, pushedOut: 0 };
+          // this draw's own inputs, averaged over the same merges: an input its shader does not read is not carried for it
+          const keep = new Set(own.map((e) => e.name));
+          const attrs = q.attrs && Object.fromEntries(Object.entries(q.attrs).filter(([n]) => keep.has(n)));
+          px = { pos: q.pos, idx: q.idx, ...(attrs && Object.keys(attrs).length ? { attrs } : {}), flipped: 0, bothSides: 0, pushedOut: 0 };
           info.method = 'simplify';
           info.collapsed = q.collapsed;
           info.refused = q.refused;
