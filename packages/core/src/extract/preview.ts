@@ -23,7 +23,7 @@ import {
 import type { RawDomMatch } from '../replay/domsync.ts';
 import { type ProbeData, probeInputs } from '../replay/inputs.ts';
 import { currentTimings, overBudget, timed } from '../timings.ts';
-import { type ShaderModule, threeRevision } from './generate.ts';
+import { type HeroLayout, type ShaderModule, threeRevision } from './generate.ts';
 import { runInteractionWithState, type StepState, setDragStep } from './interaction.ts';
 import {
   betterFrame,
@@ -124,8 +124,14 @@ try {
     // Round 38: --own-assets-cost scores never-shipped variants from their own folders (one URL per variant: no stale cache)
     const d = await loadPipeline(P.rebuildBase || '../public/rebuild/');
     const b = d.pipeline.canvas;
+    const vp = d.pipeline.viewport || { w: b.w, h: b.h };
     const c = document.createElement('canvas');
-    c.style.cssText = 'position:fixed;pointer-events:none;left:' + b.x + 'px;top:' + b.y + 'px;width:' + b.cssW + 'px;height:' + b.cssH + 'px';
+    // Round 85: the picture sits on the same stage as the DOM, so a canvas that filled the recorded window fills the stage
+    // (and keeps its framing) at any window size, and one that sat in part of it keeps its place in proportion
+    const full = b.x <= 0.5 && b.y <= 0.5 && Math.abs(b.cssW - vp.w) < 2 && Math.abs(b.cssH - vp.h) < 2;
+    c.style.cssText = full
+      ? 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none'
+      : 'position:absolute;pointer-events:none;left:calc(var(--dea-w) * ' + Math.round((b.x / vp.w) * 1e4) / 1e4 + ');top:calc(var(--dea-h) * ' + Math.round((b.y / vp.h) * 1e4) / 1e4 + ');width:calc(var(--dea-w) * ' + Math.round((b.cssW / vp.w) * 1e4) / 1e4 + ');height:calc(var(--dea-h) * ' + Math.round((b.cssH / vp.h) * 1e4) / 1e4 + ')';
     const el = document.getElementById('scene');
     el.style.opacity = String(P.opacity ?? 1);
     el.appendChild(c);

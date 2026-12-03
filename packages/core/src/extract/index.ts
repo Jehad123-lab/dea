@@ -7,7 +7,7 @@ import { basename, join } from 'node:path';
 import type { Browser } from 'playwright';
 import { decodeAssets } from '../assets/index.ts';
 import { inspectAndRecoverAssets, type RecoveryReport, recoveryLine, recoveryNeedsRebuild, renderRecoveryMd } from '../assets/recover.ts';
-import { launchBrowser, releaseBrowser, withSharedBrowser } from '../browser/open.ts';
+import { LOADER_VISIBLE, launchBrowser, releaseBrowser, withSharedBrowser } from '../browser/open.ts';
 import type { PhaseInfo } from '../browser/phase.ts';
 import { type CacheStats, ContentCache, cacheKey, currentCache, fmtMb, withCache } from '../cache.ts';
 import { type Driver, driverText, type TraceDoc, traceWebGL } from '../debug/trace.ts';
@@ -90,6 +90,7 @@ import {
   tokenFiles,
   withScroll,
 } from './generate.ts';
+import { HOVER_READ, type HoverState, hoverKeys, hoverSummary, mergeHover, probeHoverStates } from './hover.ts';
 import { inputsMd } from './inputsreport.ts';
 import {
   classifyInputs,
@@ -714,6 +715,14 @@ export interface ExtractOptions extends InspectOptions {
   standInMethod?: 'simplify' | 'cluster';
   /** Round 84: how many times the clustering budget a simplified stand-in may keep (default STANDIN_DETAIL) */
   standInDetail?: number;
+  /**
+   * Round 85: move a real pointer over the elements that answer it, so a state read from the site's own `:hover` rules is
+   * proved by the computed style and a state JavaScript turns on is caught. A full run takes the test; a --quick run only
+   * when this is set.
+   */
+  hoverMeasure?: boolean;
+  /** Round 85: the pointer test's wall-clock budget in ms (default 25000) */
+  hoverMs?: number;
 }
 
 /** What the recording and replay of the site's WebGL frames gave. */
@@ -2634,6 +2643,52 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
               doneProbe();
             }
           }
+          // Round 85: what answers the pointer. Every :hover rule the page's stylesheets hold is read on a fresh load and
+          // mapped onto this layout's items (one evaluate, no pointer); with the pointer test a real pointer is then moved
+          // over each pointing element and the computed style read before and after, which proves the declared rule and
+          // catches the states a site turns on from JavaScript. It runs on its own page so the recording is never disturbed.
+          if (layout && !costOnly && !opts.reference && !opts.section && !budgetSkip(':hover states')) {
+            const doneHover = mark(':hover states (stylesheet rules + pointer test)');
+            try {
+              const ctx = await (browser as Browser | null)?.newContext({ viewport: vp }).catch(() => null);
+              if (ctx) {
+                const page = await ctx.newPage();
+                await page.goto(url, { waitUntil: 'load', timeout: 45_000 }).catch(() => null);
+                await page.waitForTimeout(quick ? 1500 : 2500);
+                const read = (await page.evaluate(HOVER_READ(hoverKeys(layout))).catch(() => null)) as {
+                  states?: HoverState[];
+                  rules?: number;
+                  sheets?: number;
+                  limits?: string[];
+                } | null;
+                if (read?.states?.length) layout.hover = read.states;
+                if (read)
+                  say(
+                    `:hover: ${read.states?.length ?? 0} state(s) from ${read.rules ?? 0} rule(s) in ${read.sheets ?? 0} stylesheet(s)${read.limits?.length ? `; ${read.limits.join('; ')}` : ''}`,
+                  );
+                // a loading screen covers the page: a pointer there hovers the loader, not the site (lusion.co's intro is 83 s)
+                const loading = (await page.evaluate(LOADER_VISIBLE).catch(() => false)) as boolean;
+                if (loading)
+                  say('hover: the original is still behind its loading screen, so the pointer test moved nothing (only the stylesheet rules are carried)');
+                if (!loading && layout.hover?.length && (opts.hoverMeasure || (!quick && !costOnly && !opts.reference && !opts.section))) {
+                  const m = await probeHoverStates(page, layout, { budgetMs: opts.hoverMs ?? 25_000, max: 8 });
+                  if (m.states.length) layout.hover = mergeHover(layout.hover, m.states);
+                  say(
+                    `hover: ${m.states.length} of ${m.tried} element(s) measured with a real pointer (${Math.round(m.ms / 1000)} s)${m.limits.length ? `; ${m.limits.join('; ')}` : ''}`,
+                  );
+                }
+                await ctx.close().catch(() => {});
+                if (layout.hover?.length) {
+                  await put('report/hover.json', `${JSON.stringify(layout.hover, null, 2)}\n`);
+                  files.push('report/hover.json');
+                }
+              }
+            } catch (e) {
+              say(`:hover read failed: ${(e as Error).message.split('\n')[0]}`);
+            } finally {
+              doneHover();
+            }
+          }
           if (layout) {
             // ✔ the page's own background, read from the live page
             params = { ...params, background: rgbHex(layout.background) ?? params.background };
@@ -3337,6 +3392,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
     replayError,
     ufx: (kitArchitecture as { domSync: { detected: boolean; quads: number; signals: string[] } } | null)?.domSync ?? null,
     motionModes,
+    hover: (layout as HeroLayout | null)?.hover ?? null,
   });
   const mdI = interaction ? `${mdBase.trimEnd()}\n\n${interactionMd(interaction)}\n` : mdBase;
   const md = (layout as HeroLayout | null)?.page
@@ -3894,6 +3950,8 @@ function renderExtractMd(o: {
   ufx?: { detected: boolean; quads?: number; signals?: string[] } | null;
   /** P3: motion on one shared clock — idle, pointer and scroll, scored on a 16 x 16 grid */
   motionModes?: MotionModesReport | null;
+  /** Round 85: the site's :hover states, read from its stylesheets and (where a pointer was moved) from the computed style */
+  hover?: HoverState[] | null;
 }): string {
   const run = o.target === 'framer' ? 'Paste `DeaScene.tsx` into a new Code File in Framer.' : '```bash\nnpm install\nnpm run dev\n```';
   const L = [
@@ -3928,8 +3986,14 @@ function renderExtractMd(o: {
           `- ≈ Ufx (the site draws its DOM elements again in WebGL${o.ufx.quads ? `, ${o.ufx.quads} quad pass(es)` : ''}${o.ufx.signals?.length ? `: ${o.ufx.signals.slice(0, 2).join('; ')}` : ''}). Ufx: no captured program, so the kit draws nothing on that layer rather than inventing a shader for it.`,
         ]
       : []),
-    // Round 84: what the first screen's page is and is not, so a hover that does nothing is not a mystery
-    '- ≈ The first screen’s page is DEA’s own markup: absolute boxes and text where the site’s elements sat, keyed by their DOM path (`data-dea-k`). The site’s live WebGL input (pointer, scroll, viewport) is wired; its CSS `:hover`/`:active` states, clicks, menus and route changes are not carried.',
+    // Round 84: what the first screen's page is and is not, so a hover that does nothing is not a mystery. Round 85: the
+    // :hover states it now carries, and what that leaves out
+    '- ≈ The first screen’s page is DEA’s own markup: absolute boxes and text where the site’s elements sat, keyed by their DOM path (`data-dea-k`). The site’s live WebGL input (pointer, scroll, viewport) is wired.',
+    ...(o.hover?.length
+      ? [
+          `- ✔ CSS \`:hover\`: ${hoverSummary(o.hover)} — read from the site’s own stylesheet rules (\`declared\`) and, where a real pointer was moved over the element, from the computed style before and after (\`measured\`), and written as \`[data-dea-k="…"]:hover\` rules under \`@media (hover: hover) and (pointer: fine)\` in \`index.html\` / \`Hero.jsx\` / \`app/globals.css\`. Only the properties a hover state changes are carried; \`:active\`, \`:focus\`, clicks, menus and route changes are not.`,
+        ]
+      : ['- ≈ CSS `:hover`: this page has no rule the layout’s elements answer; `:active`, `:focus`, clicks, menus and route changes are not carried.']),
   ];
   for (const m of o.mods) {
     const guesses = m.uniforms.filter((u) => u.note?.includes('guess')).map((u) => u.name);

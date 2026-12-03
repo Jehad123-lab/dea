@@ -147,7 +147,8 @@ describe('scroll keyframes of the first screen', () => {
     const l = withScroll(layout(), scroll);
     const html = heroHtml(l);
     expect(html).toContain('data-dea-k="a&gt;b:1"');
-    expect(html).toContain('position: fixed; inset: 0');
+    // Round 85: the screen is a stage the size of the recorded window, so a fixed screen is pinned by its stage lengths
+    expect(html).toContain('position: fixed; left: calc((100vw - var(--dea-w)) / 2)');
     expect(html).toContain(`height: ${scrollSpacer(l)}px`);
     expect(scrollSpacer(l)).toBe(450 + 500);
     // run the script against a tiny fake DOM: at scroll 100 the canvas box is halfway between the first two keyframes

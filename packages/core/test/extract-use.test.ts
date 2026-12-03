@@ -367,10 +367,19 @@ describe('extract: the first screen as the site laid it out', () => {
     ],
   };
 
-  it('places each text block in viewport units with the computed type', () => {
+  it('places each text block on the stage with the computed type', () => {
+    // Round 85: a first screen is one picture, so both axes and the type share the stage's two lengths (--dea-w, --dea-h);
+    // the layout here is 1000x500, so 50px across is a 5% share of the width and 350px down a 70% share of the height
     const [h1, link] = heroStyles(layout);
     expect(h1.tag).toBe('h1');
-    expect(h1.style).toMatchObject({ position: 'absolute', left: '5vw', top: '70vh', fontSize: 'max(10px, 10vw)', lineHeight: '1', textAlign: 'left' });
+    expect(h1.style).toMatchObject({
+      position: 'absolute',
+      left: 'calc(var(--dea-w) * 0.05)',
+      top: 'calc(var(--dea-h) * 0.7)',
+      fontSize: 'max(10px, calc(var(--dea-h) * 0.16))',
+      lineHeight: '1',
+      textAlign: 'left',
+    });
     expect(link.tag).toBe('span');
     expect(link.style.opacity).toBe('0.6');
   });
@@ -519,7 +528,14 @@ describe('extract: shapes and graphics on the first screen', () => {
     };
     const items = heroStyles(l);
     expect(items.map((i) => i.tag)).toEqual(['div', 'div', 'span']);
-    expect(items[0].style).toMatchObject({ left: '78vw', top: '2vh', width: '12vw', height: '7.2vh', background: 'rgb(0, 0, 0)', borderRadius: '18px' });
+    expect(items[0].style).toMatchObject({
+      left: 'calc(var(--dea-w) * 0.78)',
+      top: 'calc(var(--dea-h) * 0.02)',
+      width: 'calc(var(--dea-w) * 0.12)',
+      height: 'calc(var(--dea-h) * 0.072)',
+      background: 'rgb(0, 0, 0)',
+      borderRadius: '18px',
+    });
     const html = heroHtml(l);
     expect(html.indexOf('background: rgb(0, 0, 0)')).toBeLessThan(html.indexOf("LET'S TALK"));
     expect(html).toContain('<svg width="100%" height="100%"><rect');

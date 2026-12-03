@@ -6,6 +6,8 @@ import { declaredUniforms } from '../code/uniforms.ts';
 import type { Driver } from '../debug/trace.ts';
 import { parseShader, THREE_BUILTIN_UNIFORMS } from '../design/shaders.ts';
 import { BUS_SOURCE } from '../kit/bus.source.ts';
+import type { HoverState } from './hover.ts';
+import { hoverCss } from './hover.ts';
 import { nextjsFiles } from './nextjs.ts';
 import { type PageLayer, pageAsLayout, pageIsWorthKeeping } from './pagelayer.ts';
 
@@ -506,6 +508,8 @@ export interface HeroLayout {
     fit?: string;
     opacity: number;
   }>;
+  /** ✔ the site's CSS :hover states, read from its stylesheets and, where a pointer was moved, from the computed style */
+  hover?: HoverState[];
 }
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
@@ -536,12 +540,22 @@ const boxLines = (b: { h: number; fontSize: number; lineHeight: string }): numbe
  */
 export function heroStyles(
   l: HeroLayout,
-  opts: { yUnit?: 'vh' | 'vw' } = {},
+  opts: { yUnit?: 'vh' | 'vw'; fit?: 'uniform' | 'width' } = {},
 ): Array<{ k?: string; tag: string; text: string; html?: string; vt?: number; win?: [number, number]; kf?: number[][]; style: Record<string, string> }> {
-  const vw = (px: number) => `${r2((px / l.viewport.width) * 100)}vw`;
-  const vhWin = (px: number) => `${r2((px / l.viewport.height) * 100)}vh`;
-  // a page laid out in document coordinates scales with its width (a document grows when the window narrows); a fixed element with its height
+  // Round 85: a first screen is one picture, not a flow, so it scales as one picture: one factor for both axes and for the
+  // type (`--dea-s`, the smaller of the window's width and height against the size the screen was read at). Before this the
+  // type scaled with the width and the boxes with the height, so at 1280x720 the words grew while their line gaps shrank
+  // and the headline ran into the hero's panel. At the size read, `--dea-s` is exactly 1px, so the reference render is
+  // unchanged. A page layer keeps scaling with its width: a document grows when the window narrows.
   const docY = opts.yUnit === 'vw';
+  const fit = opts.fit ?? (docY ? 'width' : 'uniform');
+  const W = l.viewport.width;
+  const H = l.viewport.height;
+  // a stage keeps the recorded aspect: its width is the smaller of the window's width and the width that fits its height
+  const fr = (n: number) => Math.round(n * 1e6) / 1e6;
+  const uni = fit === 'uniform';
+  const vw = (px: number) => (uni ? `calc(var(--dea-w) * ${fr(px / W)})` : `${r2((px / W) * 100)}vw`);
+  const vhWin = (px: number) => (uni ? `calc(var(--dea-h) * ${fr(px / H)})` : `${r2((px / H) * 100)}vh`);
   const vh = docY ? vw : vhWin;
   const winOf = (b: unknown) => (b as { win?: [number, number] }).win;
   const kfOf = (b: unknown) => (b as { kf?: number[][] }).kf;
@@ -624,9 +638,14 @@ export function heroStyles(
         width: vw(b.w + 2),
         margin: '0',
         fontFamily: b.fontFamily,
-        fontSize: `max(10px, ${vw(b.fontSize)})`,
+        fontSize: `max(10px, ${uni ? `calc(var(--dea-h) * ${fr(b.fontSize / H)})` : vw(b.fontSize)})`,
         fontWeight: b.fontWeight,
-        letterSpacing: b.letterSpacing === 'normal' ? 'normal' : b.letterSpacing,
+        letterSpacing:
+          b.letterSpacing === 'normal'
+            ? 'normal'
+            : uni && /^-?[\d.]+px$/.test(b.letterSpacing)
+              ? `calc(var(--dea-h) * ${fr(Number.parseFloat(b.letterSpacing) / H)})`
+              : b.letterSpacing,
         lineHeight: /px$/.test(b.lineHeight) ? String(r2(Number.parseFloat(b.lineHeight) / b.fontSize)) : b.lineHeight,
         color: b.color,
         textTransform: b.textTransform,
@@ -657,6 +676,45 @@ export function heroStyles(
       })
     : items;
   return ordered.map(({ _z, _o, _r, ...it }) => it) as ReturnType<typeof heroStyles>;
+}
+
+/**
+ * The stage a first screen is placed on (Round 85): the window's width, or the width that fits its height, whichever is
+ * smaller, so the screen keeps the exact shape it was read at — one scale for both axes and for the type, letterboxed
+ * rather than overflowing. At the size read it is the window itself, so the reference render is unchanged.
+ */
+export function stageStyle(l: HeroLayout, o: { fixed?: boolean } = {}): Record<string, string> {
+  const W = l.viewport.width;
+  const H = l.viewport.height;
+  const n = (x: number) => Math.round(x * 1e6) / 1e6;
+  return {
+    position: o.fixed ? 'fixed' : 'absolute',
+    left: 'calc((100vw - var(--dea-w)) / 2)',
+    top: '0',
+    width: 'var(--dea-w)',
+    height: 'var(--dea-h)',
+    overflow: 'hidden',
+  };
+}
+
+/** The stage's two lengths on :root, so the section, its items and the canvas all read the same ones. */
+export function stageRootCss(l: HeroLayout): string {
+  const W = l.viewport.width;
+  const H = l.viewport.height;
+  const n = (x: number) => Math.round(x * 1e6) / 1e6;
+  return `:root { --dea-w: min(100vw, calc(100vh * ${n(W / H)})); --dea-h: calc(var(--dea-w) * ${n(H / W)}); }`;
+}
+
+/** The WebGL canvas on the same stage as the DOM, so the 3D keeps the framing it was recorded with (a first screen). */
+export function stageSceneCss(selector = '#scene'): string {
+  return `${selector} { left: calc((100vw - var(--dea-w)) / 2) !important; top: 0 !important; width: var(--dea-w) !important; height: var(--dea-h) !important; }\n${selector} canvas { width: 100% !important; height: 100% !important; }`;
+}
+
+/** The same stage as a CSS string for an HTML attribute. */
+export function stageCss(l: HeroLayout, o: { fixed?: boolean } = {}): string {
+  return Object.entries(stageStyle(l, o))
+    .map(([k, v]) => `${k.startsWith('--') ? k : k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}: ${v}`)
+    .join('; ');
 }
 
 const cssText = (st: Record<string, string>) =>
@@ -779,7 +837,7 @@ export function heroJsx(l: HeroLayout): string {
 // ✔ text, fonts, sizes, weights, colours and positions. ≈ units: viewport-relative absolute placement, not the site's own flex/grid.
 const items = ${JSON.stringify(items, null, 2)};
 // ✔ where the site's canvas sat and the page background
-const sceneCss = ${JSON.stringify(sceneCss(l, '.dea-scene'))};
+const sceneCss = ${JSON.stringify(`${sceneCss(l, '.dea-scene')}\n${stageRootCss(l)}\n${stageSceneCss('.dea-scene')}${hoverCss(l) ? `\n${hoverCss(l)}` : ''}`)};
 
 ${
   scrollScript(l)
@@ -792,7 +850,7 @@ const scrollSpace = ${scrollSpacer(l)};
 export default function Hero() {
 ${scrollScript(l) ? "  useEffect(() => { const s = document.createElement('script'); s.textContent = scrollScript; document.body.appendChild(s); return () => s.remove(); }, []);\n" : ''}  return (
     <>
-    <section style={{ position: '${scrollSpacer(l) ? 'fixed' : 'relative'}', ${scrollSpacer(l) ? 'inset: 0, ' : ''}width: '100vw', height: '100vh', overflow: 'hidden' }}>
+    <section style={${JSON.stringify(stageStyle(l, { fixed: Boolean(scrollSpacer(l)) }))}}>
       {sceneCss && <style>{sceneCss}</style>}
       {items.map((it, i) => {
         const Tag = it.tag;
@@ -821,7 +879,7 @@ function pageJsx(l: HeroLayout, pm: NonNullable<ReturnType<typeof pageModeOf>>):
 // The whole page, placed where the site placed it (read from the live page at ${l.viewport.width}×${l.viewport.height}, scrolled stop by stop: ${pm.page.stops.length} stops over ${pm.page.extent} px of ${pm.page.documentHeight} px).
 // ✔ text, fonts, sizes, weights, colours and positions at the width read. ≈ units: absolute placement in viewport widths, not the site's own flex/grid.
 const items = ${JSON.stringify(pm.items, null, 2)};
-const sceneCss = ${JSON.stringify(sceneCss(l, '.dea-scene'))};
+const sceneCss = ${JSON.stringify(`${sceneCss(l, '.dea-scene')}${hoverCss(l) ? `\n${hoverCss(l)}` : ''}`)};
 const pageScript = ${JSON.stringify(pageScript(l))};
 const canvasScript = ${JSON.stringify(canvasScript)};
 
@@ -937,7 +995,7 @@ export function pageScript(l: HeroLayout): string {
 export function pageLayerHtml(l: HeroLayout): string | null {
   const pm = pageModeOf(l);
   if (!pm) return null;
-  const css = sceneCss(l);
+  const css = `${sceneCss(l)}${hoverCss(l) ? `\n${hoverCss(l)}` : ''}`;
   const canvasScript = scrollScript(canvasScrollOnly(l));
   const attrs = (it: { k?: string; win?: [number, number]; kf?: number[][] }) =>
     `${it.k ? ` data-dea-k="${escHtml(it.k).replace(/"/g, '&quot;')}"` : ''}${it.win ? ` data-dea-win="${it.win[0]},${Number.isFinite(it.win[1]) ? Math.round(it.win[1]) : 1e9}"` : ''}${it.kf ? ` data-dea-kf="${escHtml(JSON.stringify(it.kf.map((r) => r.map((v) => Math.round(v * 100) / 100)))).replace(/"/g, '&quot;')}"` : ''}`;
@@ -958,12 +1016,10 @@ export function pageLayerHtml(l: HeroLayout): string | null {
 export function heroHtml(l: HeroLayout): string {
   const whole = pageLayerHtml(l);
   if (whole) return whole;
-  const css = sceneCss(l);
+  const css = `${sceneCss(l)}\n${stageRootCss(l)}\n${stageSceneCss()}${hoverCss(l) ? `\n${hoverCss(l)}` : ''}`;
   const space = scrollSpacer(l);
   const script = scrollScript(l);
-  return `${css ? `<style>\n${css}\n</style>\n` : ''}<section class="dea-hero" style="position: ${space ? 'fixed; inset: 0' : 'relative'}; width: 100vw; height: 100vh; overflow: hidden">\n${heroStyles(
-    l,
-  )
+  return `${css ? `<style>\n${css}\n</style>\n` : ''}<section class="dea-hero" style="${stageCss(l, { fixed: Boolean(space) })}">\n${heroStyles(l)
     .map((it) => {
       const st = escHtml(cssText(it.style)).replace(/"/g, '&quot;');
       const key = it.k ? ` data-dea-k="${escHtml(it.k).replace(/"/g, '&quot;')}"` : '';
