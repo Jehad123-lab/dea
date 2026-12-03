@@ -1006,6 +1006,7 @@ async function referenceFor(
         recordingError?: string;
         phase?: PhaseInfo | null;
         env?: RefEnv;
+        preloader?: import('../browser/open.ts').PreloaderInfo | null;
       };
       // a cached reference that is still a flat frame (a loader) is not worth reusing: watch again, the page may load this time
       if (m.flat) throw new Error('flat reference');
@@ -1033,6 +1034,7 @@ async function referenceFor(
         flat: m.flat ?? false,
         layout,
         ...(m.env ? { env: m.env } : {}),
+        ...(m.preloader ? { preloader: m.preloader } : {}),
         ...(record ? { recording, ...(m.recordingError ? { recordingError: m.recordingError } : {}) } : {}),
         // Round 82: a cached capture may carry the probe (it is stored beside the recording); a --quick --input-probe run reuses
         // it instead of reporting "the probe did not run" while the probe's own file sits in the cache
@@ -1094,6 +1096,7 @@ async function referenceFor(
           ...(r.recordingError ? { recordingError: r.recordingError } : {}),
           ...(r.phase ? { phase: r.phase } : {}),
           ...(r.env ? { env: r.env } : {}),
+          ...(r.preloader ? { preloader: r.preloader } : {}),
         },
         files,
       )
@@ -1687,6 +1690,13 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
       const vp = design?.layout?.viewport ? { width: design.layout.viewport.width, height: design.layout.viewport.height } : { width: 1440, height: 900 };
       say('taking the reference screenshot (after the intro, the frame with the most detail)');
       const ref = await (refP as Promise<RefShot>);
+      // Round 86: the site's own preloader (when it has one): the kit shows the same layer while it downloads, compiles and
+      // draws its first warm frame. Sites without one reveal immediately, as before.
+      const preloader = ref.preloader ?? null;
+      if (preloader) {
+        await put('report/preloader.json', `${JSON.stringify(preloader, null, 2)}\n`);
+        say(`the site has a preloader (${preloader.kind}${preloader.text ? `: "${preloader.text.slice(0, 32)}"` : ''}): the kit boots behind the same layer`);
+      }
       const original = ref.png;
       // Round 51: debug panels over the page (lil-gui, Stats.js, ...): masked in both pictures, so the scores measure the design
       // (layout.overlays, read with the layout; not in the layout's declared type, which the hero layout code narrows)
@@ -2701,6 +2711,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
               hasMotion,
               heading,
               layout,
+              preloader,
               ...(target === 'next' ? { architecture: await architectureForKit() } : {}),
             });
             for (const f of Object.keys(pf)) await put(f, pf[f]);
@@ -2974,6 +2985,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
             hasMotion,
             heading,
             layout,
+            preloader,
             replay: params.program === '__replay',
             rebuild: params.program === '__rebuild',
             bothViews: params.program === '__rebuild' && Boolean(replay) && !opts.ownAssets,
@@ -2991,6 +3003,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
             heading,
             layout,
             standin,
+            preloader,
             ...(target === 'next' ? { architecture: await architectureForKit() } : {}),
           });
           for (const f of Object.keys(pf)) await put(f, pf[f]);

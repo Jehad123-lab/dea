@@ -1,2233 +1,848 @@
 {
   "site": "https://lusion.co",
-  "at": "2026-12-03T13:51:19.659Z",
+  "at": "2026-12-03T14:24:15.250Z",
   "target": "react",
   "counts": {
-    "held": 19,
+    "held": 11,
     "clocks": 0,
     "ramps": 0,
     "loops": 0,
-    "matrices": 54,
-    "perDraw": 0,
+    "matrices": 99,
+    "perDraw": 4,
     "feedback": 1,
-    "inputs": 241,
+    "inputs": 2,
     "tapeFrames": 0,
     "scrollStops": 0
   },
   "held": [
     {
-      "name": "viewMatrix",
-      "program": 176,
-      "where": "program #176",
-      "source": "captured",
-      "detail": "the camera moved between frame 1 and the scored frame 2; no matrix channel covers it, so it is held"
-    },
-    {
-      "name": "viewMatrix",
-      "program": 178,
-      "where": "program #178",
-      "source": "captured",
-      "detail": "the camera moved between frame 1 and the scored frame 2; no matrix channel covers it, so it is held"
-    },
-    {
-      "name": "viewMatrix",
-      "program": 179,
-      "where": "program #179",
-      "source": "captured",
-      "detail": "the camera moved between frame 1 and the scored frame 2; no matrix channel covers it, so it is held"
-    },
-    {
-      "name": "u_selfPositionRadius",
-      "program": 179,
-      "where": "program #179",
-      "source": "captured",
-      "detail": "differs between frame 1 and the scored frame 2 ([-1.321, 2.995, -0.385, 1] → [-1.177, 3.076, -0.332, 1]); held at the scored value"
-    },
-    {
-      "name": "u_selfRotation",
-      "program": 179,
-      "where": "program #179",
-      "source": "captured",
-      "detail": "differs between frame 1 and the scored frame 2 ([-0.235, 0.454, -0.533, 0.674] → [-0.157, 0.499, -0.589, 0.616]); held at the scored value"
-    },
-    {
       "name": "u_nearPositionRadiusList",
-      "program": 179,
-      "where": "program #179",
+      "program": 87,
+      "where": "program #87",
       "source": "captured",
-      "detail": "differs between frame 1 and the scored frame 2 ([-2.922, 2.259, -1.465, 1, -1.98, 2.061, 1.378, 1, -1.006, 0.923, -0.227, 1, 0.833, 2.847, -0.735, 1, 0.08, 2.172, 1.088, 1, 0.875, 1.295, -2.156, 1, -2.817, -0.101, 0.01, 1, 1.751, 1.005, -0.32, 1, -1.606, -0.345, 1.705, 1, 0.455, -0.073, 1.776, 1, -0.947, -0.934, -2.276, 1, 1.038, -0.67, -1.575, 1, 0.405, -1.476, 0.265, 1, 2.408, 0.611, 1.767, 1, 3.159, -0.531, -0.078, 1, 0.136, -2.518, -1.449, 1, 2.09, -1.472, 1.493, 1, 0.238, -2.28, 2.184, 1, 2.149, -2.241, -0.743, 1, 1.267, -3.59, 0.573, 1, -0.367, -4.282, -0.515, 1, -0.96, -7.74, 0.882, 1, 0.089, -7.999, 2.662, 1] → [0.834, 2.859, -0.731, 1, -2.803, 2.318, -1.391, 1, -1.916, 2.084, 1.361, 1, -0.969, 0.981, -0.221, 1, 0.153, 2.176, 1.118, 1, 0.997, 1.329, -2.183, 1, -2.786, -0.046, -0.015, 1, 1.852, 1.05, -0.31, 1, -1.52, -0.294, 1.619, 1, 0.537, -0.083, 1.796, 1, -0.951, -0.868, -2.238, 1, 1.035, -0.65, -1.548, 1, 0.39, -1.446, 0.24, 1, 2.47, 0.633, 1.764, 1, 3.191, -0.539, -0.047, 1, 0.143, -2.492, -1.501, 1, 2.056, -1.441, 1.493, 1, 0.183, -2.219, 2.173, 1, 2.159, -2.221, -0.747, 1, 1.29, -3.522, 0.613, 1, -0.365, -4.208, -0.454, 1, -0.951, -7.656, 0.819, 1, 0.177, -7.935, 2.549, 1]); held at the scored value"
+      "detail": "differs between frame 1 and the scored frame 2 ([1.03, 0.421, -0.894, 1, 1.767, -1.853, -1.397, 1, 2.155, 1.239, 0.656, 1, 0.974, -1.291, 0.454, 1, 1.815, 2.123, -1.826, 1, 0.905, 0.589, -2.938, 1, 1.272, 0.002, 2.095, 1, -0.104, -1.027, -1.823, 1, 0.329, 2.129, 0.104, 1, -0.744, -0.157, 0.077, 1, 0.716, -1.994, 2.402, 1, 0.146, -3.085, -1.887, 1, -0.413, 2.043, -1.866, 1, -0.103, -3.151, 0.208, 1, -1.09, -1.718, 1.392, 1, -1.554, -1.913, -0.646, 1, -0.798, -0.393, -3.682, 1, -1.718, 0.312, -1.72, 1, -1.708, 1.796, -0.241, 1, -1.496, 0.183, 2.138, 1, -0.643, -1.009, 3.635, 1, -2.785, -0.412, 0.23, 1, -3.043, -1.35, 2.075, 1] → [1.029, 0.42, -0.882, 1, 1.778, -1.863, -1.391, 1, 2.162, 1.249, 0.656, 1, 0.969, -1.305, 0.454, 1, 1.786, 2.146, -1.795, 1, 1.27, -0.012, 2.07, 1, 0.919, 0.598, -2.928, 1, -0.092, -1.035, -1.81, 1, 0.322, 2.121, 0.123, 1, -0.743, -0.153, 0.095, 1, 0.711, -2.005, 2.4, 1, 0.157, -3.087, -1.878, 1, -0.07, -3.113, 0.217, 1, -0.417, 2.021, -1.852, 1, -1.105, -1.734, 1.398, 1, -1.559, -1.912, -0.643, 1, -0.792, -0.372, -3.654, 1, -1.712, 0.299, -1.711, 1, -1.712, 1.775, -0.227, 1, -1.444, 0.208, 2.094, 1, -0.65, -0.997, 3.612, 1, -2.786, -0.435, 0.22, 1, -3.046, -1.309, 2.093, 1]); held at the scored value"
     },
     {
       "name": "u_nearRotationList",
-      "program": 179,
-      "where": "program #179",
+      "program": 87,
+      "where": "program #87",
       "source": "captured",
-      "detail": "differs between frame 1 and the scored frame 2 ([0.023, -0.417, -0.651, 0.634, -0.012, 0.077, -0.995, -0.07, -0.111, -0.662, 0.168, 0.722, 0.422, 0.045, -0.042, 0.905, 0.662, 0.184, -0.386, 0.616, 0.32, 0.482, 0.597, -0.556, 0.379, -0.271, 0.257, -0.847, -0.223, 0.333, -0.111, 0.91, 0.407, 0.101, -0.486, -0.767, -0.753, -0.463, 0.429, -0.184, 0.677, -0.028, 0.592, 0.436, -0.215, -0.769, 0.286, 0.529, -0.448, -0.464, -0.595, 0.48, -0.294, 0.151, -0.303, -0.894, 0.529, -0.356, 0.203, -0.743, 0.04, -0.129, 0.26, 0.956, -0.2, -0.716, -0.665, 0.066, -0.312, 0.532, 0.122, -0.777, 0.234, -0.025, 0.284, 0.929, -0.29, -0.404, 0.352, 0.793, 0.556, -0.214, -0.803, -0.024, 0.072, -0.167, 0.633, -0.753, 0.105, 0.742, -0.641, 0.163] → [0.426, 0.045, -0.04, 0.902, 0.009, -0.366, -0.745, 0.558, -0.022, 0.06, -0.991, -0.117, -0.122, -0.661, 0.15, 0.725, 0.668, 0.176, -0.415, 0.592, 0.296, 0.502, 0.639, -0.502, 0.364, -0.271, 0.294, -0.841, -0.219, 0.329, -0.116, 0.911, 0.416, 0.086, -0.48, -0.767, -0.74, -0.469, 0.452, -0.171, 0.691, -0.044, 0.58, 0.429, -0.209, -0.775, 0.284, 0.525, -0.447, -0.46, -0.597, 0.482, -0.294, 0.132, -0.301, -0.898, 0.526, -0.34, 0.218, -0.749, 0.06, -0.135, 0.261, 0.954, -0.192, -0.723, -0.661, 0.057, -0.283, 0.564, 0.121, -0.766, 0.24, -0.023, 0.297, 0.924, -0.303, -0.408, 0.396, 0.765, 0.555, -0.243, -0.796, 0.002, 0.004, -0.211, 0.612, -0.762, -0.019, 0.862, -0.466, 0.198]); held at the scored value"
+      "detail": "differs between frame 1 and the scored frame 2 ([-0.298, 0.497, 0.007, 0.815, 0.703, 0.34, 0.277, 0.56, -0.29, 0.807, -0.274, 0.436, -0.349, -0.567, -0.374, 0.645, -0.415, -0.21, -0.554, 0.69, 0.809, 0.489, 0.062, -0.32, -0.556, -0.445, 0.673, -0.202, -0.206, -0.386, 0.195, 0.878, 0.507, 0.097, -0.473, 0.714, 0.022, -0.593, 0.419, 0.687, -0.253, 0.023, -0.094, -0.962, 0.164, -0.177, 0.328, 0.913, -0.695, -0.345, -0.081, 0.625, -0.394, -0.022, -0.859, 0.327, -0.402, -0.24, -0.592, 0.656, -0.515, -0.057, 0.539, -0.664, 0.677, -0.581, 0.398, -0.213, -0.552, -0.55, 0.602, 0.175, -0.139, -0.115, 0.03, 0.983, -0.505, 0.753, -0.414, 0.077, 0.068, -0.922, -0.335, 0.18, 0.52, -0.2, 0.002, -0.83, -0.081, 0.661, -0.534, -0.52] → [-0.298, 0.496, 0.007, 0.815, 0.698, 0.338, 0.278, 0.567, -0.294, 0.808, -0.275, 0.431, -0.35, -0.565, -0.379, 0.643, -0.393, -0.207, -0.544, 0.712, -0.553, -0.449, 0.675, -0.192, 0.805, 0.491, 0.069, -0.325, -0.21, -0.39, 0.199, 0.874, 0.512, 0.1, -0.47, 0.712, 0.023, -0.591, 0.42, 0.688, -0.256, 0.032, -0.089, -0.962, 0.163, -0.18, 0.336, 0.91, -0.397, -0.035, -0.851, 0.342, -0.695, -0.346, -0.074, 0.626, -0.401, -0.24, -0.596, 0.652, -0.515, -0.058, 0.537, -0.665, 0.673, -0.585, 0.395, -0.22, -0.55, -0.55, 0.606, 0.169, -0.135, -0.112, 0.039, 0.984, -0.504, 0.754, -0.416, 0.061, 0.068, -0.923, -0.335, 0.174, 0.522, -0.189, -0.012, -0.832, -0.05, 0.646, -0.533, -0.544]); held at the scored value"
     },
     {
       "name": "u_nearColorList",
-      "program": 179,
-      "where": "program #179",
+      "program": 87,
+      "where": "program #87",
       "source": "captured",
-      "detail": "differs between frame 1 and the scored frame 2 ([0.024, 0.114, 0.984, 1, 1, 1, 0.616, 0.651, 0.992, 0.067, 0.067, 0.067, 0.067, 0.067, 0.067, 0.024, 0.114, 0.984, 1, 1, 1, 0.067, 0.067, 0.067, 1, 1, 1, 0.067, 0.067, 0.067, 0.067, 0.067, 0.067, 1, 1, 1, 0.024, 0.114, 0.984, 1, 1, 1, 0.933, 0.933, 0.933, 0.024, 0.114, 0.984, 0.067, 0.067, 0.067, 0.024, 0.114, 0.984, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.067, 0.067, 0.067, 0.067, 0.067, 0.067] → [0.067, 0.067, 0.067, 0.024, 0.114, 0.984, 1, 1, 1, 0.616, 0.651, 0.992, 0.067, 0.067, 0.067, 0.024, 0.114, 0.984, 1, 1, 1, 0.067, 0.067, 0.067, 1, 1, 1, 0.067, 0.067, 0.067, 0.067, 0.067, 0.067, 1, 1, 1, 0.024, 0.114, 0.984, 1, 1, 1, 0.933, 0.933, 0.933, 0.024, 0.114, 0.984, 0.067, 0.067, 0.067, 0.024, 0.114, 0.984, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.067, 0.067, 0.067, 0.067, 0.067, 0.067]); held at the scored value"
+      "detail": "differs between frame 1 and the scored frame 2 ([0.067, 0.067, 0.067, 1, 1, 1, 0.933, 0.933, 0.933, 0.024, 0.114, 0.984, 0.067, 0.067, 0.067, 0.024, 0.114, 0.984, 0.067, 0.067, 0.067, 1, 1, 1, 1, 1, 1, 0.616, 0.651, 0.992, 0.024, 0.114, 0.984, 0.024, 0.114, 0.984, 0.067, 0.067, 0.067, 1, 1, 1, 0.067, 0.067, 0.067, 1, 1, 1, 0.067, 0.067, 0.067, 0.024, 0.114, 0.984, 0.024, 0.114, 0.984, 1, 1, 1, 0.067, 0.067, 0.067, 1, 1, 1, 1, 1, 1] → [0.067, 0.067, 0.067, 1, 1, 1, 0.933, 0.933, 0.933, 0.024, 0.114, 0.984, 0.067, 0.067, 0.067, 0.067, 0.067, 0.067, 0.024, 0.114, 0.984, 1, 1, 1, 1, 1, 1, 0.616, 0.651, 0.992, 0.024, 0.114, 0.984, 0.024, 0.114, 0.984, 1, 1, 1, 0.067, 0.067, 0.067, 0.067, 0.067, 0.067, 1, 1, 1, 0.067, 0.067, 0.067, 0.024, 0.114, 0.984, 0.024, 0.114, 0.984, 1, 1, 1, 0.067, 0.067, 0.067, 1, 1, 1, 1, 1, 1]); held at the scored value"
     },
     {
       "name": "u_nearTransparencyLumaList",
-      "program": 179,
-      "where": "program #179",
+      "program": 87,
+      "where": "program #87",
       "source": "captured",
-      "detail": "differs between frame 1 and the scored frame 2 ([0, 0.186, 0, 1, 1, 0.679, 0, 0.067, 0, 0.067, 0, 0.186, 0, 1, 0, 0.067, 0, 1, 0, 0.067, 0, 0.067, 0, 1, 0, 0.186, 0, 1, 1, 0.933, 0, 0.186, 0, 0.067, 0, 0.186, 0, 1, 0, 1, 0, 1, 0, 0.067, 0, 0.067] → [0, 0.067, 0, 0.186, 0, 1, 1, 0.679, 0, 0.067, 0, 0.186, 0, 1, 0, 0.067, 0, 1, 0, 0.067, 0, 0.067, 0, 1, 0, 0.186, 0, 1, 1, 0.933, 0, 0.186, 0, 0.067, 0, 0.186, 0, 1, 0, 1, 0, 1, 0, 0.067, 0, 0.067]); held at the scored value"
+      "detail": "differs between frame 1 and the scored frame 2 ([0, 0.067, 0, 1, 1, 0.933, 0, 0.186, 0, 0.067, 0, 0.186, 0, 0.067, 0, 1, 0, 1, 1, 0.679, 0, 0.186, 0, 0.186, 0, 0.067, 0, 1, 0, 0.067, 0, 1, 0, 0.067, 0, 0.186, 0, 0.186, 0, 1, 0, 0.067, 0, 1, 0, 1] → [0, 0.067, 0, 1, 1, 0.933, 0, 0.186, 0, 0.067, 0, 0.067, 0, 0.186, 0, 1, 0, 1, 1, 0.679, 0, 0.186, 0, 0.186, 0, 1, 0, 0.067, 0, 0.067, 0, 1, 0, 0.067, 0, 0.186, 0, 0.186, 0, 1, 0, 0.067, 0, 1, 0, 1]); held at the scored value"
     },
     {
-      "name": "viewMatrix",
-      "program": 182,
-      "where": "program #182",
+      "name": "u_color",
+      "program": 87,
+      "where": "program #87",
       "source": "captured",
-      "detail": "the camera moved between frame 1 and the scored frame 2; no matrix channel covers it, so it is held"
-    },
-    {
-      "name": "viewMatrix",
-      "program": 191,
-      "where": "program #191",
-      "source": "captured",
-      "detail": "the camera moved between frame 1 and the scored frame 2; no matrix channel covers it, so it is held"
-    },
-    {
-      "name": "u_selfPositionRadius",
-      "program": 182,
-      "where": "program #182",
-      "source": "captured",
-      "detail": "differs between frame 1 and the scored frame 2 ([3.159, -0.531, -0.078, 1] → [3.191, -0.539, -0.047, 1]); held at the scored value"
+      "detail": "differs between frame 1 and the scored frame 2 ([1, 1, 1] → [0.067, 0.067, 0.067]); held at the scored value"
     },
     {
       "name": "u_selfRotation",
-      "program": 182,
-      "where": "program #182",
+      "program": 90,
+      "where": "program #90",
       "source": "captured",
-      "detail": "differs between frame 1 and the scored frame 2 ([0.529, -0.356, 0.203, -0.743] → [0.526, -0.34, 0.218, -0.749]); held at the scored value"
+      "detail": "differs between frame 1 and the scored frame 2 ([-0.29, 0.807, -0.274, 0.436] → [-0.294, 0.808, -0.275, 0.431]); held at the scored value"
     },
     {
       "name": "u_nearPositionRadiusList",
-      "program": 182,
-      "where": "program #182",
+      "program": 90,
+      "where": "program #90",
       "source": "captured",
-      "detail": "differs between frame 1 and the scored frame 2 ([2.149, -2.241, -0.743, 1, 1.751, 1.005, -0.32, 1, 2.09, -1.472, 1.493, 1, 2.408, 0.611, 1.767, 1, 1.038, -0.67, -1.575, 1, 0.405, -1.476, 0.265, 1, 0.455, -0.073, 1.776, 1, 0.875, 1.295, -2.156, 1, 1.267, -3.59, 0.573, 1, 0.136, -2.518, -1.449, 1, 0.238, -2.28, 2.184, 1, 0.833, 2.847, -0.735, 1, 0.08, 2.172, 1.088, 1, -1.006, 0.923, -0.227, 1, -0.947, -0.934, -2.276, 1, -1.606, -0.345, 1.705, 1, -0.367, -4.282, -0.515, 1, -1.321, 2.995, -0.385, 1, -1.98, 2.061, 1.378, 1, -2.817, -0.101, 0.01, 1, -2.922, 2.259, -1.465, 1, -0.96, -7.74, 0.882, 1, 0.089, -7.999, 2.662, 1] → [2.159, -2.221, -0.747, 1, 1.852, 1.05, -0.31, 1, 2.056, -1.441, 1.493, 1, 2.47, 0.633, 1.764, 1, 1.035, -0.65, -1.548, 1, 0.39, -1.446, 0.24, 1, 0.537, -0.083, 1.796, 1, 0.997, 1.329, -2.183, 1, 1.29, -3.522, 0.613, 1, 0.143, -2.492, -1.501, 1, 0.183, -2.219, 2.173, 1, 0.834, 2.859, -0.731, 1, 0.153, 2.176, 1.118, 1, -0.969, 0.981, -0.221, 1, -0.951, -0.868, -2.238, 1, -1.52, -0.294, 1.619, 1, -0.365, -4.208, -0.454, 1, -1.177, 3.076, -0.332, 1, -1.916, 2.084, 1.361, 1, -2.786, -0.046, -0.015, 1, -2.803, 2.318, -1.391, 1, -0.951, -7.656, 0.819, 1, 0.177, -7.935, 2.549, 1]); held at the scored value"
+      "detail": "differs between frame 1 and the scored frame 2 ([1.03, 0.421, -0.894, 1, 1.272, 0.002, 2.095, 1, 0.329, 2.129, 0.104, 1, 2.977, -0.265, -0.644, 1, 1.815, 2.123, -1.826, 1, 0.974, -1.291, 0.454, 1, -0.744, -0.157, 0.077, 1, -0.413, 2.043, -1.866, 1, 1.767, -1.853, -1.397, 1, 0.905, 0.589, -2.938, 1, 0.716, -1.994, 2.402, 1, -1.708, 1.796, -0.241, 1, -0.104, -1.027, -1.823, 1, -1.496, 0.183, 2.138, 1, -1.09, -1.718, 1.392, 1, -1.718, 0.312, -1.72, 1, -0.643, -1.009, 3.635, 1, -0.103, -3.151, 0.208, 1, -1.554, -1.913, -0.646, 1, -2.785, -0.412, 0.23, 1, 0.146, -3.085, -1.887, 1, -0.798, -0.393, -3.682, 1, -3.043, -1.35, 2.075, 1] → [1.029, 0.42, -0.882, 1, 1.27, -0.012, 2.07, 1, 0.322, 2.121, 0.123, 1, 2.959, -0.311, -0.611, 1, 1.786, 2.146, -1.795, 1, 0.969, -1.305, 0.454, 1, -0.743, -0.153, 0.095, 1, -0.417, 2.021, -1.852, 1, 1.778, -1.863, -1.391, 1, 0.919, 0.598, -2.928, 1, 0.711, -2.005, 2.4, 1, -1.712, 1.775, -0.227, 1, -1.444, 0.208, 2.094, 1, -0.092, -1.035, -1.81, 1, -1.105, -1.734, 1.398, 1, -1.712, 0.299, -1.711, 1, -0.65, -0.997, 3.612, 1, -0.07, -3.113, 0.217, 1, -1.559, -1.912, -0.643, 1, -2.786, -0.435, 0.22, 1, 0.157, -3.087, -1.878, 1, -0.792, -0.372, -3.654, 1, -3.046, -1.309, 2.093, 1]); held at the scored value"
     },
     {
       "name": "u_nearRotationList",
-      "program": 182,
-      "where": "program #182",
+      "program": 90,
+      "where": "program #90",
       "source": "captured",
-      "detail": "differs between frame 1 and the scored frame 2 ([0.234, -0.025, 0.284, 0.929, -0.223, 0.333, -0.111, 0.91, -0.2, -0.716, -0.665, 0.066, -0.294, 0.151, -0.303, -0.894, -0.215, -0.769, 0.286, 0.529, -0.448, -0.464, -0.595, 0.48, -0.753, -0.463, 0.429, -0.184, 0.32, 0.482, 0.597, -0.556, -0.29, -0.404, 0.352, 0.793, 0.04, -0.129, 0.26, 0.956, -0.312, 0.532, 0.122, -0.777, 0.422, 0.045, -0.042, 0.905, 0.662, 0.184, -0.386, 0.616, -0.111, -0.662, 0.168, 0.722, 0.677, -0.028, 0.592, 0.436, 0.407, 0.101, -0.486, -0.767, 0.556, -0.214, -0.803, -0.024, -0.235, 0.454, -0.533, 0.674, -0.012, 0.077, -0.995, -0.07, 0.379, -0.271, 0.257, -0.847, 0.023, -0.417, -0.651, 0.634, 0.072, -0.167, 0.633, -0.753, 0.105, 0.742, -0.641, 0.163] → [0.24, -0.023, 0.297, 0.924, -0.219, 0.329, -0.116, 0.911, -0.192, -0.723, -0.661, 0.057, -0.294, 0.132, -0.301, -0.898, -0.209, -0.775, 0.284, 0.525, -0.447, -0.46, -0.597, 0.482, -0.74, -0.469, 0.452, -0.171, 0.296, 0.502, 0.639, -0.502, -0.303, -0.408, 0.396, 0.765, 0.06, -0.135, 0.261, 0.954, -0.283, 0.564, 0.121, -0.766, 0.426, 0.045, -0.04, 0.902, 0.668, 0.176, -0.415, 0.592, -0.122, -0.661, 0.15, 0.725, 0.691, -0.044, 0.58, 0.429, 0.416, 0.086, -0.48, -0.767, 0.555, -0.243, -0.796, 0.002, -0.157, 0.499, -0.589, 0.616, -0.022, 0.06, -0.991, -0.117, 0.364, -0.271, 0.294, -0.841, 0.009, -0.366, -0.745, 0.558, 0.004, -0.211, 0.612, -0.762, -0.019, 0.862, -0.466, 0.198]); held at the scored value"
-    },
-    {
-      "name": "u_selfPositionRadius",
-      "program": 191,
-      "where": "program #191",
-      "source": "captured",
-      "detail": "differs between frame 1 and the scored frame 2 ([3.159, -0.531, -0.078, 1] → [3.191, -0.539, -0.047, 1]); held at the scored value"
+      "detail": "differs between frame 1 and the scored frame 2 ([-0.298, 0.497, 0.007, 0.815, -0.556, -0.445, 0.673, -0.202, 0.507, 0.097, -0.473, 0.714, -0.036, 0.217, 0.44, 0.87, -0.415, -0.21, -0.554, 0.69, -0.349, -0.567, -0.374, 0.645, 0.022, -0.593, 0.419, 0.687, -0.695, -0.345, -0.081, 0.625, 0.703, 0.34, 0.277, 0.56, 0.809, 0.489, 0.062, -0.32, -0.253, 0.023, -0.094, -0.962, -0.139, -0.115, 0.03, 0.983, -0.206, -0.386, 0.195, 0.878, -0.505, 0.753, -0.414, 0.077, -0.402, -0.24, -0.592, 0.656, -0.552, -0.55, 0.602, 0.175, 0.068, -0.922, -0.335, 0.18, -0.394, -0.022, -0.859, 0.327, -0.515, -0.057, 0.539, -0.664, 0.52, -0.2, 0.002, -0.83, 0.164, -0.177, 0.328, 0.913, 0.677, -0.581, 0.398, -0.213, -0.081, 0.661, -0.534, -0.52] → [-0.298, 0.496, 0.007, 0.815, -0.553, -0.449, 0.675, -0.192, 0.512, 0.1, -0.47, 0.712, -0.044, 0.207, 0.411, 0.887, -0.393, -0.207, -0.544, 0.712, -0.35, -0.565, -0.379, 0.643, 0.023, -0.591, 0.42, 0.688, -0.695, -0.346, -0.074, 0.626, 0.698, 0.338, 0.278, 0.567, 0.805, 0.491, 0.069, -0.325, -0.256, 0.032, -0.089, -0.962, -0.135, -0.112, 0.039, 0.984, -0.504, 0.754, -0.416, 0.061, -0.21, -0.39, 0.199, 0.874, -0.401, -0.24, -0.596, 0.652, -0.55, -0.55, 0.606, 0.169, 0.068, -0.923, -0.335, 0.174, -0.397, -0.035, -0.851, 0.342, -0.515, -0.058, 0.537, -0.665, 0.522, -0.189, -0.012, -0.832, 0.163, -0.18, 0.336, 0.91, 0.673, -0.585, 0.395, -0.22, -0.05, 0.646, -0.533, -0.544]); held at the scored value"
     },
     {
       "name": "u_selfRotation",
-      "program": 191,
-      "where": "program #191",
+      "program": 99,
+      "where": "program #99",
       "source": "captured",
-      "detail": "differs between frame 1 and the scored frame 2 ([0.529, -0.356, 0.203, -0.743] → [0.526, -0.34, 0.218, -0.749]); held at the scored value"
+      "detail": "differs between frame 1 and the scored frame 2 ([-0.29, 0.807, -0.274, 0.436] → [-0.294, 0.808, -0.275, 0.431]); held at the scored value"
     },
     {
       "name": "u_nearPositionRadiusList",
-      "program": 191,
-      "where": "program #191",
+      "program": 99,
+      "where": "program #99",
       "source": "captured",
-      "detail": "differs between frame 1 and the scored frame 2 ([2.149, -2.241, -0.743, 1, 1.751, 1.005, -0.32, 1, 2.09, -1.472, 1.493, 1, 2.408, 0.611, 1.767, 1, 1.038, -0.67, -1.575, 1, 0.405, -1.476, 0.265, 1, 0.455, -0.073, 1.776, 1, 0.875, 1.295, -2.156, 1, 1.267, -3.59, 0.573, 1, 0.136, -2.518, -1.449, 1, 0.238, -2.28, 2.184, 1, 0.833, 2.847, -0.735, 1, 0.08, 2.172, 1.088, 1, -1.006, 0.923, -0.227, 1, -0.947, -0.934, -2.276, 1, -1.606, -0.345, 1.705, 1, -0.367, -4.282, -0.515, 1, -1.321, 2.995, -0.385, 1, -1.98, 2.061, 1.378, 1, -2.817, -0.101, 0.01, 1, -2.922, 2.259, -1.465, 1, -0.96, -7.74, 0.882, 1, 0.089, -7.999, 2.662, 1] → [2.159, -2.221, -0.747, 1, 1.852, 1.05, -0.31, 1, 2.056, -1.441, 1.493, 1, 2.47, 0.633, 1.764, 1, 1.035, -0.65, -1.548, 1, 0.39, -1.446, 0.24, 1, 0.537, -0.083, 1.796, 1, 0.997, 1.329, -2.183, 1, 1.29, -3.522, 0.613, 1, 0.143, -2.492, -1.501, 1, 0.183, -2.219, 2.173, 1, 0.834, 2.859, -0.731, 1, 0.153, 2.176, 1.118, 1, -0.969, 0.981, -0.221, 1, -0.951, -0.868, -2.238, 1, -1.52, -0.294, 1.619, 1, -0.365, -4.208, -0.454, 1, -1.177, 3.076, -0.332, 1, -1.916, 2.084, 1.361, 1, -2.786, -0.046, -0.015, 1, -2.803, 2.318, -1.391, 1, -0.951, -7.656, 0.819, 1, 0.177, -7.935, 2.549, 1]); held at the scored value"
+      "detail": "differs between frame 1 and the scored frame 2 ([1.03, 0.421, -0.894, 1, 1.272, 0.002, 2.095, 1, 0.329, 2.129, 0.104, 1, 2.977, -0.265, -0.644, 1, 1.815, 2.123, -1.826, 1, 0.974, -1.291, 0.454, 1, -0.744, -0.157, 0.077, 1, -0.413, 2.043, -1.866, 1, 1.767, -1.853, -1.397, 1, 0.905, 0.589, -2.938, 1, 0.716, -1.994, 2.402, 1, -1.708, 1.796, -0.241, 1, -0.104, -1.027, -1.823, 1, -1.496, 0.183, 2.138, 1, -1.09, -1.718, 1.392, 1, -1.718, 0.312, -1.72, 1, -0.643, -1.009, 3.635, 1, -0.103, -3.151, 0.208, 1, -1.554, -1.913, -0.646, 1, -2.785, -0.412, 0.23, 1, 0.146, -3.085, -1.887, 1, -0.798, -0.393, -3.682, 1, -3.043, -1.35, 2.075, 1] → [1.029, 0.42, -0.882, 1, 1.27, -0.012, 2.07, 1, 0.322, 2.121, 0.123, 1, 2.959, -0.311, -0.611, 1, 1.786, 2.146, -1.795, 1, 0.969, -1.305, 0.454, 1, -0.743, -0.153, 0.095, 1, -0.417, 2.021, -1.852, 1, 1.778, -1.863, -1.391, 1, 0.919, 0.598, -2.928, 1, 0.711, -2.005, 2.4, 1, -1.712, 1.775, -0.227, 1, -1.444, 0.208, 2.094, 1, -0.092, -1.035, -1.81, 1, -1.105, -1.734, 1.398, 1, -1.712, 0.299, -1.711, 1, -0.65, -0.997, 3.612, 1, -0.07, -3.113, 0.217, 1, -1.559, -1.912, -0.643, 1, -2.786, -0.435, 0.22, 1, 0.157, -3.087, -1.878, 1, -0.792, -0.372, -3.654, 1, -3.046, -1.309, 2.093, 1]); held at the scored value"
     },
     {
       "name": "u_nearRotationList",
-      "program": 191,
-      "where": "program #191",
+      "program": 99,
+      "where": "program #99",
       "source": "captured",
-      "detail": "differs between frame 1 and the scored frame 2 ([0.234, -0.025, 0.284, 0.929, -0.223, 0.333, -0.111, 0.91, -0.2, -0.716, -0.665, 0.066, -0.294, 0.151, -0.303, -0.894, -0.215, -0.769, 0.286, 0.529, -0.448, -0.464, -0.595, 0.48, -0.753, -0.463, 0.429, -0.184, 0.32, 0.482, 0.597, -0.556, -0.29, -0.404, 0.352, 0.793, 0.04, -0.129, 0.26, 0.956, -0.312, 0.532, 0.122, -0.777, 0.422, 0.045, -0.042, 0.905, 0.662, 0.184, -0.386, 0.616, -0.111, -0.662, 0.168, 0.722, 0.677, -0.028, 0.592, 0.436, 0.407, 0.101, -0.486, -0.767, 0.556, -0.214, -0.803, -0.024, -0.235, 0.454, -0.533, 0.674, -0.012, 0.077, -0.995, -0.07, 0.379, -0.271, 0.257, -0.847, 0.023, -0.417, -0.651, 0.634, 0.072, -0.167, 0.633, -0.753, 0.105, 0.742, -0.641, 0.163] → [0.24, -0.023, 0.297, 0.924, -0.219, 0.329, -0.116, 0.911, -0.192, -0.723, -0.661, 0.057, -0.294, 0.132, -0.301, -0.898, -0.209, -0.775, 0.284, 0.525, -0.447, -0.46, -0.597, 0.482, -0.74, -0.469, 0.452, -0.171, 0.296, 0.502, 0.639, -0.502, -0.303, -0.408, 0.396, 0.765, 0.06, -0.135, 0.261, 0.954, -0.283, 0.564, 0.121, -0.766, 0.426, 0.045, -0.04, 0.902, 0.668, 0.176, -0.415, 0.592, -0.122, -0.661, 0.15, 0.725, 0.691, -0.044, 0.58, 0.429, 0.416, 0.086, -0.48, -0.767, 0.555, -0.243, -0.796, 0.002, -0.157, 0.499, -0.589, 0.616, -0.022, 0.06, -0.991, -0.117, 0.364, -0.271, 0.294, -0.841, 0.009, -0.366, -0.745, 0.558, 0.004, -0.211, 0.612, -0.762, -0.019, 0.862, -0.466, 0.198]); held at the scored value"
+      "detail": "differs between frame 1 and the scored frame 2 ([-0.298, 0.497, 0.007, 0.815, -0.556, -0.445, 0.673, -0.202, 0.507, 0.097, -0.473, 0.714, -0.036, 0.217, 0.44, 0.87, -0.415, -0.21, -0.554, 0.69, -0.349, -0.567, -0.374, 0.645, 0.022, -0.593, 0.419, 0.687, -0.695, -0.345, -0.081, 0.625, 0.703, 0.34, 0.277, 0.56, 0.809, 0.489, 0.062, -0.32, -0.253, 0.023, -0.094, -0.962, -0.139, -0.115, 0.03, 0.983, -0.206, -0.386, 0.195, 0.878, -0.505, 0.753, -0.414, 0.077, -0.402, -0.24, -0.592, 0.656, -0.552, -0.55, 0.602, 0.175, 0.068, -0.922, -0.335, 0.18, -0.394, -0.022, -0.859, 0.327, -0.515, -0.057, 0.539, -0.664, 0.52, -0.2, 0.002, -0.83, 0.164, -0.177, 0.328, 0.913, 0.677, -0.581, 0.398, -0.213, -0.081, 0.661, -0.534, -0.52] → [-0.298, 0.496, 0.007, 0.815, -0.553, -0.449, 0.675, -0.192, 0.512, 0.1, -0.47, 0.712, -0.044, 0.207, 0.411, 0.887, -0.393, -0.207, -0.544, 0.712, -0.35, -0.565, -0.379, 0.643, 0.023, -0.591, 0.42, 0.688, -0.695, -0.346, -0.074, 0.626, 0.698, 0.338, 0.278, 0.567, 0.805, 0.491, 0.069, -0.325, -0.256, 0.032, -0.089, -0.962, -0.135, -0.112, 0.039, 0.984, -0.504, 0.754, -0.416, 0.061, -0.21, -0.39, 0.199, 0.874, -0.401, -0.24, -0.596, 0.652, -0.55, -0.55, 0.606, 0.169, 0.068, -0.923, -0.335, 0.174, -0.397, -0.035, -0.851, 0.342, -0.515, -0.058, 0.537, -0.665, 0.522, -0.189, -0.012, -0.832, 0.163, -0.18, 0.336, 0.91, 0.673, -0.585, 0.395, -0.22, -0.05, 0.646, -0.533, -0.544]); held at the scored value"
     }
   ],
   "animated": [],
   "loops": [],
   "matrices": [
     {
+      "name": "viewMatrix",
+      "program": 87,
+      "where": "program #87",
+      "source": "measured",
+      "detail": "view matrix of camera 3 over 25 samples from the recorded moment (68.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "viewMatrix",
+      "program": 90,
+      "where": "program #90",
+      "source": "measured",
+      "detail": "view matrix of camera 3 over 25 samples from the recorded moment (68.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 90,
+      "where": "program #90",
+      "source": "measured",
+      "detail": "model matrix of camera 3 of draw 42 over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.981"
+    },
+    {
+      "name": "viewMatrix",
+      "program": 99,
+      "where": "program #99",
+      "source": "measured",
+      "detail": "view matrix of camera 3 over 25 samples from the recorded moment (68.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 99,
+      "where": "program #99",
+      "source": "measured",
+      "detail": "model matrix of camera 3 of draw 52 over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.981"
+    },
+    {
       "name": "projectionMatrix",
-      "program": 176,
-      "where": "program #176",
+      "program": 85,
+      "where": "program #85",
       "source": "captured",
       "detail": "projection matrix over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "projectionMatrix",
-      "program": 178,
-      "where": "program #178",
+      "program": 113,
+      "where": "program #113",
       "source": "captured",
       "detail": "projection matrix over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "projectionMatrix",
-      "program": 179,
-      "where": "program #179",
+      "program": 87,
+      "where": "program #87",
       "source": "captured",
       "detail": "projection matrix over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "projectionMatrix",
-      "program": 182,
-      "where": "program #182",
+      "program": 90,
+      "where": "program #90",
       "source": "captured",
       "detail": "projection matrix over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "projectionMatrix",
-      "program": 191,
-      "where": "program #191",
+      "program": 99,
+      "where": "program #99",
       "source": "captured",
       "detail": "projection matrix over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 176,
-      "where": "program #176",
+      "program": 85,
+      "where": "program #85",
       "source": "captured",
       "detail": "model matrix of draw 5 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 176,
-      "where": "program #176",
+      "program": 85,
+      "where": "program #85",
       "source": "captured",
       "detail": "model matrix of draw 6 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 176,
-      "where": "program #176",
+      "program": 85,
+      "where": "program #85",
       "source": "captured",
       "detail": "model matrix of draw 7 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 176,
-      "where": "program #176",
+      "program": 85,
+      "where": "program #85",
       "source": "captured",
       "detail": "model matrix of draw 8 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 176,
-      "where": "program #176",
+      "program": 85,
+      "where": "program #85",
       "source": "captured",
       "detail": "model matrix of draw 9 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 176,
-      "where": "program #176",
+      "program": 85,
+      "where": "program #85",
       "source": "captured",
       "detail": "model matrix of draw 10 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 176,
-      "where": "program #176",
+      "program": 85,
+      "where": "program #85",
       "source": "captured",
       "detail": "model matrix of draw 11 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 176,
-      "where": "program #176",
+      "program": 85,
+      "where": "program #85",
       "source": "captured",
       "detail": "model matrix of draw 12 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 176,
-      "where": "program #176",
+      "program": 85,
+      "where": "program #85",
       "source": "captured",
       "detail": "model matrix of draw 13 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 176,
-      "where": "program #176",
+      "program": 85,
+      "where": "program #85",
       "source": "captured",
       "detail": "model matrix of draw 14 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 176,
-      "where": "program #176",
+      "program": 85,
+      "where": "program #85",
       "source": "captured",
       "detail": "model matrix of draw 15 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 176,
-      "where": "program #176",
+      "program": 85,
+      "where": "program #85",
       "source": "captured",
       "detail": "model matrix of draw 16 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 176,
-      "where": "program #176",
+      "program": 85,
+      "where": "program #85",
       "source": "captured",
       "detail": "model matrix of draw 17 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 176,
-      "where": "program #176",
+      "program": 85,
+      "where": "program #85",
       "source": "captured",
       "detail": "model matrix of draw 18 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 176,
-      "where": "program #176",
+      "program": 85,
+      "where": "program #85",
       "source": "captured",
       "detail": "model matrix of draw 19 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 176,
-      "where": "program #176",
+      "program": 85,
+      "where": "program #85",
       "source": "captured",
       "detail": "model matrix of draw 20 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 176,
-      "where": "program #176",
+      "program": 85,
+      "where": "program #85",
       "source": "captured",
       "detail": "model matrix of draw 21 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 176,
-      "where": "program #176",
+      "program": 85,
+      "where": "program #85",
       "source": "captured",
       "detail": "model matrix of draw 22 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 178,
-      "where": "program #178",
+      "program": 85,
+      "where": "program #85",
       "source": "captured",
       "detail": "model matrix of draw 23 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 178,
-      "where": "program #178",
+      "program": 85,
+      "where": "program #85",
       "source": "captured",
       "detail": "model matrix of draw 24 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 179,
-      "where": "program #179",
+      "program": 85,
+      "where": "program #85",
       "source": "captured",
       "detail": "model matrix of draw 25 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 179,
-      "where": "program #179",
+      "program": 85,
+      "where": "program #85",
       "source": "captured",
       "detail": "model matrix of draw 26 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 179,
-      "where": "program #179",
+      "program": 113,
+      "where": "program #113",
       "source": "captured",
       "detail": "model matrix of draw 27 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 179,
-      "where": "program #179",
+      "program": 113,
+      "where": "program #113",
       "source": "captured",
       "detail": "model matrix of draw 28 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 179,
-      "where": "program #179",
+      "program": 87,
+      "where": "program #87",
       "source": "captured",
       "detail": "model matrix of draw 29 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 179,
-      "where": "program #179",
+      "program": 87,
+      "where": "program #87",
       "source": "captured",
       "detail": "model matrix of draw 30 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 179,
-      "where": "program #179",
+      "program": 87,
+      "where": "program #87",
       "source": "captured",
       "detail": "model matrix of draw 31 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 179,
-      "where": "program #179",
+      "program": 87,
+      "where": "program #87",
       "source": "captured",
       "detail": "model matrix of draw 32 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 179,
-      "where": "program #179",
+      "program": 87,
+      "where": "program #87",
       "source": "captured",
       "detail": "model matrix of draw 33 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 179,
-      "where": "program #179",
+      "program": 87,
+      "where": "program #87",
       "source": "captured",
       "detail": "model matrix of draw 34 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 182,
-      "where": "program #182",
+      "program": 87,
+      "where": "program #87",
+      "source": "captured",
+      "detail": "model matrix of draw 35 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 87,
+      "where": "program #87",
       "source": "captured",
       "detail": "model matrix of draw 36 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 191,
-      "where": "program #191",
+      "program": 87,
+      "where": "program #87",
       "source": "captured",
-      "detail": "model matrix of draw 46 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+      "detail": "model matrix of draw 37 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 182,
-      "where": "program #182",
+      "program": 87,
+      "where": "program #87",
       "source": "captured",
-      "detail": "model matrix of draw 48 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+      "detail": "model matrix of draw 38 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 191,
-      "where": "program #191",
+      "program": 87,
+      "where": "program #87",
       "source": "captured",
-      "detail": "model matrix of draw 58 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+      "detail": "model matrix of draw 39 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 179,
-      "where": "program #179",
+      "program": 87,
+      "where": "program #87",
       "source": "captured",
-      "detail": "model matrix of draw 59 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+      "detail": "model matrix of draw 40 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 179,
-      "where": "program #179",
+      "program": 87,
+      "where": "program #87",
       "source": "captured",
-      "detail": "model matrix of draw 60 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+      "detail": "model matrix of draw 53 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 179,
-      "where": "program #179",
+      "program": 87,
+      "where": "program #87",
       "source": "captured",
-      "detail": "model matrix of draw 61 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+      "detail": "model matrix of draw 54 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 179,
-      "where": "program #179",
+      "program": 87,
+      "where": "program #87",
       "source": "captured",
-      "detail": "model matrix of draw 62 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+      "detail": "model matrix of draw 55 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 179,
-      "where": "program #179",
+      "program": 87,
+      "where": "program #87",
       "source": "captured",
-      "detail": "model matrix of draw 63 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+      "detail": "model matrix of draw 56 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 179,
-      "where": "program #179",
-      "source": "captured",
-      "detail": "model matrix of draw 64 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
-    },
-    {
-      "name": "modelMatrix",
-      "program": 179,
-      "where": "program #179",
-      "source": "captured",
-      "detail": "model matrix of draw 65 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
-    },
-    {
-      "name": "modelMatrix",
-      "program": 179,
-      "where": "program #179",
-      "source": "captured",
-      "detail": "model matrix of draw 66 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
-    },
-    {
-      "name": "modelMatrix",
-      "program": 179,
-      "where": "program #179",
-      "source": "captured",
-      "detail": "model matrix of draw 67 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
-    },
-    {
-      "name": "modelMatrix",
-      "program": 179,
-      "where": "program #179",
-      "source": "captured",
-      "detail": "model matrix of draw 68 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
-    },
-    {
-      "name": "modelMatrix",
-      "program": 179,
-      "where": "program #179",
+      "program": 87,
+      "where": "program #87",
       "source": "captured",
       "detail": "model matrix of draw 69 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 179,
-      "where": "program #179",
+      "program": 87,
+      "where": "program #87",
       "source": "captured",
       "detail": "model matrix of draw 70 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "model matrix of draw 7 in its program over 9 samples from the recorded moment (22.2 s), 4x4, fit 0.989"
+      "program": 87,
+      "where": "program #87",
+      "source": "captured",
+      "detail": "model matrix of draw 71 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "model matrix of draw 14 in its program over 6 samples from the recorded moment (15.0 s), 4x4, fit 0.975"
+      "program": 87,
+      "where": "program #87",
+      "source": "captured",
+      "detail": "model matrix of draw 72 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
     },
     {
       "name": "modelMatrix",
-      "program": 179,
-      "where": "program #179",
+      "program": 87,
+      "where": "program #87",
+      "source": "captured",
+      "detail": "model matrix of draw 73 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 87,
+      "where": "program #87",
+      "source": "captured",
+      "detail": "model matrix of draw 74 over 2 samples from the recorded moment (0.0 s), 4x4, fit 1"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 87,
+      "where": "program #87",
       "source": "measured",
-      "detail": "model matrix of draw 20 in its program over 9 samples from the recorded moment (22.2 s), 4x4, fit 0.974"
+      "detail": "model matrix of draw 2 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.998"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 87,
+      "where": "program #87",
+      "source": "measured",
+      "detail": "model matrix of draw 3 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.992"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 87,
+      "where": "program #87",
+      "source": "measured",
+      "detail": "model matrix of draw 4 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.997"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 87,
+      "where": "program #87",
+      "source": "measured",
+      "detail": "model matrix of draw 5 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.983"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 87,
+      "where": "program #87",
+      "source": "measured",
+      "detail": "model matrix of draw 6 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.987"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 87,
+      "where": "program #87",
+      "source": "measured",
+      "detail": "model matrix of draw 7 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.994"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 87,
+      "where": "program #87",
+      "source": "measured",
+      "detail": "model matrix of draw 8 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.99"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 87,
+      "where": "program #87",
+      "source": "measured",
+      "detail": "model matrix of draw 9 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.998"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 87,
+      "where": "program #87",
+      "source": "measured",
+      "detail": "model matrix of draw 10 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.983"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 87,
+      "where": "program #87",
+      "source": "measured",
+      "detail": "model matrix of draw 11 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.986"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 87,
+      "where": "program #87",
+      "source": "measured",
+      "detail": "model matrix of draw 12 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.994"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 87,
+      "where": "program #87",
+      "source": "measured",
+      "detail": "model matrix of draw 14 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.989"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 87,
+      "where": "program #87",
+      "source": "measured",
+      "detail": "model matrix of draw 15 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.988"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 87,
+      "where": "program #87",
+      "source": "measured",
+      "detail": "model matrix of draw 16 in its program over 27 samples from the recorded moment (74.3 s), 4x4, fit 0.999"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 87,
+      "where": "program #87",
+      "source": "measured",
+      "detail": "model matrix of draw 17 in its program over 27 samples from the recorded moment (74.3 s), 4x4, fit 0.997"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 87,
+      "where": "program #87",
+      "source": "measured",
+      "detail": "model matrix of draw 20 in its program over 27 samples from the recorded moment (74.3 s), 4x4, fit 0.993"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 87,
+      "where": "program #87",
+      "source": "measured",
+      "detail": "model matrix of draw 21 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.992"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 90,
+      "where": "program #90",
+      "source": "measured",
+      "detail": "model matrix over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.974"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 90,
+      "where": "program #90",
+      "source": "measured",
+      "detail": "model matrix of draw 1 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.965"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 99,
+      "where": "program #99",
+      "source": "measured",
+      "detail": "model matrix over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.974"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 99,
+      "where": "program #99",
+      "source": "measured",
+      "detail": "model matrix of draw 1 in its program over 27 samples from the recorded moment (74.3 s), 4x4, fit 0.965"
+    },
+    {
+      "name": "viewMatrix",
+      "program": 85,
+      "where": "program #85",
+      "source": "measured",
+      "detail": "view matrix of camera 2 over 25 samples from the recorded moment (68.0 s), 4x4, fit 1; the same camera as program #3, which draws it in a space one translation away: carried so both move together"
+    },
+    {
+      "name": "viewMatrix",
+      "program": 113,
+      "where": "program #113",
+      "source": "measured",
+      "detail": "view matrix of camera 2 over 25 samples from the recorded moment (68.0 s), 4x4, fit 1; the same camera as program #3, which draws it in a space one translation away: carried so both move together"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 85,
+      "where": "program #85",
+      "source": "measured",
+      "detail": "model matrix of draw 14 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.998; the same object as program #87, which draws it in a space one translation away: carried so both move together"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 85,
+      "where": "program #85",
+      "source": "measured",
+      "detail": "model matrix of draw 19 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.992; the same object as program #87, which draws it in a space one translation away: carried so both move together"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 85,
+      "where": "program #85",
+      "source": "measured",
+      "detail": "model matrix of draw 16 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.997; the same object as program #87, which draws it in a space one translation away: carried so both move together"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 85,
+      "where": "program #85",
+      "source": "measured",
+      "detail": "model matrix of draw 11 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.983; the same object as program #87, which draws it in a space one translation away: carried so both move together"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 85,
+      "where": "program #85",
+      "source": "measured",
+      "detail": "model matrix of draw 9 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.987; the same object as program #87, which draws it in a space one translation away: carried so both move together"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 85,
+      "where": "program #85",
+      "source": "measured",
+      "detail": "model matrix of draw 4 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.994; the same object as program #87, which draws it in a space one translation away: carried so both move together"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 85,
+      "where": "program #85",
+      "source": "measured",
+      "detail": "model matrix of draw 7 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.99; the same object as program #87, which draws it in a space one translation away: carried so both move together"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 85,
+      "where": "program #85",
+      "source": "measured",
+      "detail": "model matrix of draw 1 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.998; the same object as program #87, which draws it in a space one translation away: carried so both move together"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 85,
+      "where": "program #85",
+      "source": "measured",
+      "detail": "model matrix of draw 13 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.983; the same object as program #87, which draws it in a space one translation away: carried so both move together"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 85,
+      "where": "program #85",
+      "source": "measured",
+      "detail": "model matrix of draw 20 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.986; the same object as program #87, which draws it in a space one translation away: carried so both move together"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 85,
+      "where": "program #85",
+      "source": "measured",
+      "detail": "model matrix of draw 2 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.994; the same object as program #87, which draws it in a space one translation away: carried so both move together"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 85,
+      "where": "program #85",
+      "source": "measured",
+      "detail": "model matrix of draw 3 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.989; the same object as program #87, which draws it in a space one translation away: carried so both move together"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 85,
+      "where": "program #85",
+      "source": "measured",
+      "detail": "model matrix of draw 15 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.988; the same object as program #87, which draws it in a space one translation away: carried so both move together"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 85,
+      "where": "program #85",
+      "source": "measured",
+      "detail": "model matrix of draw 21 in its program over 27 samples from the recorded moment (74.3 s), 4x4, fit 0.999; the same object as program #87, which draws it in a space one translation away: carried so both move together"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 85,
+      "where": "program #85",
+      "source": "measured",
+      "detail": "model matrix over 27 samples from the recorded moment (74.3 s), 4x4, fit 0.997; the same object as program #87, which draws it in a space one translation away: carried so both move together"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 85,
+      "where": "program #85",
+      "source": "measured",
+      "detail": "model matrix of draw 10 in its program over 27 samples from the recorded moment (74.3 s), 4x4, fit 0.993; the same object as program #87, which draws it in a space one translation away: carried so both move together"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 85,
+      "where": "program #85",
+      "source": "measured",
+      "detail": "model matrix of draw 8 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.992; the same object as program #87, which draws it in a space one translation away: carried so both move together"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 113,
+      "where": "program #113",
+      "source": "measured",
+      "detail": "model matrix of draw 1 in its program over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.974; the same object as program #90, which draws it in a space one translation away: carried so both move together"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 113,
+      "where": "program #113",
+      "source": "measured",
+      "detail": "model matrix over 27 samples from the recorded moment (74.2 s), 4x4, fit 0.965; the same object as program #90, which draws it in a space one translation away: carried so both move together"
+    },
+    {
+      "name": "modelMatrix",
+      "program": 85,
+      "where": "program #85",
+      "source": "measured",
+      "detail": "model matrix of draw 6 in its program over 27 samples from the recorded moment (74.3 s), 4x4, fit 0.993; the same object as program #87, which draws it in a space one translation away: carried so both move together"
     }
   ],
-  "perDraw": [],
+  "perDraw": [
+    {
+      "name": "u_selfPositionRadius",
+      "program": 87,
+      "where": "program #87",
+      "source": "measured",
+      "detail": "per draw: 17 draws (of 22) each with its own measured series, 4 components, over 74.3 s from the recorded moment; each draw's recorded value is the anchor"
+    },
+    {
+      "name": "u_selfRotation",
+      "program": 87,
+      "where": "program #87",
+      "source": "measured",
+      "detail": "per draw: 4 draws (of 22) each with its own measured series, 4 components, over 68.0 s from the recorded moment; each draw's recorded value is the anchor"
+    },
+    {
+      "name": "u_selfPositionRadius",
+      "program": 90,
+      "where": "program #90",
+      "source": "measured",
+      "detail": "per draw: 2 draws (of 2) each with its own measured series, 4 components, over 74.2 s from the recorded moment; each draw's recorded value is the anchor"
+    },
+    {
+      "name": "u_selfPositionRadius",
+      "program": 99,
+      "where": "program #99",
+      "source": "measured",
+      "detail": "per draw: 2 draws (of 2) each with its own measured series, 4 components, over 74.3 s from the recorded moment; each draw's recorded value is the anchor"
+    }
+  ],
   "feedback": [
     {
       "name": "pass 38 (pingpong)",
-      "program": 158,
-      "where": "program #158",
+      "program": 14,
+      "where": "program #14",
       "source": "measured",
-      "detail": "ping-pong between framebuffers 207 and 237, 5 uniform(s) move per frame; runs live on the live targets, its pointer uniforms follow the live pointer"
+      "detail": "ping-pong between framebuffers 115 and 145, 2 uniform(s) move per frame; runs live on the live targets, its pointer uniforms follow the live pointer"
     }
   ],
   "inputs": [
     {
-      "name": "u_delta.1",
-      "program": 162,
-      "where": "program #162",
-      "source": "measured",
-      "detail": "viewport (width): value = recorded + 0 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#6.10",
-      "program": 176,
-      "where": "program #176",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -2.376 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#13.8",
-      "program": 176,
-      "where": "program #176",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -1.942 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#14.0",
-      "program": 176,
-      "where": "program #176",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -6.856 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#16.9",
-      "program": 176,
-      "where": "program #176",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 5.76 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#16.12",
-      "program": 176,
-      "where": "program #176",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 9.927 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#22.12",
-      "program": 176,
-      "where": "program #176",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 7.217 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#38.1",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -3.071 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#38.4",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.079 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#38.6",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -2.011 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#38.8",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 2.02 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#38.1",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -3.071 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#38.3",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.079 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#38.5",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -2.011 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#38.6",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 2.02 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#38.1",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -3.071 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#38.4",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.079 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#38.6",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -2.011 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#38.8",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 2.02 x (live − recorded)"
-    },
-    {
-      "name": "u_blurredTextureSizes[0].0",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "viewport (width): value = recorded + 0.444 x (live − recorded)"
-    },
-    {
-      "name": "u_blurredTextureSizes[0].1",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "viewport (width): value = recorded + 0.278 x (live − recorded)"
-    },
-    {
-      "name": "u_blurredTextureSizes[0].2",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "viewport (width): value = recorded + 0.222 x (live − recorded)"
-    },
-    {
-      "name": "u_blurredTextureSizes[0].3",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "viewport (width): value = recorded + 0.14 x (live − recorded)"
-    },
-    {
-      "name": "u_paintTexelSize.0",
-      "program": 158,
-      "where": "program #158",
-      "source": "measured",
-      "detail": "viewport (width): value = recorded + 0 x (live − recorded)"
-    },
-    {
-      "name": "u_paintTexelSize.1",
-      "program": 158,
-      "where": "program #158",
-      "source": "measured",
-      "detail": "viewport (width): value = recorded + 0 x (live − recorded)"
-    },
-    {
-      "name": "u_drawTo.1",
-      "program": 158,
-      "where": "program #158",
-      "source": "measured",
-      "detail": "pointer (y): value = recorded + -210.781 x (live − recorded)"
-    },
-    {
-      "name": "u_clipScale.0",
-      "program": 173,
-      "where": "program #173",
-      "source": "measured",
-      "detail": "viewport (width): value = recorded + 0 x (live − recorded)"
-    },
-    {
-      "name": "u_clipScale.1",
-      "program": 173,
-      "where": "program #173",
-      "source": "measured",
-      "detail": "viewport (width): value = recorded + 0.001 x (live − recorded)"
-    },
-    {
-      "name": "u_clipOffset.0",
-      "program": 173,
-      "where": "program #173",
-      "source": "measured",
-      "detail": "viewport (width): value = recorded + 0 x (live − recorded)"
-    },
-    {
-      "name": "u_clipOffset.1",
-      "program": 173,
-      "where": "program #173",
-      "source": "measured",
-      "detail": "viewport (width): value = recorded + 0 x (live − recorded)"
-    },
-    {
       "name": "u_viewportResolution.0",
-      "program": 193,
-      "where": "program #193",
-      "source": "measured",
-      "detail": "viewport (width): value = recorded + 0.889 x (live − recorded)"
+      "program": 101,
+      "where": "program #101",
+      "source": "decoded",
+      "detail": "viewport (width): value = recorded + 1 x (live − recorded)"
     },
     {
       "name": "u_viewportResolution.1",
-      "program": 193,
-      "where": "program #193",
-      "source": "measured",
-      "detail": "viewport (width): value = recorded + 0.556 x (live − recorded)"
-    },
-    {
-      "name": "u_domXY.0",
-      "program": 193,
-      "where": "program #193",
-      "source": "measured",
-      "detail": "viewport (width): value = recorded + 0.058 x (live − recorded)"
-    },
-    {
-      "name": "u_domXY.1",
-      "program": 193,
-      "where": "program #193",
-      "source": "measured",
-      "detail": "viewport (width): value = recorded + -0.05 x (live − recorded)"
-    },
-    {
-      "name": "u_domWH.0",
-      "program": 193,
-      "where": "program #193",
-      "source": "measured",
-      "detail": "viewport (width): value = recorded + 0.773 x (live − recorded)"
-    },
-    {
-      "name": "u_domWH.1",
-      "program": 193,
-      "where": "program #193",
-      "source": "measured",
-      "detail": "viewport (width): value = recorded + 0.637 x (live − recorded)"
-    },
-    {
-      "name": "u_globalRadius.0",
-      "program": 193,
-      "where": "program #193",
-      "source": "measured",
-      "detail": "viewport (width): value = recorded + 0.012 x (live − recorded)"
-    },
-    {
-      "name": "u_screenPaintTexelSize.0",
-      "program": 195,
-      "where": "program #195",
-      "source": "measured",
-      "detail": "viewport (width): value = recorded + 0 x (live − recorded)"
-    },
-    {
-      "name": "u_screenPaintTexelSize.1",
-      "program": 195,
-      "where": "program #195",
-      "source": "measured",
-      "detail": "viewport (width): value = recorded + 0 x (live − recorded)"
-    },
-    {
-      "name": "u_texelSize.0",
-      "program": 199,
-      "where": "program #199",
-      "source": "measured",
-      "detail": "viewport (width): value = recorded + 0 x (live − recorded)"
-    },
-    {
-      "name": "u_texelSize.1",
-      "program": 199,
-      "where": "program #199",
-      "source": "measured",
-      "detail": "viewport (width): value = recorded + 0 x (live − recorded)"
-    },
-    {
-      "name": "u_texelSize.0",
-      "program": 201,
-      "where": "program #201",
-      "source": "measured",
-      "detail": "viewport (width): value = recorded + 0 x (live − recorded)"
-    },
-    {
-      "name": "u_texelSize.1",
-      "program": 201,
-      "where": "program #201",
-      "source": "measured",
-      "detail": "viewport (width): value = recorded + 0 x (live − recorded)"
-    },
-    {
-      "name": "u_texelSize.0",
-      "program": 204,
-      "where": "program #204",
-      "source": "measured",
-      "detail": "viewport (width): value = recorded + 0 x (live − recorded)"
-    },
-    {
-      "name": "u_texelSize.1",
-      "program": 204,
-      "where": "program #204",
-      "source": "measured",
-      "detail": "viewport (width): value = recorded + 0 x (live − recorded)"
-    },
-    {
-      "name": "u_drawFrom.1",
-      "program": 158,
-      "where": "program #158",
-      "source": "measured",
-      "detail": "pointer (y): value = recorded + -242.75 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#39.0",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -2.259 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#39.2",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 4.64 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#39.4",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.595 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#39.6",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.735 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#39.9",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -6.263 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#39.12",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -17.859 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#39.0",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -2.259 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#39.2",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 4.64 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#39.3",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.595 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#39.5",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.735 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#39.7",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -6.263 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#39.0",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -2.259 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#39.2",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 4.64 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#39.4",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.595 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#39.6",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.735 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#39.9",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -6.263 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#39.12",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -17.859 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#49.0",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -2.259 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#49.2",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 4.64 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#49.4",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.595 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#49.6",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.735 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#49.9",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -6.263 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#49.12",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -17.859 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#49.0",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -2.259 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#49.2",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 4.64 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#49.3",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.595 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#49.5",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.735 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#49.7",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -6.263 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#49.0",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -2.259 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#49.2",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 4.64 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#49.4",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.595 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#49.6",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.735 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#49.9",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -6.263 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#49.12",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -17.859 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#55.4",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 2.672 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#55.6",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -1.94 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#55.12",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 11.941 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#55.3",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 2.672 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#55.5",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -1.94 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#55.4",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 2.672 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#55.6",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -1.94 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#55.12",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 11.941 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#65.4",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 2.672 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#65.6",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -1.94 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#65.12",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 11.941 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#65.3",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 2.672 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#65.5",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -1.94 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#65.4",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 2.672 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#65.6",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -1.94 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#65.12",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 11.941 x (live − recorded)"
-    },
-    {
-      "name": "projectionMatrix#65.0",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.46 x (live − recorded)"
-    },
-    {
-      "name": "projectionMatrix#65.5",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.736 x (live − recorded)"
-    },
-    {
-      "name": "projectionMatrix#65.9",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.212 x (live − recorded)"
-    },
-    {
-      "name": "projectionMatrix#64.0",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.263 x (live − recorded)"
-    },
-    {
-      "name": "projectionMatrix#64.5",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.42 x (live − recorded)"
-    },
-    {
-      "name": "projectionMatrix#64.9",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.157 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#64.4",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -2.069 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#64.3",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -2.069 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#64.4",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -2.069 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#38.0",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -3.561 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#38.2",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 2.943 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#38.5",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 1.584 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#38.6",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 1.773 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#38.9",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -5.225 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#38.12",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -16.758 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#38.0",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -3.561 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#38.2",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 2.943 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#38.4",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 1.584 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#38.5",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 1.773 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#38.7",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -5.225 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#38.0",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -3.561 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#38.2",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 2.943 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#38.5",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 1.584 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#38.6",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 1.773 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#38.9",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -5.225 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#38.12",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -16.758 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#48.0",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -3.561 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#48.2",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 2.943 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#48.5",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 1.584 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#48.6",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 1.773 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#48.9",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -5.225 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#48.12",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -16.758 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#48.0",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -3.561 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#48.2",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 2.943 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#48.4",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 1.584 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#48.5",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 1.773 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#48.7",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -5.225 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#48.0",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -3.561 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#48.2",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 2.943 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#48.5",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 1.584 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#48.6",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 1.773 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#48.9",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -5.225 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#48.12",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -16.758 x (live − recorded)"
-    },
-    {
-      "name": "projectionMatrix#52.0",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.134 x (live − recorded)"
-    },
-    {
-      "name": "projectionMatrix#52.5",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.214 x (live − recorded)"
-    },
-    {
-      "name": "projectionMatrix#52.9",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.08 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#52.0",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.251 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#52.1",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.126 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#52.2",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.231 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#52.4",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.355 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#52.5",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.124 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#52.6",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.14 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#52.8",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.047 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#52.9",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.367 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#52.10",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.124 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#52.12",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -2.167 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#52.13",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.055 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#52.14",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.069 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#52.0",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.251 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#52.1",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.126 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#52.2",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.231 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#52.3",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.355 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#52.4",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.124 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#52.5",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.14 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#52.6",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.047 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#52.7",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.367 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#52.8",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.124 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#52.0",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.251 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#52.1",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.126 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#52.2",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.231 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#52.4",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.355 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#52.5",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.124 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#52.6",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.14 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#52.8",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.047 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#52.9",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.367 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#52.10",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.124 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#52.12",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -2.167 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#52.13",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.055 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#52.14",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.069 x (live − recorded)"
-    },
-    {
-      "name": "projectionMatrix#62.0",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.134 x (live − recorded)"
-    },
-    {
-      "name": "projectionMatrix#62.5",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.214 x (live − recorded)"
-    },
-    {
-      "name": "projectionMatrix#62.9",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.08 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#62.0",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.251 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#62.1",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.126 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#62.2",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.231 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#62.4",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.355 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#62.5",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.124 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#62.6",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.14 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#62.8",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.047 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#62.9",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.367 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#62.10",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.124 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#62.12",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -2.167 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#62.13",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.055 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#62.14",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.069 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#62.0",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.251 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#62.1",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.126 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#62.2",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.231 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#62.3",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.355 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#62.4",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.124 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#62.5",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.14 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#62.6",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.047 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#62.7",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.367 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#62.8",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.124 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#62.0",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.251 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#62.1",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.126 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#62.2",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.231 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#62.4",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.355 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#62.5",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.124 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#62.6",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.14 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#62.8",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.047 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#62.9",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.367 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#62.10",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.124 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#62.12",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -2.167 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#62.13",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.055 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#62.14",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.069 x (live − recorded)"
-    },
-    {
-      "name": "projectionMatrix#63.0",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.134 x (live − recorded)"
-    },
-    {
-      "name": "projectionMatrix#63.5",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.214 x (live − recorded)"
-    },
-    {
-      "name": "projectionMatrix#63.9",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.08 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#63.4",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.257 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#63.3",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.257 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#63.4",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.257 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#62.2",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -1.964 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#62.6",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.609 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#62.8",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.878 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#62.2",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -1.964 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#62.5",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.609 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#62.6",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.878 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#62.2",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -1.964 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#62.6",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.609 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#62.8",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.878 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#50.5",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -2.294 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#50.12",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 24.496 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#50.4",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -2.294 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#50.5",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -2.294 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#50.12",
-      "program": 182,
-      "where": "program #182",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 24.496 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#60.5",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -2.294 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#60.12",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 24.496 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#60.4",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -2.294 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#60.5",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -2.294 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#60.12",
-      "program": 191,
-      "where": "program #191",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 24.496 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#61.5",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.003 x (live − recorded)"
-    },
-    {
-      "name": "modelViewMatrix#61.13",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.06 x (live − recorded)"
-    },
-    {
-      "name": "normalMatrix#61.4",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.003 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#61.5",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + -0.003 x (live − recorded)"
-    },
-    {
-      "name": "modelMatrix#61.13",
-      "program": 179,
-      "where": "program #179",
-      "source": "measured",
-      "detail": "pointer (x): value = recorded + 0.06 x (live − recorded)"
+      "program": 101,
+      "where": "program #101",
+      "source": "decoded",
+      "detail": "viewport (height): value = recorded + 1 x (live − recorded)"
     }
   ]
 }

@@ -25,12 +25,12 @@ npm run dev
 - ✔ `shaders/ShaderMaterial.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for u_time, u_sss, u_sssColor. ✔ 13 value(s) from the live trace. Drivers: ≈ guess: u_time ← a clock: +1 per second (seconds).
 - ✔ `shaders/ShaderMaterial2.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for u_time, u_sss, u_sssColor. ≈ u_blurredTextures come from another render pass on the site: wire your own render target. ✔ 13 value(s) from the live trace. Drivers: ≈ guess: u_time ← a clock: +1 per second (seconds).
 - ✔ `shaders/ShaderMaterial3.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for u_time, u_sss, u_sssColor. ≈ u_sceneTexture come from another render pass on the site: wire your own render target. ✔ 13 value(s) from the live trace. Drivers: ≈ guess: u_time ← a clock: +1 per second (seconds).
-- ✔ `shaders/ShaderMaterial4.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for u_position, u_quaternion, u_scale, u_domPivot, u_domPadding, u_colorBg. ✔ 5 value(s) from the live trace. Drivers: ≈ guess: u_time ← a clock: +1 per second (seconds); ≈ guess: u_resolution ← the viewport size.
+- ✔ `shaders/ShaderMaterial4.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for u_position, u_quaternion, u_scale, u_domXY, u_domPivot, u_domPadding. ✔ 5 value(s) from the live trace. Drivers: ≈ guess: u_time ← a clock: +1 per second (seconds); ≈ guess: u_resolution ← the viewport size.
 - ✔ `shaders/ShaderMaterial5.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for u_colorPaint, u_activeRatio. ✔ 8 value(s) from the live trace. Drivers: ≈ u_aspect ← the viewport aspect; ≈ guess: u_resolution ← the viewport size.
 - ✔ `shaders/BlackTunnelMaterial.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for u_time, u_loopLinearBlend, u_sunFactor, u_sunPosition, u_ambientColor, u_sunFadeColor. ✔ 1 value(s) from the live trace. Drivers: ≈ guess: u_time ← a clock: +1 per second (seconds).
 - ✔ `shaders/BlackTunnelMaterial2.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for u_time, u_loopLinearBlend, u_sunFactor, u_sunPosition, u_ambientColor, u_sunFadeColor. ✔ 1 value(s) from the live trace. Drivers: ≈ guess: u_time ← a clock: +1 per second (seconds).
 - ✔ `shaders/BlackTunnelMaterial3.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for u_time, u_loopLinearBlend, u_sunFactor, u_sunPosition, u_ambientColor, u_sunFadeColor. ✔ 1 value(s) from the live trace. Drivers: ≈ guess: u_time ← a clock: +1 per second (seconds).
-- ✔ `shaders/ShaderMaterial6.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for u_position, u_quaternion, u_scale, u_domXYFrom, u_domWHFrom, u_domPivot. ✔ 6 value(s) from the live trace. Drivers: ≈ guess: u_resolution ← the viewport size; ≈ guess: u_time ← a clock: +1 per second (seconds); ≈ guess: u_aspectScale ← the viewport aspect.
+- ✔ `shaders/ShaderMaterial6.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for u_position, u_quaternion, u_scale, u_domXYFrom, u_domWHFrom, u_domXY. ✔ 6 value(s) from the live trace. Drivers: ≈ guess: u_resolution ← the viewport size; ≈ guess: u_time ← a clock: +1 per second (seconds); ≈ guess: u_aspectScale ← the viewport aspect.
 - ✔ `shaders/WhiteTunnelMaterial.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for u_time, u_loopLinearBlend, u_frameOutRatio, u_faceLedLight, u_cardPosition, u_sunPosition. ✔ 1 value(s) from the live trace. Drivers: ≈ guess: u_time ← a clock: +1 per second (seconds).
 - ✔ `shaders/WhiteTunnelMaterial2.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (≈ plane stand-in geometry). ≈ Starting values guessed for u_time, u_loopLinearBlend, u_frameOutRatio, u_faceLedLight, u_cardPosition, u_sunPosition. ✔ 1 value(s) from the live trace. Drivers: ≈ guess: u_time ← a clock: +1 per second (seconds).
 - ✔ `shaders/RawShaderMaterial.js`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (full-screen quad). ≈ Starting values guessed for u_aspect. ✔ 5 value(s) from the live trace. Drivers: ≈ u_viewportResolution ← the viewport size; ≈ u_aspect ← the viewport aspect.
@@ -42,36 +42,36 @@ Two different things, scored separately. **(a) Capture replay**: the recorded ca
 
 | | canvas | page | in the kit |
 |---|---|---|---|
-| (a) capture replay | 99.6% | 99.9% | no (--own-assets): scored, then removed |
-| (b) editable rebuild (99.3% against (a)) | 98.9% | 99.7% | `rebuild/rebuild.js` + `public/rebuild/` (what the project runs) |
+| (a) capture replay | 99.1% | 99.9% | no (--own-assets): scored, then removed |
+| (b) editable rebuild (98.1% against (a)) | 97.2% | 99.4% | `rebuild/rebuild.js` + `public/rebuild/` (what the project runs) |
 
-- ✔ (b) `public/rebuild/pipeline.json`: 162 draws in the site's order as 14 RawShaderMaterials (GLSL in `public/rebuild/shaders/`), 4 camera(s), 18 render targets, 0 raw WebGL step(s). three.js reproduces the site's matrices from the camera and model matrix on 92 draw(s).
-- recorded in (b): 0.0 MB of vertex/index buffers and 2.9 MB of texture pixels and simulation start state; --own-assets: images are coarse colour grids and large meshes are stand-ins, 92 mesh(es) are stand-ins (92 coarse shapes, 0 boxes); their bytes are not in the kit. See `rebuild.md`.
-- timeline: none, the kit holds the recorded frame (trace 40.2 s); left out: u_vel, u_blueNoiseCoordOffset on 6 programs (try --trace-ms 180000)
-- matrix time tape: 51 channel(s) (0 measured, 51 captured) play 0 s past the recorded moment; left out: modelMatrix (the trace's samples jump between matrices)
-- per-draw time tape: none: uniforms a site sets once per draw are held at the scored frame (no recorded draw came near a measured value: u_delta, u_selfPositionRadius, u_selfRotation, u_nearPositionRadiusList, u_nearColorList, u_nearTransparencyLumaList, u_color)
+- ✔ (b) `public/rebuild/pipeline.json`: 170 draws in the site's order as 14 RawShaderMaterials (GLSL in `public/rebuild/shaders/`), 4 camera(s), 18 render targets, 0 raw WebGL step(s). three.js reproduces the site's matrices from the camera and model matrix on 100 draw(s).
+- recorded in (b): 0.0 MB of vertex/index buffers and 2.9 MB of texture pixels and simulation start state; --own-assets: images are coarse colour grids and large meshes are stand-ins, 100 mesh(es) are stand-ins (100 coarse shapes, 0 boxes); their bytes are not in the kit. See `rebuild.md`.
+- timeline: none, the kit holds the recorded frame (trace 173.1 s); left out: u_blueNoiseCoordOffset on 5 programs (try --trace-ms 240000)
+- matrix time tape: 56 channel(s) (5 measured, 51 captured) play 74.2 s past the recorded moment; left out: modelMatrix (the trace's samples jump between matrices)
+- per-draw time tape: 4 uniform(s) on 3 program(s), 25 draws each with its own measured series (vec4), play 74.3 s past the recorded moment; left out: u_delta, u_nearPositionRadiusList, u_nearColorList, u_nearTransparencyLumaList, u_color, u_selfRotation, u_nearRotationList, u_selfPositionRadius
 - ✔ `report/motion.md` + `kit/motion.json`: every uniform, matrix and channel the kit moves or **holds**, by name and with its source (captured / measured / decoded / glue), so nothing pinned is hidden.
 
 ✔ DEA recorded 2 consecutive frames of the site's WebGL right before the reference screenshot: every call with its arguments, and every buffer, texture, shader program and render target as it was when the frames began (read back from the GPU). 3.4 MB in `public/replay/`.
 
-- ✔ `replay/replay.js` runs exactly those calls with the site's own GLSL, geometry and textures: 76 passes, 162 draws, 14 programs. Passes seen (≈ roles read from the facts): simulation step (feedback: reads its previous result), downsample, full-screen pass, meshes, SMAA anti-aliasing.
+- ✔ `replay/replay.js` runs exactly those calls with the site's own GLSL, geometry and textures: 76 passes, 170 draws, 14 programs. Passes seen (≈ roles read from the facts): simulation step (feedback: reads its previous result), downsample, full-screen pass, meshes, SMAA anti-aliasing.
 - ✔ `render-graph.md`: every pass in order, its target, programs, draws, the textures it reads, blend and depth.
 - ≈ Clock uniforms (a value named like time that grew between the frames) advance with real time; everything else replays as recorded, frame after frame. `replay.setUniform(program, name, value)` overrides a value, `replay.setPassEnabled(i, false)` switches a pass off.
-- (a) alone: canvas 99.6%, page 99.9%. The project does not run it: it is the reference.
-- ✔ `public/scene/scene.glb` + `scene/scene.js`: 26 mesh(es) read back from the GPU buffers with their model matrices and the camera (from the view and projection uniforms); see `scene/scene.md`. Rendered with a plain material it scores canvas 18.1%: the placement is the site's, the look is in the replay.
+- (a) alone: canvas 99.1%, page 99.9%. The project does not run it: it is the reference.
+- ✔ `public/scene/scene.glb` + `scene/scene.js`: 26 mesh(es) read back from the GPU buffers with their model matrices and the camera (from the view and projection uniforms); see `scene/scene.md`. Rendered with a plain material it scores canvas 16.3%: the placement is the site's, the look is in the replay.
 - ≈ --own-assets: 3 uploaded texture(s) in the replay are an 32×32 grid of their own average colours at the same size (tones, no detail); 1 lookup table(s) (colour LUTs, ramps, tiny data textures: the site's code tables, not artwork) are kept as recorded; render targets and geometry are the frames' own.
 
 ## How close the rebuild is
 
 DEA rendered `preview/index.html` and compared it with the original first screen after its intro (`preview/original.png` vs `preview/final.png`, side by side in `preview/side-by-side.png`). The score is 0.3 colour + 0.35 brightness layout + 0.35 edges, at 96×60.
 
-- Start: 19.6% similar
-- After DEA's own analysis (palette, screen colour, each shader, opacity): 99.7%
-- After research and retry: 99.7% (already 99.7% similar (target 92%))
-- Final parts: colour 99.5%, brightness layout 99.9%, edges 99.7%
-- **Canvas only** (the WebGL picture alone, the site's text hidden; 0.6 × SSIM at three scales + 0.2 × edges + 0.2 × tones): 14.3% at the start → 98.9%; canvas 98.9% (SSIM 98.8%, edges 99.6%, tones 98.7%, 6% hidden under text)
+- Start: 20.3% similar
+- After DEA's own analysis (palette, screen colour, each shader, opacity): 99.4%
+- After research and retry: 99.4% (already 99.4% similar (target 92%))
+- Final parts: colour 99.3%, brightness layout 99.8%, edges 99%
+- **Canvas only** (the WebGL picture alone, the site's text hidden; 0.6 × SSIM at three scales + 0.2 × edges + 0.2 × tones): 16.3% at the start → 97.2%; canvas 97.2% (SSIM 96.4%, edges 98.7%, tones 98.1%, 3.3% hidden under text)
 - Kept parameters: background #ffffff, text #000000, font Aeonik, size 50, program __rebuild, opacity 1
-- Page environment: DEA answered 8 CPU cores and 8 GB (navigator.hardwareConcurrency, deviceMemory); the page lost 1 WebGL context(s) (first at 172 s, 1440x900 canvas).
+- Page environment: DEA answered 8 CPU cores and 8 GB (navigator.hardwareConcurrency, deviceMemory).
 
 The page score compares colour layout, not text or motion: a high score means the first screen reads the same, not that the code is identical. The canvas score looks only at the 3D picture, so text and colour cannot carry it: read it to judge the effect itself.
 
@@ -132,7 +132,7 @@ What DEA could not fully decode yet, what it knows anyway, its best reconstructi
 
 - design run: 20261203-002246-lusion-co-ff342267
 - motion run: skipped (quick mode)
-- reused from the cache (not observed again in this run): reference + capture (2026-12-03T04:23:53.341Z), design (2026-12-03T00:25:50.052Z), assets (2026-12-03T00:20:35.590Z), trace (2026-12-03T00:21:25.197Z)
+- reused from the cache (not observed again in this run): reference + capture (2026-12-03T14:16:06.164Z)
 - assets run: 20261203-001852-lusion-co-56f4f24f
-- live trace run: 20261203-002035-lusion-co-424fb325
+- live trace run: 20261202-141221-lusion-co-c744a9b3
 

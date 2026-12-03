@@ -71,6 +71,28 @@ export function betterFrame(cand: { score: number; flat: boolean }, best: { scor
   return cand.score > best.score;
 }
 
+/**
+ * Round 86: a page that is still building its picture is not settled. igloo.inc draws its intro for ~165 s on a machine without
+ * a GPU (the igloo assembling, the camera pulling out, the snow island materialising) and the watch was ending at ~87 s on the
+ * frame with the most detail — the middle of the intro — so the kit held a half-built scene and never reached the outside world.
+ */
+export const INTRO_CAP_FULL_MS = 240_000;
+export const INTRO_CAP_QUICK_MS = 90_000;
+/** the picture must move by this much (mean luma change of the 96×60 thumbnail, 0-255) between two reads to count as moving:
+ * film grain and a shimmering constellation sit under it, an intro's dissolve, camera move and reveal sit far above it */
+export const MOVE_STEP = 4;
+/** how long after the picture stops moving the watch waits for the next scene (igloo.inc holds its last intro frame for ~10 s,
+ * then the homepage — 30 more programs, 49 more textures — replaces it) */
+export const SCENE_HANDOFF_MS = 20_000;
+
+/** mean absolute luma change between two thumbnails (0-255); a size mismatch is "moved" (the page re-laid out) */
+export function pictureMoved(a: ArrayLike<number> | null, b: ArrayLike<number> | null): boolean {
+  if (!a || !b || a.length !== b.length || !a.length) return true;
+  let s = 0;
+  for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]);
+  return s / a.length >= MOVE_STEP;
+}
+
 export interface WatchState {
   /** ms since the watch started */
   elapsed: number;
@@ -88,6 +110,14 @@ export interface WatchState {
   changedAge: number;
   /** quick mode (1 recorded frame) */
   quick: boolean;
+  /** Round 86: the picture moved by more than MOVE_STEP since the previous read (an intro still building) */
+  moving?: boolean;
+  /** Round 86: ms since the picture last moved by more than MOVE_STEP */
+  stillAge?: number;
+  /** Round 86: the picture has moved at some point during this watch */
+  movedEver?: boolean;
+  /** Round 86: the longest a running picture may hold the watch (absent: the rule is off) */
+  introCap?: number;
 }
 
 /** keep watching for a better reference frame? */
@@ -97,6 +127,12 @@ export function keepWatching(s: WatchState): boolean {
   // Round 30: a visible loader over a flat kept frame holds the watch to the long cap even when its counter pauses (a --no-replay
   // run on jehaduddin.vercel.app stopped at 96 s on the flat loader; the next one reached the hero at 163 s)
   if (s.loader && s.bestFlat && s.elapsed < s.longCap) return true;
+  // Round 86: a page that is still drawing (an intro, a scene assembling, a camera pulling out) is not settled just because
+  // nothing more detailed came along. Hold while the picture moves, and through one scene handoff once it stops.
+  if (s.introCap != null && s.elapsed < s.introCap) {
+    if (s.moving) return true;
+    if (s.movedEver && (s.stillAge ?? Number.POSITIVE_INFINITY) < SCENE_HANDOFF_MS) return true;
+  }
   // a flat best frame (a loader without a counter, a canvas not drawn yet) buys a bounded extra wait while frames still change
   const extra = s.quick ? FLAT_EXTRA_QUICK_MS : FLAT_EXTRA_FULL_MS;
   // a visible loader is still working even when its picture holds still (a stuck counter), so only stillness without one stops

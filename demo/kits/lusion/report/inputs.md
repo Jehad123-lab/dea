@@ -4,7 +4,7 @@ What the rebuilt page runs on, read from https://lusion.co (a --quick run): the 
 clock, the viewport and the live DOM rectangles, and every uniform that moved while DEA watched. Written by DEA; each
 number says where it came from — **measured** on the site, **read** from a uniform name, or **glue** (DEA's own wiring).
 
-- target: `react` · 2026-12-03T13:51:19.659Z
+- target: `react` · 2026-12-03T14:24:15.250Z
 - scroll pane: native document scroll (the default)
 - all five inputs are read in one place, `runtime/bus.ts`, which every kit ships byte for byte (three, react, next)
 
@@ -12,18 +12,18 @@ number says where it came from — **measured** on the site, **read** from a uni
 
 | input | uniforms | source | evidence |
 |---|---|---|---|
-| pointer | `modelViewMatrix#6`, `modelViewMatrix#13`, `modelViewMatrix#14`, `modelViewMatrix#16`, `modelViewMatrix#22`, `modelViewMatrix#38`, `normalMatrix#38`, `modelMatrix#38` | **measured** | 215 uniform components followed it at |r| ≥ 0.9, eased per frame |
+| pointer | – | – | the pointer across the viewport, 0..1 from the left and the top |
 | scroll | – | – | the page scroll in px, and the same in wheel px (× the measured ratio) for the recorded scroll tape |
 | time | 0 clock uniforms | **measured** | `performance.now()` through the bus: a uniform whose value grew between the recorded frames |
-| viewport | `u_delta`, `u_blurredTextureSizes[0]`, `u_paintTexelSize`, `u_clipScale`, `u_clipOffset`, `u_viewportResolution`, `u_domXY`, `u_domWH` | **measured** | 26 uniform components followed it at |r| ≥ 0.9 |
+| viewport | ≈`u_viewportResolution` | **read** from the name | the probe did not move it: its name says what it is (Inferred) |
 | DOM boxes | u_domXY / u_domWH on 1 quad | **measured** | each recorded rectangle matched an element at the recorded moment (see below) |
 
-_≈ marks an input read from a uniform's name (Inferred); unmarked rows were measured. 241 input components in all._
+_≈ marks an input read from a uniform's name (Inferred); unmarked rows were measured. 2 input components in all._
 
 ## Scroll
 
 - no scroll tape was recorded for this run: the scroll uniforms follow the fitted line, and the scene does not change with the scroll stop by stop.
-- **measured**: the probe read `wheel`, 0.215 px of page per px of wheel, a 900 px page — 0.215 px of page per px of wheel
+- **measured**: the probe read `wheel`, 127.18 px of page per px of wheel, a 900 px page — 127.18 px of page per px of wheel
 - the kit's pane: native (default) — the document scrolls itself, so the keyboard, anchors, find-in-page and the browser's momentum all work.
 
 ## DOM boxes (Ufx)
@@ -32,137 +32,50 @@ _≈ marks an input read from a uniform's name (Inferred); unmarked rows were me
 
 | element | selector | recorded rectangle (left, top, w × h) | IoU | runtime |
 |---|---|---|---|---|
-| `div#home-hero-visual-container` | `#home-hero-visual-container` | 72, 198, 1296, 651 | 1.00 | live: `getBoundingClientRect()` through the bus, on scroll and on resize |
+| `div#home-hero-visual-container` | `#home-hero-visual-container` | 72, 199, 1296, 651 | 1.00 | live: `getBoundingClientRect()` through the bus, on scroll and on resize |
 
 IoU is intersection over union of the recorded rectangle and the element's own at the recorded moment; 1 is the same box.
 
 ## Every uniform that moved
 
-**measured**: the input probe moved the pointer, scrolled and resized the page for 82 animation frames
-(pointer ✔, scroll ✔, resize ✔).
+**measured, coarser**: the input probe did not run in this run (a --quick run without `--input-probe`; a full run always
+takes it). The table is the live trace's own series, correlated with the pointer, scroll, viewport and clock samples it
+recorded beside them. The best |r| is there for every uniform that moved, including those under 0.9.
 
-- the page drew in **4605 ms a frame** at 1440x900, so the pointer swept in a 720x450 window (a pointer position is a share of the window, so the fit is the same one); the sweep was sent from inside the page, one step per animation frame.
-Every uniform that moved is listed, including the ones under the |r| ≥ 0.9 bar, with the best |r| any easing reached.
-
-| program | uniform | component | moved by | best \|r\| | against | easing | in the kit |
-|---|---|---|---|---|---|---|---|
-| 14 | `u_drawTo` | 1 | 84.624444 | 0.946 | pointer y | 0.5 | **pointer** |
-| 14 | `u_drawFrom` | 1 | 84.624444 | 0.936 | pointer y | 0.3 | **pointer** |
-| 13 | `u_delta` | 1 | 0.026786 | 0.931 | viewport width | 1 | **viewport** |
-| 99 | `u_blurredTextureSizes[0]` | 0 | 360 | 0.931 | viewport width | 1 | **viewport** |
-| 99 | `u_blurredTextureSizes[0]` | 1 | 225 | 0.931 | viewport width | 1 | **viewport** |
-| 99 | `u_blurredTextureSizes[0]` | 2 | 180 | 0.931 | viewport width | 1 | **viewport** |
-| 99 | `u_blurredTextureSizes[0]` | 3 | 113 | 0.931 | viewport width | 1 | **viewport** |
-| 14 | `u_paintTexelSize` | 0 | 0.002778 | 0.931 | viewport width | 1 | **viewport** |
-| 14 | `u_paintTexelSize` | 1 | 0.004484 | 0.931 | viewport width | 1 | **viewport** |
-| 82 | `u_clipScale` | 0 | 0.031944 | 0.931 | viewport width | 1 | **viewport** |
-| 82 | `u_clipScale` | 1 | 0.420347 | 0.931 | viewport width | 1 | **viewport** |
-| 82 | `u_clipOffset` | 0 | 0.000694 | 0.931 | viewport width | 1 | **viewport** |
-| 82 | `u_clipOffset` | 1 | 0.101285 | 0.931 | viewport width | 1 | **viewport** |
-| 101 | `u_viewportResolution` | 0 | 720 | 0.931 | viewport width | 1 | **viewport** |
-| 101 | `u_viewportResolution` | 1 | 450 | 0.931 | viewport width | 1 | **viewport** |
-| 101 | `u_domXY` | 0 | 47 | 0.931 | viewport width | 1 | **viewport** |
-| 101 | `u_domXY` | 1 | 40.765625 | 0.931 | viewport width | 1 | **viewport** |
-| 101 | `u_domWH` | 0 | 626 | 0.931 | viewport width | 1 | **viewport** |
-| 101 | `u_domWH` | 1 | 515.765625 | 0.931 | viewport width | 1 | **viewport** |
-| 101 | `u_globalRadius` | 0 | 10 | 0.931 | viewport width | 1 | **viewport** |
-| 103 | `u_screenPaintTexelSize` | 0 | 0.002778 | 0.931 | viewport width | 1 | **viewport** |
-| 103 | `u_screenPaintTexelSize` | 1 | 0.004484 | 0.931 | viewport width | 1 | **viewport** |
-| 107 | `u_texelSize` | 0 | 0.000694 | 0.931 | viewport width | 1 | **viewport** |
-| 107 | `u_texelSize` | 1 | 0.001111 | 0.931 | viewport width | 1 | **viewport** |
-| 109 | `u_texelSize` | 0 | 0.000694 | 0.931 | viewport width | 1 | **viewport** |
-| 109 | `u_texelSize` | 1 | 0.001111 | 0.931 | viewport width | 1 | **viewport** |
-| 112 | `u_texelSize` | 0 | 0.000694 | 0.931 | viewport width | 1 | **viewport** |
-| 112 | `u_texelSize` | 1 | 0.001111 | 0.931 | viewport width | 1 | **viewport** |
-| 14 | `u_vel` | 1 | 3.377407 | 0.876 | pointer-velocity y | 0.07 | no |
-| 90 | `u_color` | 0 | 0.317647 | 0.842 | pointer x | 0.5 | no |
-| 90 | `u_color` | 1 | 0.282353 | 0.842 | pointer x | 0.5 | no |
-| 90 | `u_color` | 2 | 0.058824 | 0.842 | pointer x | 0.5 | no |
-| 99 | `u_color` | 0 | 0.317647 | 0.842 | pointer x | 0.5 | no |
-| 99 | `u_color` | 1 | 0.282353 | 0.842 | pointer x | 0.5 | no |
-| 99 | `u_color` | 2 | 0.058824 | 0.842 | pointer x | 0.5 | no |
-| 90 | `u_selfRotation` | 2 | 0.82027 | 0.833 | pointer x | 0.5 | no |
-| 99 | `u_selfRotation` | 2 | 0.82027 | 0.833 | pointer x | 0.5 | no |
-| 90 | `u_selfPositionRadius` | 0 | 5.265852 | 0.828 | pointer x | 0.5 | no |
-| 99 | `u_selfPositionRadius` | 0 | 5.265852 | 0.828 | pointer x | 0.5 | no |
-| 90 | `u_selfRotation` | 1 | 1.539215 | 0.804 | pointer x | 0.5 | no |
-| 99 | `u_selfRotation` | 1 | 1.539215 | 0.804 | pointer x | 0.5 | no |
-| 14 | `u_drawTo` | 0 | 108 | 0.767 | pointer-velocity x | 0.3 | no |
-| 90 | `u_nearPositionRadiusList[0]` | 0 | 6.066268 | 0.720 | pointer x | 0.5 | no |
-| 99 | `u_nearPositionRadiusList[0]` | 0 | 6.066268 | 0.720 | pointer x | 0.5 | no |
-| 90 | `u_selfPositionRadius` | 1 | 1.531948 | 0.707 | pointer x | 0.5 | no |
-| 99 | `u_selfPositionRadius` | 1 | 1.531948 | 0.707 | pointer x | 0.5 | no |
-| 87 | `u_selfRotation` | 3 | 1.756872 | 0.699 | pointer x | 0.5 | no |
-| 90 | `u_selfRotation` | 3 | 1.314171 | 0.699 | pointer x | 0.5 | no |
-| 99 | `u_selfRotation` | 3 | 1.314171 | 0.699 | pointer x | 0.5 | no |
-| 14 | `u_vel` | 0 | 4.621938 | 0.667 | pointer-velocity x | 0.5 | no |
-| 90 | `u_nearRotationList[0]` | 0 | 1.422057 | 0.667 | viewport width | 1 | no |
-| 99 | `u_nearRotationList[0]` | 0 | 1.422057 | 0.667 | viewport width | 1 | no |
-| 90 | `u_selfPositionRadius` | 2 | 0.795279 | 0.660 | pointer x | 0.5 | no |
-| 99 | `u_selfPositionRadius` | 2 | 0.795279 | 0.660 | pointer x | 0.5 | no |
-| 87 | `u_nearTransparencyLumaList[0]` | 2 | 1 | 0.624 | viewport width | 1 | no |
-| 87 | `u_selfPositionRadius` | 0 | 5.952694 | 0.613 | pointer x | 1 | no |
-| 87 | `u_selfRotation` | 2 | 0.659249 | 0.597 | pointer-velocity x | 0.05 | no |
-| 87 | `u_nearPositionRadiusList[0]` | 0 | 7.104265 | 0.589 | pointer x | 1 | no |
-| 87 | `u_selfRotation` | 0 | 1.093601 | 0.571 | pointer x | 0.5 | no |
-| 90 | `u_nearPositionRadiusList[0]` | 1 | 4.177949 | 0.551 | pointer y | 0.05 | no |
-| 99 | `u_nearPositionRadiusList[0]` | 1 | 4.177949 | 0.551 | pointer y | 0.05 | no |
-| 87 | `u_selfRotation` | 1 | 0.587123 | 0.522 | pointer y | 0.14 | no |
-| 87 | `u_selfPositionRadius` | 2 | 1.268102 | 0.512 | pointer x | 0.5 | no |
-| 82 | `u_blueNoiseCoordOffset` | 0 | 0.988366 | 0.500 | pointer x | 1 | no |
-| 87 | `u_blueNoiseCoordOffset` | 0 | 0.988366 | 0.500 | pointer x | 1 | no |
-| 90 | `u_blueNoiseCoordOffset` | 0 | 0.988366 | 0.500 | pointer x | 1 | no |
-| 99 | `u_blueNoiseCoordOffset` | 0 | 0.988366 | 0.500 | pointer x | 1 | no |
-| 103 | `u_blueNoiseCoordOffset` | 0 | 0.988366 | 0.500 | pointer x | 1 | no |
-| 87 | `u_color` | 1 | 0.933333 | 0.465 | pointer x | 0.3 | no |
-| 87 | `u_color` | 0 | 0.976471 | 0.462 | pointer x | 0.3 | no |
-| 90 | `u_nearRotationList[0]` | 2 | 1.270178 | 0.435 | pointer x | 0.5 | no |
-| 99 | `u_nearRotationList[0]` | 2 | 1.270178 | 0.435 | pointer x | 0.5 | no |
-| 14 | `u_drawFrom` | 0 | 108 | 0.413 | pointer-velocity x | 0.14 | no |
-| 87 | `u_color` | 2 | 0.933333 | 0.393 | pointer x | 0.3 | no |
-| 90 | `u_nearTransparencyLumaList[0]` | 3 | 0.933333 | 0.392 | pointer x | 0.5 | no |
-| 99 | `u_nearTransparencyLumaList[0]` | 3 | 0.933333 | 0.392 | pointer x | 0.5 | no |
-| 87 | `u_nearRotationList[0]` | 2 | 1.690356 | 0.379 | pointer-velocity x | 0.2 | no |
-| 90 | `u_nearColorList[0]` | 3 | 0.976471 | 0.378 | pointer x | 0.5 | no |
-| 99 | `u_nearColorList[0]` | 3 | 0.976471 | 0.378 | pointer x | 0.5 | no |
-| 87 | `u_nearTransparencyLumaList[0]` | 0 | 1 | 0.368 | pointer y | 0.3 | no |
-| 87 | `u_nearColorList[0]` | 2 | 0.933333 | 0.365 | pointer-velocity y | 1 | no |
-| 87 | `u_nearRotationList[0]` | 0 | 1.163955 | 0.348 | pointer-velocity y | 1 | no |
-| 87 | `u_nearTransparencyLumaList[0]` | 1 | 0.933333 | 0.340 | pointer-velocity y | 1 | no |
-| 87 | `u_nearColorList[0]` | 0 | 0.976471 | 0.332 | pointer y | 0.2 | no |
-| 87 | `u_nearColorList[0]` | 1 | 0.933333 | 0.328 | pointer-velocity y | 1 | no |
-| 87 | `cameraPosition` | 2 | 21.16591 | 0.327 | pointer x | 0.5 | no |
-| 90 | `cameraPosition` | 2 | 21.16591 | 0.327 | pointer x | 0.5 | no |
-| 99 | `cameraPosition` | 2 | 21.16591 | 0.327 | pointer x | 0.5 | no |
-| 87 | `u_roughness` | 0 | 0.7 | 0.305 | pointer y | 1 | no |
-| 87 | `u_nearPositionRadiusList[0]` | 2 | 4.960356 | 0.300 | pointer-velocity y | 1 | no |
-| 87 | `u_nearRotationList[0]` | 3 | 1.613225 | 0.300 | pointer-velocity x | 0.5 | no |
-| 90 | `u_selfRotation` | 0 | 0.924841 | 0.294 | pointer x | 0.5 | no |
-| 99 | `u_selfRotation` | 0 | 0.924841 | 0.294 | pointer x | 0.5 | no |
-| 87 | `u_nearColorList[0]` | 3 | 0.976471 | 0.262 | pointer-velocity x | 1 | no |
-| 87 | `u_nearTransparencyLumaList[0]` | 3 | 0.933333 | 0.259 | pointer-velocity x | 1 | no |
-| 90 | `u_nearPositionRadiusList[0]` | 2 | 2.626507 | 0.251 | scroll | 1 | no |
-| 99 | `u_nearPositionRadiusList[0]` | 2 | 2.626507 | 0.251 | scroll | 1 | no |
-| 82 | `u_blueNoiseCoordOffset` | 1 | 0.940613 | 0.230 | scroll | 1 | no |
-| 87 | `u_blueNoiseCoordOffset` | 1 | 0.940613 | 0.230 | scroll | 1 | no |
-| 90 | `u_nearRotationList[0]` | 3 | 1.777934 | 0.230 | pointer x | 1 | no |
-| 90 | `u_blueNoiseCoordOffset` | 1 | 0.940613 | 0.230 | scroll | 1 | no |
-| 99 | `u_nearRotationList[0]` | 3 | 1.777934 | 0.230 | pointer x | 1 | no |
-| 99 | `u_blueNoiseCoordOffset` | 1 | 0.940613 | 0.230 | scroll | 1 | no |
-| 103 | `u_blueNoiseCoordOffset` | 1 | 0.940613 | 0.230 | scroll | 1 | no |
-| 87 | `u_nearRotationList[0]` | 1 | 1.844926 | 0.229 | pointer-velocity y | 1 | no |
-| 87 | `u_nearPositionRadiusList[0]` | 1 | 5.025537 | 0.213 | pointer-velocity x | 1 | no |
-| 87 | `u_selfPositionRadius` | 1 | 6.281669 | 0.188 | pointer y | 0.3 | no |
-| 90 | `u_nearRotationList[0]` | 1 | 0.900748 | 0.126 | pointer-velocity y | 0.14 | no |
-| 99 | `u_nearRotationList[0]` | 1 | 0.900748 | 0.126 | pointer-velocity y | 0.14 | no |
-| 90 | `u_nearColorList[0]` | 0 | 0.976471 | 0.111 | scroll | 1 | no |
-| 90 | `u_nearColorList[0]` | 1 | 0.933333 | 0.111 | scroll | 1 | no |
-| 90 | `u_nearTransparencyLumaList[0]` | 1 | 0.933333 | 0.111 | scroll | 1 | no |
-| 99 | `u_nearColorList[0]` | 0 | 0.976471 | 0.111 | scroll | 1 | no |
-| 99 | `u_nearColorList[0]` | 1 | 0.933333 | 0.111 | scroll | 1 | no |
-| 99 | `u_nearTransparencyLumaList[0]` | 1 | 0.933333 | 0.111 | scroll | 1 | no |
-| 90 | `u_nearColorList[0]` | 2 | 0.933333 | 0.106 | scroll | 1 | no |
-| 99 | `u_nearColorList[0]` | 2 | 0.933333 | 0.106 | scroll | 1 | no |
+| program | uniform | moved by | best \|r\| | against | easing | in the kit |
+|---|---|---|---|---|---|---|
+| ShaderMaterial | `u_mixRatio` | 0.009 | 0.995 | time | 0.2 | no |
+| ShaderMaterial | `u_showRatio` | 0.004 | 0.995 | time | 0.2 | no |
+| ShaderMaterial | `u_selfRotation` | 0.363 | 0.960 | time | 0.05 | no |
+| ShaderMaterial | `modelViewMatrix` | 1.785 | 0.773 | time | 1 | no |
+| ShaderMaterial | `modelViewMatrix` | 1.09 | 0.755 | time | 1 | no |
+| ShaderMaterial | `normalMatrix` | 1.09 | 0.755 | time | 1 | no |
+| ShaderMaterial | `modelMatrix` | 1.09 | 0.755 | time | 1 | no |
+| ShaderMaterial | `projectionMatrix` | 7.042 | 0.753 | time | 1 | no |
+| RawShaderMaterial | `u_drawFrom` | 216 | 0.716 | time | 0.05 | no |
+| RawShaderMaterial | `u_drawTo` | 216 | 0.712 | time | 0.05 | no |
+| ShaderMaterial | `modelViewMatrix` | 1.452 | 0.626 | time | 0.05 | no |
+| ShaderMaterial | `normalMatrix` | 1.452 | 0.626 | time | 0.05 | no |
+| ShaderMaterial | `modelMatrix` | 1.452 | 0.626 | time | 0.05 | no |
+| ShaderMaterial | `u_color` | 0.318 | 0.555 | time | 1 | no |
+| RawShaderMaterial | `u_delta` | 0.009 | 0.525 | time | 1 | no |
+| ShaderMaterial | `u_nearPositionRadiusList` | 4.718 | 0.504 | time | 0.05 | no |
+| ShaderMaterial | `u_nearTransparencyLumaList` | 1 | 0.472 | time | 1 | no |
+| ShaderMaterial | `u_color` | 0.976 | 0.361 | time | 0.05 | no |
+| ShaderMaterial | `u_selfRotation` | 1.17 | 0.357 | time | 0.05 | no |
+| ShaderMaterial | `u_nearColorList` | 0.976 | 0.248 | time | 1 | no |
+| ShaderMaterial | `u_nearRotationList` | 1.072 | 0.246 | time | 0.2 | no |
+| ShaderMaterial | `modelViewMatrix` | 0.866 | 0.213 | time | 0.05 | no |
+| ShaderMaterial | `u_nearRotationList` | 1.43 | 0.171 | time | 0.05 | no |
+| ShaderMaterial | `u_nearPositionRadiusList` | 10.135 | 0.143 | time | 0.05 | no |
+| RawShaderMaterial | `u_vel` | 10.944 | 0.132 | time | 0.2 | no |
+| ShaderMaterial | `u_selfPositionRadius` | 5.324 | 0.132 | time | 1 | no |
+| ShaderMaterial | `u_selfPositionRadius` | 9.674 | 0.093 | time | 1 | no |
+| ShaderMaterial | `u_nearColorList` | 0.976 | 0.085 | time | 0.05 | no |
+| ShaderMaterial | `u_roughness` | 0.7 | 0.061 | time | 0.05 | no |
+| ShaderMaterial | `u_blueNoiseCoordOffset` | 0.931 | 0.023 | time | 1 | no |
+| RawShaderMaterial | `u_blueNoiseCoordOffset` | 0.931 | 0.023 | time | 1 | no |
+| ShaderMaterial | `u_nearTransparencyLumaList` | 1 | 0.002 | time | 0.2 | no |
 
 ## How the kit reads them
 
