@@ -129,7 +129,8 @@ const doc: CaptureDoc = {
   contexts: 1,
 };
 
-const build = (extra: Parameters<typeof rebuildPipeline>[2] = {}) => {
+type BuildOpts = Omit<NonNullable<Parameters<typeof rebuildPipeline>[2]>, 'data'>;
+const build = (extra: BuildOpts = {}) => {
   const d = structuredClone(doc);
   d.graph = buildGraph(d, BIN);
   return rebuildPipeline(d, new Uint8Array(BIN), { data: 'data.bin', ownAssets: true, ...extra });
