@@ -73,6 +73,15 @@ for (const d of demos) {
     mkdirSync(join(out, d.slug, 'preview'), { recursive: true });
     for (const f of readdirSync(join(dir, 'preview'))) if (f.endsWith('.png')) cpSync(join(dir, 'preview', f), join(out, d.slug, 'preview', f));
   }
+  // Round 86: the demo chrome, and nothing else. No orbit/zoom control and no camera hijack: the kit answers the site's own
+  // pointer, hover and scroll. The page also blocks text selection where the real sites do (measured on lusion.co and
+  // igloo.inc: user-select none on their hero text), so a drag does not paint the headline blue like a document would.
+  const page = join(out, d.slug, 'index.html');
+  if (existsSync(page)) {
+    const chrome = `<style>html,body{user-select:none;-webkit-user-select:none}</style><a href="/" style="position:fixed;left:16px;bottom:16px;z-index:2147483001;display:inline-block;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.72);backdrop-filter:blur(8px);color:#111;font:500 12px/1.2 Inter,system-ui,sans-serif;letter-spacing:.01em;text-decoration:none;opacity:.75" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='.75'">← All demos</a>`;
+    const html = readFileSync(page, 'utf8');
+    writeFileSync(page, html.includes('</body>') ? html.replace('</body>', `${chrome}\n</body>`) : html + chrome);
+  }
   built.add(d.slug);
 }
 

@@ -3,7 +3,17 @@ import { createServer, type Server } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import type { Browser, Page } from 'playwright';
 import { NAME_SHIM } from '../browser/init.ts';
-import { GL_ON_SCREEN, installObservers, LOADER_HIDE, LOADER_PROGRESS, LOADER_UNHIDE, LOADER_VISIBLE, LOADER_WHY } from '../browser/open.ts';
+import {
+  GL_ON_SCREEN,
+  installObservers,
+  LOADER_HIDE,
+  LOADER_PROGRESS,
+  LOADER_UNHIDE,
+  LOADER_VISIBLE,
+  LOADER_WHY,
+  PRELOADER_READ,
+  type PreloaderInfo,
+} from '../browser/open.ts';
 import { alignToReference, type PhaseInfo, phaseInfo } from '../browser/phase.ts';
 import { thumbOfImage } from '../browser/settle.ts';
 import { assertNotBotWall } from '../browser/wall.ts';
@@ -30,8 +40,11 @@ import {
   type FrameStats,
   frameChanged,
   frameStats,
+  INTRO_CAP_FULL_MS,
+  INTRO_CAP_QUICK_MS,
   isFlat,
   keepWatching,
+  pictureMoved,
   postLoaderGlWait,
   QUICK_LOADER_CAP_MS,
   shouldPeel,
@@ -440,6 +453,9 @@ export interface LayoutBox {
   textTransform: string;
   textAlign: string;
   opacity: number;
+  /** Round 86: the page's own `user-select` and `cursor` on this element (as real lusion.co blocks selecting its hero text) */
+  sel?: string;
+  cur?: string;
 }
 
 /** Read the visible text blocks of the first screen (or of one section), each with its box and computed type. */
@@ -555,7 +571,8 @@ export const LAYOUT_READ = (section: string | null, o: LayoutReadOptions = {}) =
         if (op >= 0.05)
           out.push({ __el: el, ...fxOf(el), k: keyOf(el), zp: zpath(el), o: docOrder.get(el) ?? 0, tag: el.tagName.toLowerCase(), text: (el.innerText || own).trim().slice(0, 200), rich: el.children.length ? runs(el, 0).trim().slice(0, 1200) : '', deco: cs.textDecorationLine !== 'none' ? cs.textDecorationLine : '', fstyle: cs.fontStyle, x: gx, y: gy, w: gw, h: gh, ...(rot ? { rot } : {}), ...(cs.writingMode && cs.writingMode !== 'horizontal-tb' ? { wm: cs.writingMode } : {}),
             fontFamily: cs.fontFamily, fontSize: parseFloat(cs.fontSize), fontWeight: cs.fontWeight, letterSpacing: cs.letterSpacing,
-            lineHeight: cs.lineHeight, color: cs.color, textTransform: cs.textTransform, textAlign: cs.textAlign, opacity: Math.round(op * 100) / 100 });
+            lineHeight: cs.lineHeight, color: cs.color, textTransform: cs.textTransform, textAlign: cs.textAlign, opacity: Math.round(op * 100) / 100,
+            ...(cs.userSelect && cs.userSelect !== 'text' ? { sel: cs.userSelect } : {}), ...(cs.cursor !== 'auto' ? { cur: cs.cursor } : {}) });
         return;
       }
     }
@@ -1003,6 +1020,11 @@ export { LOADER_VISIBLE } from '../browser/open.ts';
 
 /** luminance stats of a PNG data URL on a 96×60 thumbnail, read in the page */
 async function thumbStats(page: Page, png: string): Promise<FrameStats> {
+  return (await thumbRead(page, png)).stats;
+}
+
+/** Round 86: the thumbnail's luma as well as its stats, so two reads can say how far the picture moved (an intro still building). */
+async function thumbRead(page: Page, png: string): Promise<{ stats: FrameStats; lum: number[] }> {
   await page.evaluate(NAME_SHIM);
   const lum = (await page.evaluate(
     async ([src, w, h]) => {
@@ -1023,7 +1045,7 @@ async function thumbStats(page: Page, png: string): Promise<FrameStats> {
     },
     [png, THUMB_W, THUMB_H] as const,
   )) as number[];
-  return frameStats(lum);
+  return { stats: frameStats(lum), lum };
 }
 
 /** Round 32: the page's environment as DEA set it and as the page reacted, for the report */
@@ -1106,6 +1128,8 @@ export async function referenceShot(
   png: string;
   atMs: number;
   loader: boolean;
+  /** Round 86: the site's own preloader (only when it had one), captured while it was on screen */
+  preloader?: PreloaderInfo | null;
   /** the kept frame is near-uniform: likely still a loading screen (no counter) or an undrawn canvas */
   flat?: boolean;
   /** the recorded WebGL frames (when `record`), taken right before the screenshot, which shows the last of them */
@@ -1135,6 +1159,8 @@ export async function referenceShot(
     // a loader still covering the page at the end buys more time (up to 2.5× or 3 minutes): software WebGL is slow
     const hardCap = Math.min(Math.max(ms * 2.5, ms), 180_000);
     let loader = false;
+    /** Round 86: the site's own preloader, read once while it is on screen */
+    let pre: PreloaderInfo | null = null;
     // Round 83: the input probe runs once, as soon as the page is up (see below)
     let probe: ProbeData | null | undefined;
     let probeRan = false;
@@ -1152,6 +1178,14 @@ export async function referenceShot(
     // a flat best frame (igloo.inc's grey loader has no counter) buys a bounded extra wait while the picture still changes
     let lastStats: FrameStats | null = null;
     let changedAt = Date.now();
+    // Round 86: is the page still building its picture? (an intro holds the watch past its first "settled" frame; see refwait.ts)
+    let lastLum: number[] | null = null;
+    let settledFrame: { png: string; score: number; atMs: number; loader: boolean; flat: boolean } | null = null;
+    let settledLayout: unknown = null;
+    let moving = false;
+    let stillAt = Date.now();
+    let movedEver = false;
+    const introCap = frames >= 2 ? INTRO_CAP_FULL_MS : INTRO_CAP_QUICK_MS;
     let flatNoted = false;
     // Round 29: the watch clock starts at the first frame the watch actually got, not at page load: on software WebGL the first
     // screenshots of jehaduddin.vercel.app took ~49 s, which ate the whole 2.5x hard cap before the counter could buy time
@@ -1176,6 +1210,10 @@ export async function referenceShot(
         bestFlat: best.score >= 0 && best.flat,
         changedAge: Date.now() - changedAt,
         quick: frames < 2,
+        moving,
+        stillAge: Date.now() - stillAt,
+        movedEver,
+        introCap,
       });
     while (watching()) {
       if (!flatNoted && best.flat && best.score >= 0 && welapsed() >= Math.max(ms, loader ? hardCap : ms)) {
@@ -1198,7 +1236,14 @@ export async function referenceShot(
           currentTimings()?.note(`the first watch frame came ${Math.round((wt0 - t0) / 1000)} s after page load: the watch clock starts there`);
       }
       const png = `data:image/png;base64,${buf.toString('base64')}`;
-      const st = await thumbStats(page, png);
+      const { stats: st, lum } = await thumbRead(page, png);
+      // Round 86: a picture that moves by more than MOVE_STEP between two reads is still being built
+      moving = pictureMoved(lastLum, lum);
+      if (moving) {
+        movedEver = true;
+        stillAt = Date.now();
+      }
+      lastLum = lum;
       const score = st.sd;
       const flat = isFlat(st);
       if (frameChanged(lastStats, st)) changedAt = Date.now();
@@ -1207,6 +1252,13 @@ export async function referenceShot(
       if (loader) {
         loaderSeen = true;
         if (!sawCanvasUnderLoader) sawCanvasUnderLoader = ((await page.evaluate(GL_ON_SCREEN).catch(() => -1)) as number) >= 0;
+        // Round 86: what the loader looks like, captured while it is still up (the kit shows the same layer while it boots)
+        if (!pre) {
+          pre = (await page.evaluate(PRELOADER_READ).catch(() => null)) as PreloaderInfo | null;
+          if (pre) currentTimings()?.note(`the site has a preloader (${pre.kind}${pre.text ? `: "${pre.text.slice(0, 40)}"` : ''}): the kit will use it`);
+        }
+      } else if (pre && pre.visibleMs == null) {
+        pre.visibleMs = Date.now() - t0;
       }
       // Round 29: why the loader check said that, logged when it changes (every poll with DEA_DEBUG_LOADER=1)
       const why = (await page.evaluate(LOADER_WHY).catch(() => 'loader check failed')) as string;
@@ -1250,6 +1302,11 @@ export async function referenceShot(
       // frames behind a loader only count when nothing better comes
       const s2 = loader ? score * 0.25 : score;
       quiet = s2 > best.score * 1.02 || loader ? 0 : quiet + 1;
+      // Round 86: the last frame after the picture stopped moving (the end of an intro / the scene it settles into)
+      if (movedEver && !moving && !flat && !loader && Date.now() - stillAt >= 2000 && best.score >= 0) {
+        settledFrame = { png, score: s2, atMs: Date.now() - t0, loader, flat };
+        settledLayout = layout;
+      }
       if (betterFrame({ score: s2, flat }, best)) {
         best = { png, score: s2, atMs: Date.now() - t0, loader, flat };
         layout = await page.evaluate(LAYOUT_READ(section)).catch((e) => {
@@ -1283,6 +1340,16 @@ export async function referenceShot(
           );
         }
       }
+    }
+    // Round 86: a page that ran an intro is kept at the frame it settled on (the finished picture), not the busiest frame of the
+    // build: igloo.inc's most detailed frame is the middle of its intro. Only a settled, non-flat frame replaces the best one.
+    if (movedEver && settledFrame && !settledFrame.flat && !loader) {
+      if (settledFrame.atMs !== best.atMs)
+        currentTimings()?.note(
+          `the picture settled at ${Math.round(settledFrame.atMs / 1000)} s: that frame is the reference (not ${Math.round(best.atMs / 1000)} s)`,
+        );
+      best = settledFrame;
+      if (settledLayout) layout = settledLayout;
     }
     currentTimings()?.record('watch for the reference frame', watchStart, (currentTimings()?.now() ?? 0) - watchStart);
     // Round 28: the watch ended with the loader still up and no detailed frame: hide the loader's layers and look through them
@@ -1396,6 +1463,7 @@ export async function referenceShot(
         flat: best.flat,
         layout: layout as never,
         env,
+        preloader: pre,
         recording: null,
         recordingError: 'no WebGL canvas drew on the first screen after the loading screen (DEA waited and nudged the pointer and scroll)',
       };
@@ -1506,6 +1574,7 @@ export async function referenceShot(
             flat: useBest ? false : nowFlat,
             layout: (l ?? layout) as never,
             env,
+            preloader: pre,
             recording: canvasPng ? { ...recording, canvasPng } : recording,
             interaction,
             interactionState,
@@ -1522,11 +1591,22 @@ export async function referenceShot(
           flat: best.flat,
           layout: layout as never,
           env,
+          preloader: pre,
           recording: null,
           recordingError: 'the recording could not be read out of the page',
         };
       }
-      return { png: best.png, atMs: best.atMs, loader: best.loader, flat: best.flat, layout: layout as never, env, recording: null, recordingError: r.error };
+      return {
+        png: best.png,
+        atMs: best.atMs,
+        loader: best.loader,
+        flat: best.flat,
+        layout: layout as never,
+        env,
+        preloader: pre,
+        recording: null,
+        recordingError: r.error,
+      };
     }
     return { png: best.png, atMs: best.atMs, loader: best.loader, flat: best.flat, layout: layout as never, env };
   } finally {

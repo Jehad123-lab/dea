@@ -1198,11 +1198,23 @@ export function nextScrollStep(o: { left: number; stopsLeft: number; minStep: nu
   return { wheel: Math.max(1, Math.round(page * ratio)), page };
 }
 
+/**
+ * Round 86: may a virtual page (a fixed stage the wheel moves, with no document height to spread stops over) take another stop?
+ * While its stops keep bringing something new (new buffers or textures, other sections in view) up to the wheel budget; the
+ * first stop that changes nothing ends the tape (the wheel has reached the end of what the scene does).
+ */
+export function virtualStopAllowed(o: { stopsLeft: number; changed: boolean; allowed: number }): boolean {
+  if (o.stopsLeft <= 0 || o.allowed <= 0) return false;
+  return o.changed;
+}
+
 export interface ScrollTapeOpts {
   /** stops spaced by `step` at the top (default 8) */
   stops?: number;
   /** the most stops in all (default 40): the rest of a long page is spread over what is left */
   maxStops?: number;
+  /** Round 86: stops a virtual page (a fixed stage the wheel moves, no document height) is given after the head (default 12) */
+  virtualStops?: number;
   /** the wheel px of a head stop (default 0.45 of the window) */
   step?: number;
   /** frames recorded at each stop before it is checked for having settled (default 2; one more is recorded to check) */
@@ -1315,6 +1327,9 @@ export async function recordScrollTape(page: Page, opts: ScrollTapeOpts = {}): P
   let ratio = 1;
   let native = false;
   let binPrev = bin0;
+  // Round 86: a virtual page has no document height to spread stops over, so its stops are a wheel budget while the scene changes
+  let virtualLeft = opts.virtualStops ?? 12;
+  let prevDomKey = '';
   // the first stops: close together, as before
   const headDeltas: number[] = Array.from({ length: headN }, () => step);
   for (let i = 0; ; i++) {
@@ -1328,14 +1343,25 @@ export async function recordScrollTape(page: Page, opts: ScrollTapeOpts = {}): P
       const byBytes = perBytes > 0 ? Math.floor((maxBytes - (binPrev - bin0)) / perBytes) : Number.POSITIVE_INFINITY;
       const byCount = maxN - i;
       const allowed = Math.min(byTime, byBytes, byCount);
-      const left = docHeight - vp.height - pos;
-      const nxt = native ? nextScrollStep({ left, stopsLeft: allowed, minStep: Math.round(step / ratio), ratio }) : null;
-      if (!nxt) {
-        if (native && left > step / ratio / 2)
-          ended = `${allowed <= 0 ? (byTime <= 0 ? 'the time allowed for the tape' : byBytes <= 0 ? `the ${Math.round(maxBytes / 1e6)} MB allowed for the tape` : 'the stop count') : 'the page'} ended it at ${Math.round(pos)} px of ${docHeight} px`;
-        break;
+      if (!native) {
+        // a fixed stage the wheel moves (igloo.inc's world, lusion.co's virtual scroll): step the wheel again while the scene
+        // keeps bringing something new, within the stops the time and the size allow
+        if (virtualLeft <= 0 || allowed <= 0) {
+          ended = `the ${opts.virtualStops ?? 12} wheel stop(s) a fixed stage is given`;
+          break;
+        }
+        virtualLeft--;
+        delta = Math.round(step / ratio);
+      } else {
+        const left = docHeight - vp.height - pos;
+        const nxt = nextScrollStep({ left, stopsLeft: allowed, minStep: Math.round(step / ratio), ratio });
+        if (!nxt) {
+          if (left > step / ratio / 2)
+            ended = `${allowed <= 0 ? (byTime <= 0 ? 'the time allowed for the tape' : byBytes <= 0 ? `the ${Math.round(maxBytes / 1e6)} MB allowed for the tape` : 'the stop count') : 'the page'} ended it at ${Math.round(pos)} px of ${docHeight} px`;
+          break;
+        }
+        delta = nxt.wheel;
       }
-      delta = nxt.wheel;
     }
     if (opts.shouldStop?.()) {
       ended = 'the run budget was spent';
@@ -1356,6 +1382,14 @@ export async function recordScrollTape(page: Page, opts: ScrollTapeOpts = {}): P
     const grew = Math.max(0, nb - binPrev);
     perBytes = perBytes ? perBytes * 0.6 + grew * 0.4 : grew;
     binPrev = nb;
+    // Round 86: a virtual page's next stop is worth taking only while the scene or the DOM it shows keeps changing
+    const domKey = s.dom ? `${s.dom.inView.map((x) => x.sel).join('|')}#${s.dom.canvases.map((x) => x.sel).join('|')}` : '';
+    const changed = grew > 0 || domKey !== prevDomKey;
+    prevDomKey = domKey;
+    if (!native && i >= headN - 1 && !virtualStopAllowed({ stopsLeft: virtualLeft + 1, changed, allowed: 1 })) {
+      ended = 'the wheel no longer changed the scene';
+      break;
+    }
     opts.onStop?.(s, i, took);
     if (i === headN - 1) {
       // the head is in: how the page answers the wheel is known now

@@ -329,6 +329,95 @@ export const LOADER_VISIBLE = `(() => {${LOADER_HELPERS}
 })()`;
 
 /**
+ * Round 86: what the site's own preloader looked like (see PRELOADER_READ), for the kit's boot gate. Only a site that showed a
+ * loading layer gets one: a page with no preloader reveals its rebuild immediately, as before.
+ */
+export interface PreloaderInfo {
+  kind: string;
+  text: string;
+  progress: number | null;
+  background?: string;
+  /** the loader layer's markup with computed styles inlined (bounded, captured from the page) */
+  html: string | null;
+  nodes?: number;
+  /** a 0-100 number was found and marked (data-dea-preloader-num) */
+  counter?: boolean;
+  /** ms from page load to the loader leaving the screen */
+  visibleMs?: number;
+}
+
+/**
+ * Round 86: the site's own preloader, captured so the rebuilt kit can show it while the kit's assets download, its textures
+ * upload and its shaders compile ("use the exact same method they use a preloader for"). Runs in the page, only while the
+ * loader is on screen. Returns the layer's appearance and a bounded copy of its markup with each node's computed style
+ * inlined (a captured look, not a guessed one), or null when the page has no loading layer.
+ */
+export const PRELOADER_READ = `(() => {${LOADER_HELPERS}
+  const pick = () => {
+    for (const el of document.querySelectorAll('[role=progressbar],[aria-busy=true]')) { let a = el; while (a.parentElement && a.parentElement !== document.body && !big(a)) a = a.parentElement; if (big(a) && !bigCanvas(a) && textLen(a) <= 400) return { el: a, kind: 'progressbar' }; }
+    const n = named();
+    if (n.length) return { el: n[0], kind: 'named' };
+    const c = counters();
+    if (c.length) return { el: c[0].layer, kind: 'counter' };
+    return null;
+  };
+  const p = pick();
+  if (!p) return null;
+  const layer = p.el;
+  const PROPS = ['background-color','background-image','background-size','background-position','background-repeat','color','font-family','font-size','font-weight','font-style','letter-spacing','line-height','text-transform','text-align','display','flex-direction','align-items','justify-content','gap','position','inset','top','left','right','bottom','width','height','min-width','min-height','max-width','max-height','margin','padding','border','border-radius','box-shadow','opacity','transform','transform-origin','overflow','mix-blend-mode','filter','white-space','z-index','grid-template-columns','grid-template-rows'];
+  const skipTag = /^(SCRIPT|STYLE|NOSCRIPT|CANVAS|VIDEO|IFRAME|svg)$/i;
+  const inline = (src, dst, depth) => {
+    if (!src || src.nodeType !== 1) return;
+    const cs = getComputedStyle(src);
+    const keep = PROPS.map((k) => k + ':' + cs.getPropertyValue(k)).join(';');
+    dst.setAttribute('style', keep + ';box-sizing:border-box');
+    dst.removeAttribute('class');
+    dst.removeAttribute('id');
+    for (const a of [...dst.attributes]) if (!/^style$/.test(a.name)) dst.removeAttribute(a.name);
+    if (depth < 6 && !skipTag.test(src.tagName))
+      for (let i = 0; i < src.children.length && i < 40; i++) {
+        const c = src.children[i];
+        const d = dst.children[i];
+        if (d) inline(c, d, depth + 1);
+      }
+  };
+  const clone = layer.cloneNode(true);
+  inline(layer, clone, 0);
+  for (const s of clone.querySelectorAll('script,canvas,video,iframe')) s.remove();
+  // a bare 0-100 counter (a loading number) gets marked, so the kit can count its own load stages in the site's own type
+  const count = (el) => {
+    if (el.children.length > 2) return false;
+    for (const n of el.childNodes) {
+      if (n.nodeType === 3 && /^s*d{1,3}s*%?s*$/.test(n.textContent || '')) {
+        n.textContent = n.textContent.replace(/d{1,3}/, '0');
+        if (el.setAttribute) el.setAttribute('data-dea-preloader-num', '');
+        return true;
+      }
+    }
+    return false;
+  };
+  let marked = false;
+  const walk = (el) => { if (marked) return; if (count(el)) { marked = true; return; } for (const c of el.children) walk(c); };
+  walk(clone);
+  if (!marked && /^s*d{1,3}s*%?s*$/.test((layer.textContent || '').trim())) {
+    clone.textContent = '0';
+    clone.setAttribute('data-dea-preloader-num', '');
+    marked = true;
+  }
+  const html = clone.outerHTML;
+  if (html.length > 12000) return { kind: p.kind, text: (layer.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 80), progress: null, html: null, nodes: layer.querySelectorAll('*').length };
+  return {
+    kind: p.kind,
+    text: (layer.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 80),
+    progress: null,
+    background: getComputedStyle(layer).backgroundColor,
+    html,
+    nodes: layer.querySelectorAll('*').length,
+    counter: marked,
+  };
+})()`;
+
+/**
  * How far a loading screen says it is, 0 to 100, or null when it shows no number (runs in the page): an ARIA progress value, or the
  * largest "42%" / "042" counter shown inside an element named like a loader, or a bare counter on a big layer. Read twice, a
  * rising number says the loader is working.

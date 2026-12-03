@@ -212,20 +212,12 @@ function mtAt(ch, ms) {
 
 export async function loadPipeline(base = './rebuild/') {
   const root = new URL(base, location.href);
-  const fetchGz = async (name) => {
-    // the demo build serves data.bin and pipeline.json gzipped (demo/build.mjs); fall back to the plain file
-    if (typeof DecompressionStream !== 'undefined') {
-      const gz = await fetch(new URL(`${name}.gz`, root)).catch(() => null);
-      if (gz && gz.ok && gz.body) return new Response(gz.body.pipeThrough(new DecompressionStream('gzip')));
-    }
-    return fetch(new URL(name, root));
-  };
-  const pipeline = await fetchGz('pipeline.json').then((r) => r.json());
+  const pipeline = await fetch(new URL('pipeline.json', root)).then((r) => r.json());
   const files = [];
   for (const m of pipeline.materials) files.push(m.vertex, m.fragment);
   const uniq = [...new Set(files)];
   const [bin, ...texts] = await Promise.all([
-    fetchGz(pipeline.data).then((r) => r.arrayBuffer()),
+    fetch(new URL(pipeline.data, root)).then((r) => r.arrayBuffer()),
     ...uniq.map((f) => fetch(new URL(f, root)).then((r) => r.text())),
   ]);
   const shaders = {};
@@ -1575,7 +1567,9 @@ export async function mountRebuild(el = document.body, options = {}) {
   // a canvas that filled the window when DEA recorded it fills the window here too, and follows its size
   const full = vp && b.x <= 1 && b.y <= 1 && Math.abs(b.cssW - vp.w) <= 2 && Math.abs(b.cssH - vp.h) <= 2;
   c.style.cssText = full
-    ? 'position:fixed;pointer-events:none;left:0;top:0;width:100vw;height:100vh'
+    // Round 86: a window-filling canvas fills the element that holds it (a kit's stage, which keeps the recorded framing at
+    // any window size), not the window: a fixed canvas escaped its stage and covered the page's own text.
+    ? 'position:absolute;pointer-events:none;left:0;top:0;width:100%;height:100%'
     : 'position:absolute;pointer-events:none;left:' + b.x + 'px;top:' + b.y + 'px;width:' + b.cssW + 'px;height:' + b.cssH + 'px';
   if (!full) options = Object.assign({ resize: false }, options);
   el.appendChild(c);

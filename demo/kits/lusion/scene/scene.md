@@ -4,33 +4,33 @@
 
 | draw | vertices | indices | model matrix from | instances | model file (by vertex count) |
 |---|---|---|---|---|---|
-| 1:62 | 12 | 30 | none (drawn in clip space or a custom transform) | 1 | – |
-| 1:69 | 4,940 | 29,628 | the modelView matrix (no view matrix: the camera is at the origin) | 1 | – |
-| 1:131 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
-| 1:142 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
-| 1:153 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
+| 1:58 | 12 | 30 | none (drawn in clip space or a custom transform) | 1 | – |
+| 1:64 | 4,940 | 29,628 | the modelView matrix (no view matrix: the camera is at the origin) | 1 | – |
+| 1:132 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
+| 1:143 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
+| 1:154 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
 | 1:164 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
 | 1:175 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
-| 1:186 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
+| 1:185 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
 | 1:196 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
 | 1:207 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
-| 1:219 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
-| 1:231 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
-| 1:262 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
-| 1:409 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
-| 1:538 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
-| 1:550 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
-| 1:562 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
-| 1:574 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
-| 1:585 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
-| 1:597 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
-| 1:609 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
-| 1:621 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
-| 1:631 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
-| 1:642 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
-| 1:654 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
-| 1:666 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
+| 1:217 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
+| 1:228 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
+| 1:240 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
+| 1:270 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
+| 1:401 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
+| 1:413 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
+| 1:424 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
+| 1:435 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
+| 1:446 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
+| 1:475 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
+| 1:605 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
+| 1:617 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
+| 1:629 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
+| 1:640 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
+| 1:651 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
+| 1:663 | 4,940 | 29,628 | the model matrix uniform | 1 | – |
 
-✔ Camera from draw 1:69's projection uniform (no view matrix): perspective, vertical field of view 19.6°, aspect 1.600, near 0.100, far 200.
+✔ Camera from draw 1:64's projection uniform (no view matrix): perspective, vertical field of view 19.6°, aspect 1.600, near 0.100, far 200.
 
 ✔ Geometry and matrices are read from the recording. ≈ A vertex shader can move vertices further (displacement, skinning, morphs, particles on textures): those moves are not baked into the glTF; the replay keeps them.

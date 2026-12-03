@@ -421,6 +421,92 @@ const sceneBody = (mods: ShaderModule[], indent: string) => {
     .join('\n');
 };
 
+/**
+ * Round 86: the site's own preloader, so a rebuilt kit boots the way the site does — the loader on screen while the kit's
+ * pipeline.json and data.bin download, its textures upload, its programs compile and the first warm-up frame is drawn —
+ * and only then reveals the page. A site with no preloader gets none: its kit shows its first frame as soon as it has one.
+ * The layer's markup is the site's own (captured with computed styles inlined); DEA's part is the gate, labelled glue.
+ */
+export interface PreloaderKitInfo {
+  kind: string;
+  text: string;
+  background?: string;
+  html: string | null;
+  counter?: boolean;
+  visibleMs?: number;
+}
+
+/**
+ * The gate: DEA's glue (never the site's code). It holds the page until the kit's own scene is on screen — the rebuild sets
+ * `window.__deaKit.rebuild` when it mounts, its renderer has drawn at least two frames, and the GL task queue is flushed
+ * (textures uploaded, programs compiled) — then counts the loader's own number to 100 and fades the layer out.
+ */
+export const PRELOADER_BOOT_JS = `(() => {
+  var el = document.querySelector('[data-dea-preloader]');
+  if (!el) return;
+  var num = el.querySelector('[data-dea-preloader-num]');
+  var HOLD = 30000, FADE = 600, t0 = performance.now(), done = false, shown = 0;
+  var pct = num ? /%/.test(num.textContent || '') : false;
+  var set = function (v) { shown = v; if (num) num.textContent = String(Math.round(v)) + (pct ? '%' : ''); };
+  var tick = function () {
+    if (done) return;
+    // the number follows DEA's load stages, not the site's own progress: it moves while the kit's files come in and stops at 90
+    set(Math.min(90, ((performance.now() - t0) / 3500) * 90));
+    requestAnimationFrame(tick);
+  };
+  if (num) requestAnimationFrame(tick);
+  var finish = function () {
+    if (done) return;
+    done = true;
+    set(100);
+    setTimeout(function () {
+      el.style.transition = 'opacity ' + FADE + 'ms ease';
+      el.style.opacity = '0';
+      el.style.pointerEvents = 'none';
+      setTimeout(function () { el.remove(); document.documentElement.setAttribute('data-dea-booted', '1'); }, FADE + 60);
+    }, 120);
+  };
+  var frames = function () {
+    var k = window.__deaKit;
+    var rb = k && k.rebuild ? k.rebuild : k && k.renderer ? k : null;
+    if (rb && rb.renderer && rb.renderer.info) return rb.renderer.info.render.frame || 0;
+    return 0;
+  };
+  var flush = function () {
+    var k = window.__deaKit;
+    var rb = k && k.rebuild ? k.rebuild : k && k.renderer ? k : null;
+    var canvas = (rb && rb.canvas) || document.querySelector('canvas');
+    if (!canvas) return false;
+    try {
+      var gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+      if (gl && !gl.isContextLost()) gl.finish();
+    } catch (e) {}
+    return true;
+  };
+  var poll = function () {
+    var drawn = frames();
+    var on = flush();
+    if ((on && drawn >= 2) || performance.now() - t0 > HOLD) finish();
+    else requestAnimationFrame(poll);
+  };
+  window.__deaBoot = { ready: finish, fail: finish };
+  if (document.readyState === 'complete') poll();
+  else window.addEventListener('load', poll, { once: true });
+})();`;
+
+/** The overlay markup: the site's captured loader, or (when its markup was too large) a plain layer in the site's own text and colours. */
+export function preloaderOverlay(info: PreloaderKitInfo): string {
+  if (info.html) return `<div data-dea-preloader style="position:fixed;inset:0;z-index:2147483000;isolation:isolate">${info.html}</div>`;
+  const bg = info.background && info.background !== 'rgba(0, 0, 0, 0)' ? info.background : '#000';
+  return `<div data-dea-preloader style="position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:${bg};color:#fff;font:500 14px/1 ui-monospace,monospace;letter-spacing:.08em"><span data-dea-preloader-num>0%</span></div>`;
+}
+
+/** Put the site's preloader and DEA's gate into a kit page, just before </body>. */
+export function injectPreloader(html: string, info: PreloaderKitInfo): string {
+  const block = `${preloaderOverlay(info)}\n<script>${PRELOADER_BOOT_JS}</script>`;
+  return html.includes('</body>') ? html.replace('</body>', `${block}\n</body>`) : `${html}\n${block}`;
+}
+
 /** The first screen's text as the browser laid it out (from the reference page): viewport size and boxes. */
 export interface HeroLayout {
   viewport: { width: number; height: number };
@@ -451,6 +537,9 @@ export interface HeroLayout {
     textTransform: string;
     textAlign: string;
     opacity: number;
+    /** Round 86: the page's own `user-select` / `cursor` (real lusion.co's hero text cannot be selected) */
+    sel?: string;
+    cur?: string;
   }>;
   /** ✔ where the site's WebGL canvas sits on the first screen (its box, and the rounded corners of the box that clips it) */
   canvas?: { x: number; y: number; w: number; h: number; radius: string } | null;
@@ -659,6 +748,9 @@ export function heroStyles(
         // several lines keeps its measured height and clips what overflows, as the site's line clamp or overflow did
         ...(b.rot ? { transform: `rotate(${b.rot}deg)`, transformOrigin: '50% 50%' } : {}),
         ...(b.wm ? { writingMode: b.wm } : {}),
+        // Round 86: the page's own user-select and cursor, so the kit cannot select its hero text where the site blocks it
+        ...(b.sel ? { userSelect: b.sel, WebkitUserSelect: b.sel } : {}),
+        ...(b.cur ? { cursor: b.cur } : {}),
         ...(boxLines(b) <= 1 || b.wm
           ? { whiteSpace: 'pre' }
           : { whiteSpace: 'pre-wrap', height: winOf(b) ? vhWin(b.h * 1.12 + 2) : vh(b.h * 1.12 + 2), overflow: 'hidden' }),
@@ -1101,6 +1193,8 @@ export function projectFiles(
       domSync?: { detected: boolean; signals: string[]; quads?: number } | null;
       scroll?: { mechanism: 'native' | 'wheel' | 'unknown'; wheelRatio?: number | null; documentHeight?: number | null } | null;
     } | null;
+    /** Round 86: the site's own preloader, so the kit boots behind it (only when the site had one) */
+    preloader?: PreloaderKitInfo | null;
   },
 ): Record<string, string> {
   const m = o.mods[0];
@@ -1235,6 +1329,47 @@ ${(m?.textures ?? []).map((t) => `    ${t.sampler}: { type: ControlType.String, 
   if (o.rebuild && o.bothViews && target === 'react')
     files['src/Scene.jsx'] =
       `${rebuildNote}// ?view=replay shows the capture replay instead: the site's recorded calls played back (replay/replay.js reads public/replay/).\nimport { useEffect, useRef } from 'react';\nimport { mountRebuild } from '../rebuild/rebuild.js';\nimport { mountReplay } from '../replay/replay.js';\n\nconst VIEW = new URLSearchParams(location.search).get('view') === 'replay' ? 'replay' : 'rebuild';\n\nexport default function Scene() {\n  const ref = useRef(null);\n  useEffect(() => {\n    let stop = null;\n    let dead = false;\n    const p =\n      VIEW === 'replay'\n        ? mountReplay(ref.current, { base: \`\${import.meta.env?.BASE_URL ?? '/'}replay/\` }).then((s) => {\n            window.dea = { view: 'replay', replay: s.replay };\n            return () => s();\n          })\n        : mountRebuild(ref.current, { base: \`\${import.meta.env?.BASE_URL ?? '/'}rebuild/\` }).then((rb) => {\n            window.dea = { view: 'rebuild', rebuild: rb };\n            return () => {\n              rb.stop();\n              rb.renderer.dispose();\n              rb.renderer.domElement.remove();\n            };\n          });\n    p.then((s) => {\n      stop = s;\n      if (dead) s();\n    }).catch((e) => console.error('scene failed to load', e));\n    return () => {\n      dead = true;\n      if (stop) stop();\n    };\n  }, []);\n  return <div ref={ref} className="dea-scene" style={{ position: 'fixed', inset: 0, zIndex: 0 }} />;\n}\n`;
+  // Round 86: the site's own preloader and DEA's boot gate (only when the site had one), in every shell the kit ships
+  if (o.preloader) {
+    const info: PreloaderKitInfo = {
+      kind: o.preloader.kind,
+      text: o.preloader.text,
+      background: o.preloader.background,
+      html: o.preloader.html,
+      counter: o.preloader.counter,
+      visibleMs: o.preloader.visibleMs,
+    };
+    if (target === 'react' || target === 'vanilla') files['index.html'] = injectPreloader(files['index.html'] ?? '', info);
+    else if (target === 'next') {
+      files['components/Preloader.tsx'] = `'use client';
+// Round 86: the site's own preloader, shown while this kit's pipeline.json and data.bin download, its textures upload, its
+// programs compile and the first frame is drawn. The markup is captured from the site; the gate script is DEA's (glue).
+import { useEffect } from 'react';
+
+const MARKUP = ${JSON.stringify(preloaderOverlay(info))};
+const BOOT = ${JSON.stringify(PRELOADER_BOOT_JS)};
+
+export default function Preloader() {
+  useEffect(() => {
+    const s = document.createElement('script');
+    s.textContent = BOOT;
+    document.body.appendChild(s);
+    return () => s.remove();
+  }, []);
+  return <div dangerouslySetInnerHTML={{ __html: MARKUP }} />;
+}
+`;
+      const layout = files['app/layout.tsx'];
+      if (layout) {
+        files['app/layout.tsx'] = layout
+          .replace(
+            "import ScrollPane from '../components/ScrollPane';",
+            "import ScrollPane from '../components/ScrollPane';\nimport Preloader from '../components/Preloader';",
+          )
+          .replace('<body>', '<body>\n        <Preloader />');
+      }
+    } else files['preloader.html'] = `${preloaderOverlay(info)}\n`;
+  }
   return files;
 }
 
