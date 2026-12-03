@@ -306,10 +306,19 @@ export function inputsMd(o: InputsReportInput): string {
     L.push(
       `(pointer ${o.probe.exercised.pointer ? '✔' : '✖ not exercised'}, scroll ${o.probe.exercised.scroll ? '✔' : '✖ not exercised'}, resize ${o.probe.exercised.resize ? '✔' : '✖ not exercised'}).`,
     );
+    // Round 83: how the probe got its frames and who sent the pointer, so a slow page's numbers can be judged
+    const run = o.probe.run;
+    if (run && (run.frameMs || run.sweepVp || run.pointerSource === 'browser'))
+      L.push(
+        '',
+        `- the page drew in **${run.frameMs ? `${run.frameMs} ms` : '?'} a frame** at ${run.vp ? `${run.vp.w}x${run.vp.h}` : 'its own window'}${run.sweepVp ? `, so the pointer swept in a ${run.sweepVp.w}x${run.sweepVp.h} window (a pointer position is a share of the window, so the fit is the same one)` : ''}${run.pointerSource === 'browser' ? "; the page ignored the probe's own events, so the sweep was sent again with the browser's real pointer" : '; the sweep was sent from inside the page, one step per animation frame'}.`,
+      );
     // Round 82: a probe that stopped early did not check its own fits out of sample, so nothing it fitted is wired; say where it
     // stopped and what that costs, rather than leaving a table of high |r| values that the kit does not use
     const reached = o.probe.reached ?? [];
-    const missing = ['control', 'sweep2', 'scroll', 'resize'].filter((n) => !reached.includes(n));
+    // Round 83: the pointer sweep no longer resizes the window (the viewport inputs come from their names), so the phases a
+    // complete probe reaches are these five
+    const missing = ['rest', 'sweep1', 'control', 'sweep2', 'scroll'].filter((n) => !reached.includes(n));
     if (reached.length && missing.length)
       L.push(
         `**stopped early**: the probe reached ${reached.join(' → ')} only, so ${missing.join(', ')} never ran. A fit it could not check out of sample is not a measurement, so no uniform is wired to the pointer or the scroll from this probe — the kit keeps the recorded values. A run with more frames (a real graphics card, or a longer probe budget) completes it.`,

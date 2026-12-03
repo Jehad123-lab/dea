@@ -33,7 +33,7 @@ import {
   TEX_GRID,
   textAtlasTextures,
 } from '../replay/graph.ts';
-import { fitInputs, type InputMap, inferInputs, inputsSummary, type ProbeData, type ProbeReport } from '../replay/inputs.ts';
+import { fitInputs, type InputMap, inferInputs, inputsSummary, mapProbePrograms, type ProbeData, type ProbeReport } from '../replay/inputs.ts';
 import { carryAcrossShiftedPasses, matrixChannelsFromTrace } from '../replay/matrices.ts';
 import { compareModes, type MotionModesReport, modeScores, motionModesLine, renderMotionModesMd } from '../replay/modes.ts';
 import { REPLAY_PLAYER } from '../replay/player.ts';
@@ -701,12 +701,19 @@ export interface ExtractOptions extends InspectOptions {
    */
   virtualScroll?: boolean;
   /**
-   * P1: run the input probe in a --quick run too (a full run always takes it). The probe moves the pointer, scrolls and resizes
-   * while every float uniform is sampled beside it; --quick keeps it to a 45 s budget, so report/inputs.md has measured |r|
-   * values for the pointer and the scroll instead of the trace's coarser reading. The probe belongs to the capture stage: a
-   * capture reused from the cache carries the probe it was made with, so a new one needs the capture taken again.
+   * P1: run the input probe in a --quick run too (a full run always takes it). The probe moves the pointer and turns the
+   * wheel while every float uniform is sampled beside it, so report/inputs.md has measured |r| values for the pointer and the
+   * scroll instead of the trace's coarser reading. Round 83: the sweep runs inside the page, one step per animation frame, on
+   * the page that just recorded — no reload, no round trip per step. The probe belongs to the capture stage: a capture reused
+   * from the cache carries the probe it was made with, so a new one needs the capture taken again.
    */
   inputProbe?: boolean;
+  /** Round 83: the probe's wall-clock budget in ms (default: none in a full run, 120 s when --input-probe asks for one in a --quick run) */
+  probeMs?: number;
+  /** Round 83: how --own-assets makes a stand-in: 'simplify' (default, edges collapsed, surface closed) or 'cluster' */
+  standInMethod?: 'simplify' | 'cluster';
+  /** Round 84: how many times the clustering budget a simplified stand-in may keep (default STANDIN_DETAIL) */
+  standInDetail?: number;
 }
 
 /** What the recording and replay of the site's WebGL frames gave. */
@@ -1037,7 +1044,20 @@ async function referenceFor(
       ? `taking the reference screenshot: watching until the page settles (up to ${Math.round(ms / 1000)} s), the frame with the most detail`
       : 'taking the reference screenshot (after the intro, the frame with the most detail)',
   );
-  const r = await referenceShot(browser, url, vp, ms, opts.section ?? null, record, smart, frames, interact, opts.tapeMb, Boolean(opts.inputProbe));
+  const r = await referenceShot(
+    browser,
+    url,
+    vp,
+    ms,
+    opts.section ?? null,
+    record,
+    smart,
+    frames,
+    interact,
+    opts.tapeMb,
+    Boolean(opts.inputProbe),
+    opts.probeMs ?? 0,
+  );
   // a capture whose recording failed is not kept: the next run tries again
   if (cache && r.png && (!record || r.recording)) {
     const files: Record<string, string | Uint8Array> = {
@@ -1799,7 +1819,24 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
           // live input: what the probe measured on the site, and what the uniforms' names suggest beyond it
           recDoc.viewport = { w: vp0.width, h: vp0.height };
           probeReport = 'probe' in ref && ref.probe ? fitInputs(ref.probe) : null;
-          const measured = probeReport?.inputs ?? [];
+          let measured = probeReport?.inputs ?? [];
+          //
+          // Round 84: the probe and the recording meet the site's programs in two page loads, and a program's GL id counts
+          // every object its load made before it (lusion.co's paint program was 14 to the probe, 158 to the recording), so
+          // every live input it measured named a program the kit does not have. The program is the one that compiled the same
+          // shader source: map by that hash, before anything else reads these inputs.
+          if (measured.length) {
+            const remapped = mapProbePrograms(measured, ('probe' in ref ? ref.probe : null)?.progs, recDoc.snap.programs);
+            measured = remapped.inputs;
+            if (remapped.mapped)
+              say(
+                `live input: ${remapped.mapped} measured channel(s) matched a program by its shader source (${remapped.same} already had the recording's id)${remapped.missed.size ? `; ${remapped.missed.size} program(s) the recording never compiled as they were probed` : ''}`,
+              );
+            else if (remapped.missed.size)
+              say(
+                `live input: no measured channel matched a program by its shader source (${remapped.missed.size} program(s) probed, the recording compiled none of them as they were probed)`,
+              );
+          }
           const FLOATS = new Set([0x1406, 0x8b50, 0x8b51, 0x8b52]);
           const named = recDoc.snap.programs.flatMap((P) =>
             P.uniforms.filter((u) => FLOATS.has(u.type)).map((u) => ({ program: P.id, name: u.name, value: Array.isArray(u.v) ? u.v : [u.v] })),
@@ -1869,6 +1906,8 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
             sceneNodes,
             texGrid,
             ...(standInGrid ? { proxyGrid: standInGrid } : {}),
+            ...(opts.standInMethod ? { standInMethod: opts.standInMethod } : {}),
+            ...(opts.standInDetail != null ? { standInDetail: opts.standInDetail } : {}),
           });
           // P1: which element each quad is placed from. The recording holds the rectangle's numbers; the element was matched
           // in the page at the recorded moment, and pipeline.json carries its selector so the kit reads the rectangle live
@@ -2213,6 +2252,8 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                   texGrid: grid,
                   ...(standInGrid ? { proxyGrid: standInGrid } : {}),
                   standInPlace,
+                  ...(opts.standInMethod ? { standInMethod: opts.standInMethod } : {}),
+                  ...(opts.standInDetail != null ? { standInDetail: opts.standInDetail } : {}),
                   shellsFromBody,
                   ...rest,
                 });
@@ -3887,6 +3928,8 @@ function renderExtractMd(o: {
           `- ≈ Ufx (the site draws its DOM elements again in WebGL${o.ufx.quads ? `, ${o.ufx.quads} quad pass(es)` : ''}${o.ufx.signals?.length ? `: ${o.ufx.signals.slice(0, 2).join('; ')}` : ''}). Ufx: no captured program, so the kit draws nothing on that layer rather than inventing a shader for it.`,
         ]
       : []),
+    // Round 84: what the first screen's page is and is not, so a hover that does nothing is not a mystery
+    '- ≈ The first screen’s page is DEA’s own markup: absolute boxes and text where the site’s elements sat, keyed by their DOM path (`data-dea-k`). The site’s live WebGL input (pointer, scroll, viewport) is wired; its CSS `:hover`/`:active` states, clicks, menus and route changes are not carried.',
   ];
   for (const m of o.mods) {
     const guesses = m.uniforms.filter((u) => u.note?.includes('guess')).map((u) => u.name);
