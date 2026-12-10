@@ -12,6 +12,7 @@
  * `glue` (DEA's own wiring) and `guess` (nothing above: never used for a value here).
  */
 
+import { type CssMotionChannel, type CssMotionSource, cssMotionChannels, unmeasuredLine } from './clock.ts';
 import type { PipelineDoc } from './rebuild.ts';
 
 export type SourceTag = 'captured' | 'decoded' | 'measured' | 'glue' | 'guess';
@@ -48,6 +49,12 @@ export interface MotionChannels {
   perDraw: ChannelRow[];
   /** the pointer/scroll/viewport inputs the kit follows */
   inputs: ChannelRow[];
+  /**
+   * Round 88 (Phase B): the site's own CSS motion — transitions, animations, @keyframes — with the timing the design run read.
+   * None of it is stepped by the fixed clock, so none of it is measured in the score; naming it here is what keeps the score
+   * from reading as if it covered them.
+   */
+  unmeasured: CssMotionChannel[];
   counts: {
     held: number;
     clocks: number;
@@ -85,7 +92,7 @@ const text = (v: unknown): string => {
  * matrix whose value differs between the recorded frames and that no clock, ramp, input, pointer-tape fit, DOM box, feedback
  * pass or matrix channel moves.
  */
-export function motionChannels(p: PipelineDoc, opts: { site?: string; target?: string } = {}): MotionChannels {
+export function motionChannels(p: PipelineDoc, opts: { site?: string; target?: string; css?: CssMotionSource | null } = {}): MotionChannels {
   const materials = p.materials ?? [];
   const progOf = (mi: number): number => Number(materials[mi]?.program ?? -1);
   const nameOf = (mi: number): string => {
@@ -271,6 +278,7 @@ export function motionChannels(p: PipelineDoc, opts: { site?: string; target?: s
     matrices,
     perDraw,
     inputs,
+    unmeasured: cssMotionChannels(opts.css, { max: 60 }),
     counts: {
       held: held.length,
       clocks: (p.clocks ?? []).length,
@@ -294,7 +302,7 @@ export function renderMotionChannelsMd(m: MotionChannels): string {
   L.push('# Motion: what the kit moves and what it holds', '');
   L.push(`- site: ${m.site || '?'}${m.target ? ` · kit: ${m.target}` : ''} · ${m.frames} recorded frame(s)`);
   L.push(
-    `- **${m.counts.held}** held at the scored frame · ${m.counts.clocks} clock(s) · ${m.counts.ramps} ramp(s) (${m.counts.loops} looping) · **${m.counts.matrices}** matrix channel(s) on the time tape · ${m.counts.perDraw} per-draw channel(s) · ${m.counts.feedback} live feedback pass(es) · ${m.counts.inputs} live input(s) · pointer tape ${m.counts.tapeFrames} frame(s) · scroll tape ${m.counts.scrollStops} stop(s)`,
+    `- **${m.counts.held}** held at the scored frame · ${m.counts.clocks} clock(s) · ${m.counts.ramps} ramp(s) (${m.counts.loops} looping) · **${m.counts.matrices}** matrix channel(s) on the time tape · ${m.counts.perDraw} per-draw channel(s) · ${m.counts.feedback} live feedback pass(es) · ${m.counts.inputs} live input(s) · pointer tape ${m.counts.tapeFrames} frame(s) · scroll tape ${m.counts.scrollStops} stop(s) · ${m.unmeasured.length} CSS channel(s) the clock cannot step`,
   );
   // Round 87: the intro line, before anything about the steady state: what the kit plays before the recorded moment
   L.push(
@@ -366,6 +374,18 @@ export function renderMotionChannelsMd(m: MotionChannels): string {
   L.push(`## Live inputs (${m.inputs.length})`, '');
   if (m.inputs.length) L.push(...table(m.inputs));
   else L.push('No measured input: the kit follows no pointer, scroll or viewport value.');
+  L.push('');
+  // Round 88 (Phase B): what the fixed clock cannot step, named with the design run's own timing
+  L.push(`## Unmeasured: the site's CSS motion (${m.unmeasured.length})`, '');
+  L.push(
+    'A CSS transition or animation runs on the compositor, not on the page clock, so no step of the shared fixed clock produces it: it keeps running in real time on both sides while the score holds them at the same page time. The design run records each one with its timing, and each is named here rather than left to a footnote. The kit carries the same CSS (motion/keyframes.css), so a browser plays it; what is unmeasured is the *score*, not the CSS.',
+    '',
+  );
+  L.push(`- ${unmeasuredLine(m.unmeasured)}`);
+  if (m.unmeasured.length) {
+    L.push('', '| kind | name | on | timing (from the design run) |', '|---|---|---|---|');
+    for (const c of m.unmeasured) L.push(`| ${c.kind} | \`${esc(c.name)}\` | ${esc(c.target)} | ${esc(c.timing)} |`);
+  } else L.push('', 'No CSS transition or animation was recorded: the clock had nothing it could not step.');
   L.push('');
   L.push(
     '---',

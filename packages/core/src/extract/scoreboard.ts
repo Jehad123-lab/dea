@@ -102,6 +102,8 @@ async function readModeFile(dir: string): Promise<Record<string, MotionModeScore
     const r = JSON.parse(text) as {
       modes?: Array<{
         mode?: string;
+        /** Round 88: a mode the report marks not comparable is shown, never scored — the scoreboard must not read it */
+        scored?: boolean;
         frames?: number;
         grid?: { cellSsim?: number; motionRatio?: number | null; held?: number; moved?: number; heldRatio?: number };
       }>;
@@ -109,6 +111,7 @@ async function readModeFile(dir: string): Promise<Record<string, MotionModeScore
     const out: Record<string, MotionModeScore> = {};
     for (const m of r.modes ?? []) {
       if (!m.mode) continue;
+      if (m.scored === false) continue;
       out[m.mode] = {
         ssim: num(m.grid?.cellSsim) ?? undefined,
         motionRatio: m.grid?.motionRatio ?? null,

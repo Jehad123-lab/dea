@@ -36,6 +36,12 @@ export interface ShaderModule {
   points: boolean;
   uniforms: Array<{ name: string; type: string; value: string; note?: string; driver?: Driver; driverFrom?: 'trace' | 'name' }>;
   textures: Array<{ sampler: string; file: string | null; placeholder: boolean; note?: string }>;
+  /**
+   * Round 88 (Phase B): the uniforms nothing measured — no value in the trace, no value in the recording and no driver. They
+   * start at their GL default and the run reports them as gaps; with `guess` (--guess-drivers) this is empty and the old
+   * name-based guesses are written instead.
+   */
+  gaps: string[];
   code: string;
   vertex: string;
   fragment: string;
@@ -177,7 +183,10 @@ export function observedLiteral(type: string, v: number[]): string | null {
   }
 }
 
-/** A driver guessed from the uniform's name when there is no trace. */
+/**
+ * A driver guessed from the uniform's name when there is no trace. Round 88 (Phase B of the v5 handover): only under
+ * `--guess-drivers`. By default a uniform nothing measured is a gap in the report, not a naming coincidence DEA plays back.
+ */
 export function guessDriver(name: string, type: string): Driver | null {
   if (/time/i.test(name) && type === 'float') return { kind: 'clock', perSecond: 1, r2: 0 };
   if (/res(olution)?$|viewport/i.test(name) && type === 'vec2') return { kind: 'viewport', of: 'size' };
@@ -185,10 +194,62 @@ export function guessDriver(name: string, type: string): Driver | null {
   return null;
 }
 
-function defaultValue(name: string, type: string, last: Record<string, number>, seen?: Observed): { value: string; note?: string } {
+/**
+ * The value a uniform starts at, and where that value came from. Round 88: three answer kinds, in this order — a value the
+ * live trace saw (✔), a value the recording's last frame carried (measured), and otherwise nothing: the uniform is a gap in
+ * the report and starts at its GL default, unless `guess` (--guess-drivers) asks for the name-based guess of Round 60.
+ */
+function defaultValue(
+  name: string,
+  type: string,
+  last: Record<string, number>,
+  seen?: Observed,
+  guess = false,
+): { value: string; note?: string; gap?: boolean } {
   const lit = seen ? observedLiteral(type, seen.value) : null;
   if (lit) return { value: lit, note: `✔ last value seen on the site (live trace)${seen?.setBy ? `, set by ${seen.setBy}` : ''}` };
   const v = last[name];
+  if (guess) return guessedValue(name, type, v, last);
+  return unmeasuredValue(name, type, v);
+}
+
+/** The GL default of a uniform's type: what a uniform holds when nobody sets it. Not a guess about the site's value. */
+export function glDefault(type: string): string {
+  switch (type) {
+    case 'float':
+    case 'int':
+    case 'uint':
+      return '0';
+    case 'bool':
+      return 'false';
+    case 'vec2':
+    case 'ivec2':
+      return 'new THREE.Vector2(0, 0)';
+    case 'vec3':
+    case 'ivec3':
+      return 'new THREE.Vector3(0, 0, 0)';
+    case 'vec4':
+    case 'ivec4':
+      return 'new THREE.Vector4(0, 0, 0, 0)';
+    case 'mat3':
+      return 'new THREE.Matrix3()';
+    case 'mat4':
+      return 'new THREE.Matrix4()';
+    default:
+      return 'null';
+  }
+}
+
+/** Round 88: a value nothing measured. The uniform keeps its GL default and is named in the module's `gaps` and the report. */
+function unmeasuredValue(name: string, type: string, v: number | undefined): { value: string; note?: string; gap?: boolean } {
+  if (type === 'float' && v != null) return { value: String(Math.round(v * 10000) / 10000), note: 'last value seen on the site' };
+  if (type === 'vec2' && v != null) return { value: `new THREE.Vector2(${v}, ${v})`, note: 'first component seen on the site' };
+  if (type === 'mat3' || type === 'mat4') return { value: glDefault(type) };
+  return { value: glDefault(type), note: `not measured: the trace never saw ${name} and nothing drives it — a gap, left at its GL default`, gap: true };
+}
+
+/** The name-based guesses of Round 60, kept behind --guess-drivers (Round 88). */
+function guessedValue(name: string, type: string, v: number | undefined, last: Record<string, number>): { value: string; note?: string } {
   switch (type) {
     case 'float':
       return v != null
@@ -209,12 +270,11 @@ function defaultValue(name: string, type: string, last: Record<string, number>, 
       return { value: 'new THREE.Vector3(0, 0, 0)', note: 'not seen: a guess' };
     case 'vec4':
       return { value: 'new THREE.Vector4(0, 0, 0, 1)', note: 'not seen: a guess' };
-    case 'mat3':
-      return { value: 'new THREE.Matrix3()' };
-    case 'mat4':
-      return { value: 'new THREE.Matrix4()' };
-    default:
-      return { value: 'null' };
+    default: {
+      // a mat3/mat4 has no guess to make: the identity is the GL default anyway
+      void last;
+      return { value: glDefault(type) };
+    }
   }
 }
 
@@ -253,17 +313,26 @@ export function shaderModule(
     textureName: (file: string) => string;
     /** from DEA's live trace, keyed "<program name>|<uniform>" or "<uniform>" */
     observed?: Record<string, Observed>;
+    /**
+     * Round 88 (Phase B): write the name-based guesses of Round 60 for uniforms nothing measured (a driver read off the
+     * uniform's name, and a starting value read off it). Off by default: with it off every such uniform is a gap instead.
+     * `--guess-drivers` on `dea extract` sets it.
+     */
+    guess?: boolean;
   },
 ): ShaderModule {
   const vertex = p.shaders.find((s) => /gl_Position/.test(s)) ?? p.shaders[0];
   const fragment = p.shaders.find((s) => s !== vertex) ?? p.shaders[1];
   const name = shaderName(p.name);
+  const guess = Boolean(o.guess);
   const types = declaredUniforms(`${vertex}\n${fragment}`);
   const fullscreen =
     /gl_Position\s*=\s*vec4\s*\(\s*(position|aPosition|a_position)\b/.test(vertex) || /gl_Position\s*=\s*vec4\s*\(\s*position\.xy/.test(vertex);
   const points = /gl_PointSize/.test(vertex);
   const uniforms: ShaderModule['uniforms'] = [];
   const textures: ShaderModule['textures'] = [];
+  /** Round 88: the uniforms nothing measured and nothing drives: named in the module and in the run's gaps */
+  const gaps: string[] = [];
   for (const [u, type] of types) {
     if (THREE_BUILTIN_UNIFORMS.has(u)) continue;
     if (/^sampler/.test(type)) {
@@ -287,9 +356,12 @@ export function shaderModule(
       continue;
     }
     const seen = o.observed?.[`${p.name}|${u}`] ?? o.observed?.[u];
-    const d = defaultValue(u, type, o.last, seen);
+    const d = defaultValue(u, type, o.last, seen, guess);
+    // @evidence choice: a uniform's value is a gap unless the trace saw it move or the recording carried its last value
+    if (d.gap) gaps.push(`${u} (${type})`);
     const moving = seen && !['constant', 'unknown', 'animated'].includes(seen.driver.kind) ? seen.driver : null;
-    const guessed = moving ? null : seen ? null : guessDriver(u, type);
+    // @evidence choice: a driver guessed from the uniform's name is off unless --guess-drivers asks for it
+    const guessed = moving || seen || !guess ? null : guessDriver(u, type);
     uniforms.push({
       name: u,
       type,
@@ -309,7 +381,7 @@ export function shaderModule(
     });
   const code = `// ${p.name}: a shader program from the site, rebuilt by DEA.
 // Verified: the GLSL below is exactly what the site compiled (three.js chunks already expanded), so it runs as a
-// RawShaderMaterial with no changes. Inferred: uniform starting values marked "guess" and the geometry.
+// RawShaderMaterial with no changes.${guess ? ' Inferred: uniform starting values marked "guess" and the geometry.' : ` Not measured: ${gaps.length ? `${gaps.length} uniform(s) the trace never saw, listed in \`gaps\` and left at their GL default` : 'none'} — DEA does not guess a value from a uniform's name.`}
 import * as THREE from 'three';
 
 export const vertexShader = /* glsl */ \`${esc(vertex)}\`;
@@ -341,10 +413,13 @@ ${uniforms.map((u) => `      ${u.name}: { value: ${/^sampler/.test(u.type) ? (te
   });
 }
 
+/** Uniforms nothing measured: no value and nothing drives them. Set them yourself; the run's report lists them as gaps. */
+export const gaps = ${JSON.stringify(gaps, null, 2)};
+
 ${driversCode(uniforms)}
 export const meta = { name: '${name}', fullscreen: ${fullscreen}, points: ${points} };
 `;
-  return { name, file: `shaders/${name}.js`, fullscreen, points, uniforms, textures, code, vertex, fragment };
+  return { name, file: `shaders/${name}.js`, fullscreen, points, uniforms, textures, gaps, code, vertex, fragment };
 }
 
 /** The drivers block of a shader module: what moves each uniform on the site, and update() to apply it per frame. */

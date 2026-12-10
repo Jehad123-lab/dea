@@ -155,11 +155,13 @@ describe('extract: values and drivers from the live trace', () => {
   });
 
   it('uses observed values and drivers, and applies them every frame through update()', () => {
+    // Round 88: `guess: true` (--guess-drivers) keeps the name-based clock driver these assertions were written for
     const m = shaderModule(prog, {
       last: {},
       textureDir: '/textures',
       ownAssets: false,
       textureName: (f) => f,
+      guess: true,
       observed: {
         'ShaderMaterial with uTime, uStir, uTint|uStir': {
           value: [0.2],
@@ -233,9 +235,11 @@ describe('extract: values and drivers from the live trace', () => {
     expect(gaps.map((g) => g.topic)).toEqual([
       'The generated project did not build (build)',
       'The first screen of the rebuild is 30% similar',
-      '2 uniform starting value(s) are guesses',
+      '4 uniform(s) nothing measured',
       'No live GSAP timelines were captured',
     ]);
+    expect(gaps[2].missing).toContain('no uniform value was measured');
+    expect(gaps[2].next.map((n) => n.command)).toContain('dea extract https://x.test --guess-drivers');
     expect(gaps[1].missing).toContain('loader');
     expect(gaps[1].next[0].command).toBe('dea extract https://x.test --reference hero.png');
   });
