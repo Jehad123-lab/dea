@@ -1382,6 +1382,17 @@ export async function recordScrollTape(page: Page, opts: ScrollTapeOpts = {}): P
     const grew = Math.max(0, nb - binPrev);
     perBytes = perBytes ? perBytes * 0.6 + grew * 0.4 : grew;
     binPrev = nb;
+    if (i === headN - 1) {
+      // the head is in: how the page answers the wheel is known now. A native page raises the document height, a fixed stage
+      // does not. Read before the virtual rule below, which is only for a page with no document to scroll: a native page's
+      // head stops can show the same sections and upload nothing without its tape being over (a 30000 px page read as a
+      // 3-stop fixed stage that way).
+      ratio = s.sc > 1 && s.wh > 1 ? s.wh / s.sc : 1;
+      docHeight = ((await page.evaluate('document.documentElement.scrollHeight').catch(() => 0)) as number) || 0;
+      native = (await cap<boolean>('c.moved === true', false)) && docHeight > vp.height * 1.2;
+      // the head's own bytes do not set the rate: the first tail stops do (new sections bring new textures)
+      perBytes = 0;
+    }
     // Round 86: a virtual page's next stop is worth taking only while the scene or the DOM it shows keeps changing
     const domKey = s.dom ? `${s.dom.inView.map((x) => x.sel).join('|')}#${s.dom.canvases.map((x) => x.sel).join('|')}` : '';
     const changed = grew > 0 || domKey !== prevDomKey;
@@ -1391,15 +1402,8 @@ export async function recordScrollTape(page: Page, opts: ScrollTapeOpts = {}): P
       break;
     }
     opts.onStop?.(s, i, took);
-    if (i === headN - 1) {
-      // the head is in: how the page answers the wheel is known now
-      ratio = s.sc > 1 && s.wh > 1 ? s.wh / s.sc : 1;
-      docHeight = ((await page.evaluate('document.documentElement.scrollHeight').catch(() => 0)) as number) || 0;
-      native = (await cap<boolean>('c.moved === true', false)) && docHeight > vp.height * 1.2;
-      // the head's own bytes do not set the rate: the first tail stops do (new sections bring new textures)
-      perBytes = 0;
-      if (!native) break;
-    }
+    // a page with no document to scroll (a fixed stage the wheel moves) has no page px to spread stops over: its head is the tape
+    if (i === headN - 1 && !native) break;
   }
   // back to the top: the whole way up (a long page in a few steps), then the stop that holds the state of the top
   const up = -Math.ceil(total * 1.05 + step);
