@@ -170,6 +170,12 @@ export interface PipelineDoc {
   /** Round 66: tweened uniforms from the live trace (replay/ramps.ts), played from the recorded moment (t in ms from it) */
   ramps?: Array<{ program: number; uniform: string; t: number[]; v: number[]; vv?: number[][]; k?: number; lp?: number }>;
   /**
+   * Round 87 (Phase A): the intro tape. When it is present, `ramps`, `matrixTape` and `perDraw` carry their times on the page's
+   * own clock (ms since its load) instead of from the recorded moment, and `ms` is where the recorded moment sits on it, so
+   * the kit plays the page's intro from where its movement begins and hands over to the steady state at `ms`.
+   */
+  intro?: import('./intro.ts').IntroTape;
+  /**
    * Round 78: camera and model matrices as a time tape (replay/matrices.ts), played on the kit's clock instead of holding the
    * scored frame's camera
    */

@@ -18,6 +18,8 @@ export const REBUILD_RUNNER = String.raw`// DEA editable rebuild (three.js). Bui
 //   rb.start();                                     // live: the simulation runs on from the recorded moment, clock
 //                                                   // uniforms follow real time, cameras and model matrices follow the
 //                                                   // matrix time tape, pointer / scroll / window-size uniforms follow live input
+//   rb.skipIntro();                                 // Round 87: drop to the recorded moment (a kit with an intro tape plays
+//                                                   // the page's own intro first, once DEA's boot gate has cleared)
 //   rb.setInput({ x: 0.7, y: 0.4 });                // drive the input yourself (x, y in 0..1, scroll in px, width, height)
 //   rb.resize(1280, 720);                           // drawing buffer, screen-sized render targets and camera aspect
 //   rb.materials[3].uniforms.uIntensity.value = 2;  // any uniform; blend, depth and side are material properties
@@ -766,7 +768,7 @@ export function createRebuild(canvas, data, options = {}) {
     const prog = p.materials[step.material].program;
     const list = matrixOf.get(prog);
     if (!list) return;
-    const ms = nowMs() - t0;
+    const ms = playMs();
     const cam = step.camera != null ? cameras[step.camera] : null;
     for (const ch of list) {
       if (ch.kind === 'projection' && (size.w !== base.w || size.h !== base.h)) continue;
@@ -1001,6 +1003,42 @@ export function createRebuild(canvas, data, options = {}) {
   // P1: the clock is the bus's when the page has one (the same ms the kit's components read), performance.now() otherwise
   const nowMs = () => { const b = deaBus(); if (b) { const s = b.read ? b.read() : null; if (s && typeof s.ms === 'number') return s.ms; } return performance.now(); };
   const t0 = nowMs();
+  // ---- Round 87 (Phase A): the intro tape ------------------------------------------------------------------------------
+  // The page's own intro, from its load to the recorded moment. p.intro (replay/intro.ts) says where the recorded moment
+  // sits on the page's clock (ms) and where the measured movement begins (from); when it is there, ramps, matrixTape and
+  // perDraw carry their times on that same clock, so one timeline plays the intro and then the steady state that was
+  // already there. Three rules keep it honest:
+  //   * the intro waits behind DEA's boot gate (the site's own loading layer, PRELOADER_BOOT_JS): it starts when that clears,
+  //     not while the loader is still on screen;
+  //   * rendering the recorded frames by hand (rb.renderFrames(), what scoring does) is the scored picture, untouched: with
+  //     the tapes on the page's clock that is time ms;
+  //   * options.intro: false (or skipIntro()) drops straight to the recorded moment, the older behaviour, unchanged.
+  const intro = p.intro && p.intro.ms > 0 ? p.intro : null;
+  const introMs = intro ? intro.ms : 0;
+  const introOn = Boolean(intro) && options.intro !== false;
+  const introFrom = intro ? Math.max(0, Math.min(intro.from >= 0 ? intro.from : 0, intro.ms)) : 0;
+  let introAt = null; // when the gate cleared (absolute clock): the intro advances from there
+  let introSkipped = false;
+  const bootGateUp = () => {
+    if (typeof document === 'undefined') return false;
+    const el = document.querySelector('[data-dea-preloader]');
+    if (!el) return false;
+    try { if (document.documentElement.getAttribute('data-dea-booted') === '1') return false; } catch (e) {}
+    return true;
+  };
+  /** ms on the tape's clock: the page's own (intro playing), or the recorded moment plus real time (no intro, or skipped) */
+  const playMs = () => {
+    if (!intro) return nowMs() - t0;
+    if (!introOn || introSkipped) return introMs + (nowMs() - t0);
+    if (introAt == null) {
+      // the loader is still up: the first sample, not a negative time (the kit is drawing behind it)
+      if (bootGateUp()) return introFrom;
+      introAt = nowMs();
+    }
+    return introFrom + Math.max(0, nowMs() - introAt);
+  };
+  /** ms since the recorded moment: what a clock's base and rate are measured from */
+  const sinceRecorded = () => playMs() - introMs;
   const passOff = new Set();
   const draw = (step) => {
     const mi = step.material;
@@ -1012,10 +1050,10 @@ export function createRebuild(canvas, data, options = {}) {
     // a uniform the site sets only while the pointer moves (a splat's point and force): set from the live pointer. Round 78: a
     // feedback loop's pass does not replay the recorded pointer tape at all (see below)
     if (tape && !feedbackPasses.has(step.pass) && step.frame >= RF && step.frame < SB && step.tk) for (const a of tape.info.uniforms || []) if (a.p === m.program && U[a.n] && step.tk[a.n] === a.k) { const lv = tape.uniform(a.p, a.n, a.k); if (lv) { setUniform(U, a.n, lv); dirty[mi].add(a.n); } }
-    if (animate) for (const c of clocks) if (c.program === m.program && U[c.uniform]) { U[c.uniform].value = c.base + c.rate * (nowMs() - t0); dirty[mi].add(c.uniform); }
+    if (animate) for (const c of clocks) if (c.program === m.program && U[c.uniform]) { U[c.uniform].value = c.base + c.rate * sinceRecorded(); dirty[mi].add(c.uniform); }
     // Round 66: tweened uniforms (pipeline.json "ramps") play from the recorded moment and hold their last value; they win over
     // the steady pin, which holds everything else at the recorded frame
-    if (animate && ramps.length) for (const r of ramps) if (r.program === m.program && U[r.uniform]) { if (r.vv && r.vv.length) { rampWrite(U[r.uniform], rampAtVec(r, nowMs() - t0)); dirty[mi].add(r.uniform); } else if (typeof U[r.uniform].value === 'number') { U[r.uniform].value = rampAt(r, nowMs() - t0); dirty[mi].add(r.uniform); } }
+    if (animate && ramps.length) for (const r of ramps) if (r.program === m.program && U[r.uniform]) { if (r.vv && r.vv.length) { rampWrite(U[r.uniform], rampAtVec(r, playMs())); dirty[mi].add(r.uniform); } else if (typeof U[r.uniform].value === 'number') { U[r.uniform].value = rampAt(r, playMs()); dirty[mi].add(r.uniform); } }
     // Round 78: a feedback loop's pointer uniforms follow the live pointer (the splat lands where the mouse is, not where the
     // tape went). Its simulation passes already run every frame on the live render targets; this is the input they read.
     // Round 83: the live input is applied last, on top of what the recorded moment, the clocks, the ramps and the per-draw tape
@@ -1034,7 +1072,7 @@ export function createRebuild(canvas, data, options = {}) {
     if (animate && perDraw.length && step._pord != null && !feedbackPasses.has(step.pass)) {
       const list = perDrawOf.get(m.program);
       if (list) {
-        const ms = nowMs() - t0;
+        const ms = playMs();
         for (const c of list) {
           const u = U[c.uniform];
           if (!u) continue;
@@ -1098,7 +1136,7 @@ export function createRebuild(canvas, data, options = {}) {
       // Round 48: clocks inside uniform blocks (pipeline.json "uboClocks"): the recorded time is replaced by real time
       if (animate && p.uboClocks) {
         const cur2 = raw.get(b.buf);
-        for (const c of p.uboClocks) if (c.buf === b.buf && cur2 && c.byte + 4 <= cur2.byteLength) new DataView(cur2.buffer, cur2.byteOffset, cur2.byteLength).setFloat32(c.byte, c.base + c.rate * (nowMs() - t0), true);
+        for (const c of p.uboClocks) if (c.buf === b.buf && cur2 && c.byte + 4 <= cur2.byteLength) new DataView(cur2.buffer, cur2.byteOffset, cur2.byteLength).setFloat32(c.byte, c.base + c.rate * sinceRecorded(), true);
       }
       uboDirty.add(b.buf);
       bufferChanged(b.buf);
@@ -1180,6 +1218,17 @@ export function createRebuild(canvas, data, options = {}) {
     matrixTape,
     /** Round 78: the feedback loops the kit runs live */
     feedback: p.feedback || [],
+    /** Round 87: the intro tape, if this kit has one (see replay/intro.ts) */
+    get intro() {
+      if (!intro) return null;
+      const at = playMs();
+      return { ms: introMs, from: introFrom, at: at, playing: introOn && !introSkipped && at < introMs };
+    },
+    /** Round 87: drop to the recorded moment now (a checker that measures the steady state asks for this) */
+    skipIntro() {
+      if (intro) { introSkipped = true; introAt = nowMs(); }
+      return api;
+    },
     renderFrames(n = RF) {
       for (let k = 0; k < n; k++) {
         if (animate) stepInputs();

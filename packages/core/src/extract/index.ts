@@ -34,6 +34,7 @@ import {
   textAtlasTextures,
 } from '../replay/graph.ts';
 import { fitInputs, type InputMap, inferInputs, inputsSummary, mapProbePrograms, type ProbeData, type ProbeReport } from '../replay/inputs.ts';
+import { introLine, traceIntro } from '../replay/intro.ts';
 import { carryAcrossShiftedPasses, matrixChannelsFromTrace } from '../replay/matrices.ts';
 import { compareModes, type MotionModesReport, modeScores, motionModesLine, renderMotionModesMd } from '../replay/modes.ts';
 import { REPLAY_PLAYER } from '../replay/player.ts';
@@ -723,6 +724,12 @@ export interface ExtractOptions extends InspectOptions {
   hoverMeasure?: boolean;
   /** Round 85: the pointer test's wall-clock budget in ms (default 25000) */
   hoverMs?: number;
+  /**
+   * Round 87 (Phase A): play the page's own intro. On by default when the trace measured one: the kit's tapes are put on the
+   * page's clock and it plays from where the measured movement begins to the recorded moment, then hands over to the steady
+   * state. `false` (--no-intro) keeps the older timeline, which opens on the recorded moment.
+   */
+  intro?: boolean;
 }
 
 /** What the recording and replay of the site's WebGL frames gave. */
@@ -1938,13 +1945,44 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
             domSync = { quads: quads.length, matched: kept.kept, missed: kept.missed.length, boxes };
             if (quads.length) say(domSyncLine(kept.kept, kept.missed.length, quads.length));
           }
+          // Round 78: the scored frame's steps, and every matrix it holds for a uniform (the camera of the draw for view /
+          // projection, the draw's ordinal for a model matrix). Defined here because the intro (Round 87) is measured from
+          // these too, before any tape is built.
+          const lastSteps = (rb.pipeline.frames[rb.pipeline.frames.length - 1]?.steps ?? []) as Array<{
+            op?: string;
+            material?: number;
+            camera?: number | null;
+            model?: number[];
+            uniforms?: Record<string, unknown>;
+          }>;
+          const nums = (v: unknown): number[] | null =>
+            Array.isArray(v) && (v.length === 9 || v.length === 16) && v.every((x) => typeof x === 'number') ? (v as number[]) : null;
+          const recordedMats = (program: number, uniform: string): Array<{ m: number[]; cam?: number; k?: number }> => {
+            const out: Array<{ m: number[]; cam?: number; k?: number }> = [];
+            let ord = -1;
+            for (const st of lastSteps) {
+              if (st.op !== 'draw' || st.material == null) continue;
+              ord++;
+              const mat = rb.pipeline.materials[st.material];
+              if (mat?.program !== program) continue;
+              const cam = st.camera != null ? rb.pipeline.cameras[st.camera] : null;
+              if (uniform === 'viewMatrix' || uniform === 'projectionMatrix') {
+                const v = uniform === 'viewMatrix' ? cam?.view : cam?.projection;
+                const n = nums(v);
+                if (n) out.push({ m: n, cam: st.camera as number });
+                continue;
+              }
+              const own = uniform === 'modelMatrix' ? (st.model ?? mat.uniforms?.[uniform]) : (st.uniforms?.[uniform] ?? mat.uniforms?.[uniform]);
+              const n = nums(own);
+              if (n) out.push({ m: n, cam: st.camera ?? undefined, k: ord });
+            }
+            return out;
+          };
+          // Round 87: whether the kit plays an intro (known outside the trace block for the matrix tape below)
+          let introTape: ReturnType<typeof traceIntro> = null;
+          let introOn = false;
           // Round 66: tweened uniforms from the live trace, played from the recorded moment (replay/ramps.ts)
           if (trace) {
-            const lastSteps = (rb.pipeline.frames[rb.pipeline.frames.length - 1]?.steps ?? []) as Array<{
-              op?: string;
-              material?: number;
-              uniforms?: Record<string, unknown>;
-            }>;
             const recorded = (program: number, uniform: string): number | undefined => {
               for (const st of lastSteps) {
                 if (st.op !== 'draw' || st.material == null) continue;
@@ -1975,7 +2013,24 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
             // Round 80: a live feedback pass (the paint simulation) already runs every frame on the kit's own render targets and
             // its uniforms follow the live pointer. A recorded series for one of them would fight that loop, so it is not a ramp.
             const live = new Set<number>((rb.pipeline.feedback ?? []).map((f) => f.program));
-            const rawRamps = rampsFromTrace(trace.uniforms, recDoc.snap.programs, recorded, recordedVector);
+            // Round 87 (Phase A): the intro tape. The trace has watched the page from its own load, so the samples before the
+            // recorded moment are the site's intro; the length is where the recording's value sits on that clock. With an intro,
+            // every tape below is emitted on the page's own clock and a tween that ran into the recorded moment plays too.
+            introTape = traceIntro(trace.uniforms, recDoc.snap.programs, recorded, recordedVector, (program, uniform) =>
+              recordedMats(program, uniform).map((c) => ({ m: c.m })),
+            );
+            introOn = Boolean(introTape) && opts.intro !== false;
+            // Round 87: the kit plays the page's own intro, so pipeline.json says where it begins and ends (replay/intro.ts)
+            if (introTape && introOn) {
+              rb.pipeline.intro = introTape;
+              say(introLine(introTape));
+              say(
+                `intro: every tape below is now on the page's own clock, so the recorded moment is at ${(introTape.ms / 1000).toFixed(1)} s and the samples after it are the steady state`,
+              );
+            } else if (introTape)
+              say(`intro: ${(introTape.ms / 1000).toFixed(1)} s measured but not played (--no-intro): the kit opens on the recorded moment`);
+            else say(introLine(null));
+            const rawRamps = rampsFromTrace(trace.uniforms, recDoc.snap.programs, recorded, recordedVector, { intro: introOn, at: introTape?.ms });
             const droppedLive = rawRamps.ramps.filter((r) => live.has(r.program));
             const rr = droppedLive.length
               ? {
@@ -2043,7 +2098,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                 }
                 return out.length ? out : undefined;
               };
-              const pdRaw = perDrawRampsFromTrace(trace.uniforms, recDoc.snap.programs, recordedDraws, rampAnchor, {});
+              const pdRaw = perDrawRampsFromTrace(trace.uniforms, recDoc.snap.programs, recordedDraws, rampAnchor, { intro: introOn, at: introTape?.ms });
               const pd = pdRaw.perDraw.filter((c) => !live.has(c.program));
               const pdDropped = pdRaw.perDraw.filter((c) => live.has(c.program));
               perDrawSummary = {
@@ -2075,42 +2130,12 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
           // the anchor (the correction is the identity at the scored frame, so the picture does not move), and only a uniform
           // the trace reached and then moved on becomes a channel.
           {
-            const steps = (rb.pipeline.frames[rb.pipeline.frames.length - 1]?.steps ?? []) as Array<{
-              op?: string;
-              material?: number;
-              camera?: number | null;
-              model?: number[];
-              uniforms?: Record<string, unknown>;
-            }>;
-            const nums = (v: unknown): number[] | null =>
-              Array.isArray(v) && (v.length === 9 || v.length === 16) && v.every((x) => typeof x === 'number') ? (v as number[]) : null;
-            // Round 78: every matrix the scored frame holds for a uniform, with where it came from: the camera of the draw
-            // (view / projection) and the draw's ordinal in the frame (a model matrix), so the tape is only applied there
-            const recordedMats = (program: number, uniform: string): Array<{ m: number[]; cam?: number; k?: number }> => {
-              const out: Array<{ m: number[]; cam?: number; k?: number }> = [];
-              let ord = -1;
-              for (const st of steps) {
-                if (st.op !== 'draw' || st.material == null) continue;
-                ord++;
-                const mat = rb.pipeline.materials[st.material];
-                if (mat?.program !== program) continue;
-                const cam = st.camera != null ? rb.pipeline.cameras[st.camera] : null;
-                if (uniform === 'viewMatrix' || uniform === 'projectionMatrix') {
-                  const v = uniform === 'viewMatrix' ? cam?.view : cam?.projection;
-                  const n = nums(v);
-                  if (n) out.push({ m: n, cam: st.camera as number });
-                  continue;
-                }
-                const own = uniform === 'modelMatrix' ? (st.model ?? mat.uniforms?.[uniform]) : (st.uniforms?.[uniform] ?? mat.uniforms?.[uniform]);
-                const n = nums(own);
-                if (n) out.push({ m: n, cam: st.camera ?? undefined, k: ord });
-              }
-              return out;
-            };
             const mm = trace
-              ? matrixChannelsFromTrace(trace.uniforms, recDoc.snap.programs, recordedMats)
+              ? matrixChannelsFromTrace(trace.uniforms, recDoc.snap.programs, recordedMats, { intro: introOn, at: introTape?.ms })
               : { channels: [], at: null, missed: [], ambiguous: [], ended: [], unmatched: 0 };
-            const fromFrames = rb.pipeline.matrixTape ?? [];
+            // Round 87: a motion loop's own frame channels are timed from the recorded moment; with the intro they move onto
+            // the page's clock like every measured channel (t + the recorded moment), so the two bases never mix
+            const fromFrames = (rb.pipeline.matrixTape ?? []).map((ch) => (introOn ? { ...ch, t: ch.t.map((x) => x + (introTape?.ms ?? 0)) } : ch));
             // a measured channel wins over the recording's own frames for the same matrix (it is the longer series)
             const kept = fromFrames.filter((ch) => !mm.channels.some((c) => c.program === ch.program && c.uniform === ch.uniform && c.kind === ch.kind));
             const all = [...mm.channels, ...kept];
@@ -2167,7 +2192,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                 }
                 return out;
               };
-              const pdm = perDrawMatricesFromTrace(trace.uniforms, recDoc.snap.programs, recordedMatrices, rampAnchor, {});
+              const pdm = perDrawMatricesFromTrace(trace.uniforms, recDoc.snap.programs, recordedMatrices, rampAnchor, { intro: introOn, at: introTape?.ms });
               if (pdm.channels.length) {
                 rb.pipeline.matrixTape = [...(rb.pipeline.matrixTape ?? []), ...pdm.channels];
                 const kinds = [...new Set(pdm.channels.map((c) => c.uniform))];
@@ -3665,6 +3690,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
           site: url,
           at: extractedAt,
           target,
+          intro: channels.intro,
           counts: channels.counts,
           held: channels.held,
           animated: channels.animated,
@@ -3701,6 +3727,12 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
     `Extracted ${url} for ${target}: ${files.length} files in ${out}`,
     // Round 75: what the site is built with and which kit shell that calls for (kit/stack.json, report/stack.md)
     stackLine(stackReport),
+    // Round 87: with an intro tape every tape time below is on the page's own clock, so say where the recorded moment is
+    ...(replayPipeline?.intro
+      ? [
+          `intro tape: the page's own intro plays from ${(replayPipeline.intro.from / 1000).toFixed(1)} s of its load to the recorded moment at ${(replayPipeline.intro.ms / 1000).toFixed(1)} s; the tape times below are on that clock`,
+        ]
+      : []),
     // Round 67: the kit's timeline (uniform ramps), so extract.md shows whether the kit plays or holds one frame
     ...(replay?.rebuild?.ramps ? [rampsText(replay.rebuild.ramps)] : []),
     ...(replay?.rebuild?.matrixTape ? [matrixText(replay.rebuild.matrixTape)] : []),

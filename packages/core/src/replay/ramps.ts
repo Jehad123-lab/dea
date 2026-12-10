@@ -207,7 +207,8 @@ export function perDrawRampsFromTrace(
   programs: Array<{ id: number; shaders: Array<{ src: string }> }>,
   recorded: (program: number, uniform: string) => Array<{ o: number; v: number[] }> | undefined,
   atIn: number | null,
-  opts: { tol?: number; maxPoints?: number; budget?: number } = {},
+  /** Round 87: `intro` keeps each object's whole measured series on the page's clock (through the intro and past it) */
+  opts: { tol?: number; maxPoints?: number; budget?: number; intro?: boolean; at?: number } = {},
 ): {
   perDraw: PerDrawRamp[];
   /** the recorded moment on the trace's clock (median over the matched draws), or null */
@@ -294,14 +295,27 @@ export function perDrawRampsFromTrace(
         // DEA measured, placed on the picture DEA scored
         // each draw starts at the measured sample it was matched to: its own nearest sample, so a recorded moment estimated a
         // few seconds off moves nothing at t = 0 and only shortens the series after it
-        const keep: Array<[number, number[]]> = [[0, r.v.slice()]];
-        for (const [ms, v] of tracks[best].s) {
-          if (ms <= st.t) continue;
-          keep.push([Math.round(ms - st.t), v.map((x, c) => r.v[c] + (x - st.v[c]))]);
-        }
+        // the measured series, anchored on this draw's recorded value: at the recorded moment the kit is exact, and either
+        // side of it the object moves the way the trace saw it move. Round 87: with the intro the samples before the recorded
+        // moment are kept too, on the page's clock, so the object is where the page had it during the intro.
+        const keep: Array<[number, number[]]> = opts.intro
+          ? tracks[best].s.map(([ms, v]) => [Math.round(ms), v.map((x, c) => r.v[c] + (x - st.v[c]))] as [number, number[]])
+          : [
+              [0, r.v.slice()] as [number, number[]],
+              ...tracks[best].s
+                .filter(([ms]) => ms > st.t)
+                .map(([ms, v]) => [Math.round(ms - st.t), v.map((x, c) => r.v[c] + (x - st.v[c]))] as [number, number[]]),
+            ];
         if (keep.length < 2) continue;
         const last = keep[keep.length - 1];
-        if (!rampPlays(keep.map(([ms]) => ms)) || objDiff(last[1], r.v) < span * 1e-4) continue;
+        if (
+          !rampPlays(
+            keep.map(([ms]) => ms),
+            { intro: opts.intro, at: opts.at },
+          ) ||
+          objDiff(last[1], r.v) < span * 1e-4
+        )
+          continue;
         // the point budget keeps a 92-float list of neighbours from writing megabytes of JSON: the series is thinned harder
         // (still only measured samples, just fewer of them) until it fits
         const maxPts = Math.max(2, Math.min(maxPoints, Math.floor(budget / Math.max(1, rec.length) / k)));
@@ -359,7 +373,8 @@ export function perDrawMatricesFromTrace(
   programs: Array<{ id: number; shaders: Array<{ src: string }> }>,
   recorded: (program: number, uniform: string) => Array<{ o: number; m: number[] }> | undefined,
   atIn: number | null,
-  opts: { tol?: number; maxPoints?: number } = {},
+  /** Round 87: `intro` keeps each object's whole measured matrix series on the page's clock (through the intro and past it) */
+  opts: { tol?: number; maxPoints?: number; intro?: boolean; at?: number } = {},
 ): { channels: MatrixChannel[]; draws: number; leftOut: string[] } {
   const byKey = new Map<string, number[]>();
   for (const p of programs) {
@@ -416,9 +431,14 @@ export function perDrawMatricesFromTrace(
         const st = states[best];
         const inv = matInverse(st.v, n);
         if (!inv) continue;
-        const samples = u.tracks[best].s.filter(([ms]) => ms > st.t).map(([ms, v]) => [Math.round(ms - st.t), v.slice()] as [number, number[]]);
-        if (!samples.length || (samples[samples.length - 1][0] ?? 0) < 1000) continue;
-        const keep: Array<[number, number[]]> = [[0, st.v.slice()], ...samples];
+        const samples = opts.intro
+          ? u.tracks[best].s.map(([ms, v]) => [Math.round(ms), v.slice()] as [number, number[]])
+          : u.tracks[best].s.filter(([ms]) => ms > st.t).map(([ms, v]) => [Math.round(ms - st.t), v.slice()] as [number, number[]]);
+        if (!samples.length) continue;
+        if (!opts.intro && (samples[samples.length - 1][0] ?? 0) < 1000) continue;
+        // Round 87: under the intro the series starts at the page's own load, so the kept list is made of its samples alone
+        // (the anchor is one of them: the state at the recorded moment is exactly this draw's recorded matrix)
+        const keep: Array<[number, number[]]> = opts.intro ? samples : [[0, st.v.slice()], ...samples];
         // the point budget: a per-draw matrix is 16 numbers a sample, so a long series is decimated (both ends kept)
         let thin = keep;
         if (keep.length > maxPoints) {
@@ -510,9 +530,20 @@ const median = (xs: number[]) => {
 /**
  * Round 68: a ramp plays when it runs at least 1 s past the recorded moment. Round 80: one sample past it is enough — a
  * straight thinned series keeps only its two ends, and the line between them is the whole measured motion.
+ *
+ * Round 87: with the intro tape (`opts.intro`, `opts.at`) a ramp that moves *before* the recorded moment plays too, which is
+ * what a tween that finishes on the scored frame is (igloo.inc's uIntro): its times are on the page's clock, so `at` is
+ * where the recorded moment sits and the ramp has to start at least 1 s before it.
  */
-export function rampPlays(t: number[]): boolean {
-  return t.some((x) => x > 0) && (t[t.length - 1] ?? 0) >= 1000;
+export function rampPlays(t: number[], opts: { intro?: boolean; at?: number } = {}): boolean {
+  if (t.some((x) => x > 0) && (t[t.length - 1] ?? 0) >= 1000) return true;
+  if (!opts.intro) return false;
+  const at = opts.at ?? 0;
+  if (!(t.length >= 2)) return false;
+  const start = t[0] ?? 0;
+  const end = t[t.length - 1] ?? 0;
+  // an intro ramp runs into the recorded moment (or has already finished by it and holds)
+  return start <= at - 1000 && end >= start + 1000;
 }
 
 export function rampsFromTrace(
@@ -521,6 +552,12 @@ export function rampsFromTrace(
   recorded: (program: number, uniform: string) => number | undefined,
   /** Round 80: the recorded whole vector for a uniform (needed for a vector ramp: the anchor and the length to write back) */
   recordedVec?: (program: number, uniform: string) => number[] | undefined,
+  /**
+   * Round 87: with `intro`, the samples are emitted on the page's own clock (ms since its load, the trace's own clock) and a
+   * tween that runs before the recorded moment plays too; `at` is the recorded moment on that clock (the intro's length).
+   * Without it the older contract holds: t = ms from the recorded moment.
+   */
+  opts: { intro?: boolean; at?: number } = {},
 ): {
   ramps: Ramp[];
   at: number | null;
@@ -616,11 +653,14 @@ export function rampsFromTrace(
     }
   }
   if (!cand.length && !vecCand.length) return { ramps: [], at: null, missed, unmatched, missedNames, missedPrograms: missedProgs.size, endedNames: [] };
-  const at = median([...cand.map((c) => c.near), ...vecCand.map((c) => c.near)]);
+  const at = opts.at ?? median([...cand.map((c) => c.near), ...vecCand.map((c) => c.near)]);
+  // Round 87: an intro ramp keeps its samples on the page's clock (the trace's own), so the kit plays the same timeline the
+  // page did; without an intro, t is ms from the recorded moment, as before.
+  const clock = (ms: number): number => Math.round(opts.intro ? ms : ms - at);
   const all: Ramp[] = cand.map((c) => {
     const vs = c.s.map((x) => x[1]);
     const thin = thinSeries(c.s, (Math.max(...vs) - Math.min(...vs)) * 0.002);
-    return { program: c.program, uniform: c.uniform, t: thin.map((x) => Math.round(x[0] - at)), v: thin.map((x) => x[1]) };
+    return { program: c.program, uniform: c.uniform, t: thin.map((x) => clock(x[0])), v: thin.map((x) => x[1]) };
   });
   const vecAll: Ramp[] = vecCand.map((c) => {
     const k = c.s[0][1].length;
@@ -629,7 +669,7 @@ export function rampsFromTrace(
     return {
       program: c.program,
       uniform: c.uniform,
-      t: thin.map((x) => Math.round(x[0] - at)),
+      t: thin.map((x) => clock(x[0])),
       v: [],
       vv: thin.map((x) => x[1].slice()),
       k,
@@ -637,14 +677,17 @@ export function rampsFromTrace(
   });
   // Round 68: a ramp needs something to play. igloo --quick's only ramp (uIntro) ended AT the recorded moment: it never
   // moved, it only pinned the intro at the trace's last sample (0.9974 against a recorded 1)
+  // Round 87: with the intro tape, a tween that ran *into* the recorded moment is exactly what the intro is made of, so it
+  // plays there instead of being dropped.
   const endedNames: string[] = [];
+  const plays = (t: number[]): boolean => rampPlays(t, { intro: opts.intro, at });
   const ramps = all.filter((r) => {
-    const ok = rampPlays(r.t);
+    const ok = plays(r.t);
     if (!ok && !endedNames.includes(r.uniform)) endedNames.push(r.uniform);
     return ok;
   });
   const vecRamps = vecAll.filter((r) => {
-    const ok = rampPlays(r.t);
+    const ok = plays(r.t);
     if (!ok && !endedNames.includes(r.uniform)) endedNames.push(r.uniform);
     return ok;
   });
@@ -652,7 +695,7 @@ export function rampsFromTrace(
   // is measured on the part the kit plays (from the recorded moment on); two whole cycles have to be in the series.
   const loops: Array<{ program: number; uniform: string; period: number; r: number }> = [];
   for (const r of ramps) {
-    const keep = r.t.map((x, i) => [x, r.v[i]] as [number, number]).filter(([x]) => x >= 0);
+    const keep = r.t.map((x, i) => [x, r.v[i]] as [number, number]).filter(([x]) => x >= (opts.intro ? at : 0));
     if (keep.length < 8) continue;
     const l = detectLoop(
       keep.map(([x]) => x),
