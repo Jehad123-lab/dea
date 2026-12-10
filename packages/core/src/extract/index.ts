@@ -3567,6 +3567,10 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                     clock: motionModes.clock,
                     kit: motionModes.kit,
                     modes: modeScores(motionModes),
+                    // Round 88: a mode that was not a comparison is named here, so a missing mode is never read as a zero
+                    ...(motionModes.modes.some((m) => m.scored === false)
+                      ? { notComparable: motionModes.modes.filter((m) => m.scored === false).map((m) => ({ mode: m.mode, reason: m.notComparable ?? null })) }
+                      : {}),
                     consoleErrors: { site: motionModes.console.site.length, kit: motionModes.console.kit.length },
                   },
                 }
