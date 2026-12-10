@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type ProgramSource, shaderModule } from '../src/extract/generate.ts';
 import { extractGaps } from '../src/extract/index.ts';
+import { siteScrollMechanism } from '../src/extract/scrollprobe.ts';
 import { motionChannels, renderMotionChannelsMd } from '../src/replay/channels.ts';
 import { animationEasing, cssMotionChannels, keyframeStops, unmeasuredLine } from '../src/replay/clock.ts';
 import type { GridModeSummary } from '../src/replay/grid.ts';
@@ -329,6 +330,15 @@ describe('Round 88: the scroll mode is scored only when both sides got the same 
     expect(md).toContain('| 1 | 90.0% | 70.0% | 0 | 0 | comparable |');
     // a scored mode keeps its row as before
     expect(renderMotionModesMd(report([modeScore('idle')]))).toContain('| idle | 10 | 90.0% |');
+  });
+
+  it('takes the scroll mechanism from the probe when it ran, else from the whole-page read, never from a guess', () => {
+    expect(siteScrollMechanism({ mechanism: 'wheel', wheelRatio: 0.98 } as never, { mechanism: 'native', wheelRatio: 1 })).toEqual({
+      mechanism: 'wheel',
+      wheelRatio: 0.98,
+    });
+    expect(siteScrollMechanism(null, { mechanism: 'wheel', wheelRatio: 1.2 })).toEqual({ mechanism: 'wheel', wheelRatio: 1.2 });
+    expect(siteScrollMechanism(undefined, null)).toEqual({ mechanism: null, wheelRatio: null });
   });
 
   it('says in the script what one wheel step reaches on each side', () => {

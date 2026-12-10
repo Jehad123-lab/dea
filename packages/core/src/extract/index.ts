@@ -142,7 +142,7 @@ import {
   type Technique,
 } from './research.ts';
 import { type CanvasScore, canvasLine, compareCanvas } from './score.ts';
-import { probeScroll, type ScrollProbe, summarizeScrollProbe } from './scrollprobe.ts';
+import { probeScroll, type ScrollProbe, siteScrollMechanism, summarizeScrollProbe } from './scrollprobe.ts';
 
 /**
  * Round 35: without a recording there is no (a) or (b), but the canvas still gets a score: DEA's own start (the shader
@@ -3305,8 +3305,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                 scroll: {
                   // Round 88: the site's own mechanism, measured twice: the scroll probe (a quick run, or a run with no page
                   // layer) and the whole-page read's wheel test (a full run). Neither is a guess about the page.
-                  mechanism: scrollProbe?.mechanism ?? layout?.page?.mechanism ?? null,
-                  wheelRatio: scrollProbe?.wheelRatio ?? layout?.page?.wheelRatio ?? null,
+                  ...siteScrollMechanism(scrollProbe, layout?.page ?? null),
                   kitVirtual: Boolean(opts.virtualScroll),
                 },
                 onProgress: say,
