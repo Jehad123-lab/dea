@@ -1013,6 +1013,7 @@ export function createRebuild(canvas, data, options = {}) {
   //   * rendering the recorded frames by hand (rb.renderFrames(), what scoring does) is the scored picture, untouched: with
   //     the tapes on the page's clock that is time ms;
   //   * options.intro: false (or skipIntro()) drops straight to the recorded moment, the older behaviour, unchanged.
+  // @evidence glue: DEA's own playback wiring — where the tape begins, when the boot gate clears, and how a checker skips it
   const intro = p.intro && p.intro.ms > 0 ? p.intro : null;
   const introMs = intro ? intro.ms : 0;
   const introOn = Boolean(intro) && options.intro !== false;

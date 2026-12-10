@@ -35,6 +35,8 @@ export interface IntroTape {
 }
 
 /** An intro shorter than this is not played as an intro: a few samples of noise are not a reveal. */
+// @evidence choice: 1 s, the shortest ramp the round-68 rule already calls something to play, so no intro is claimed from
+// a couple of samples that drifted
 export const INTRO_MIN_PLAY_MS = 1000;
 
 const median = (xs: number[]): number => {
@@ -49,6 +51,8 @@ const span = (vs: number[]): number => (vs.length ? Math.max(...vs) - Math.min(.
  * than 1 % of its own range, and `still` the sample before it (the picture a visitor sees while nothing has happened yet).
  * Null when the series never moves.
  */
+// @evidence measured: the sample times and values are the live trace's own; 1 % of the series' range is the noise floor
+// that keeps film grain and float rounding from reading as a reveal
 export function firstMovement(times: number[], values: number[][]): { still: number; moved: number } | null {
   if (times.length < 2 || values.length !== times.length) return null;
   const k = values[0]?.length ?? 0;
@@ -72,7 +76,10 @@ export function firstMovement(times: number[], values: number[][]): { still: num
 
 /**
  * The intro tape of a trace: the page's own clock from its load to the recorded moment, and where the measured movement
- * begins. `recorded`/`recordedVec` read the value the recording holds for a program's uniform, exactly as the ramps do, so
+ * begins.
+ *
+ * @evidence measured: `ms` is the trace sample nearest the value the recording holds for a uniform (the same rule
+ * replay/ramps.ts anchors every ramp with), and `from`/`firstMoveMs` are sample times, never a fitted curve `recorded`/`recordedVec` read the value the recording holds for a program's uniform, exactly as the ramps do, so
  * the recorded moment is the sample where this trace was at the state the kit was scored on. Null when the trace cannot say
  * (no uniform came near its recorded value) or when nothing moved before the recorded moment long enough to play.
  */
@@ -195,10 +202,14 @@ export function traceIntro(
       }
   }
   if (!anchors.length) return null;
+  // @evidence measured: the median over the samples nearest each recorded value, so one uniform that happens to have been
+  // steady across the recorded moment cannot move the tape's end on its own
   const ms = Math.round(median(anchors));
   if (!(ms > 0)) return null;
   const from = Math.max(0, Math.round(firstStill ?? 0));
   // nothing moved before the recorded moment: the site has no intro to play, and its kit keeps the older timeline
+  // @evidence choice: playback begins at the last still sample, not at the page's first byte, so a 80 s loading screen is
+  // not replayed as 80 s of a still picture (the samples before it are kept, they simply do not move)
   if (ms - from < INTRO_MIN_PLAY_MS) return null;
   return { ms, from, firstMoveMs: firstMoved == null ? null : Math.round(firstMoved), samples: anchors.length, src: 'trace' };
 }
@@ -208,6 +219,8 @@ export function traceIntro(
  * time itself, counted from where the measured movement begins; never before it (a kit waiting behind its loading screen
  * shows the first sample, not a negative time).
  */
+// @evidence glue: DEA's own playback clock — the tapes are on the page's clock, so playback is the elapsed time added to
+// where the tape begins (the site's own easing is in the samples, not here)
 export function introTime(elapsedMs: number, intro?: Pick<IntroTape, 'from'> | null): number {
   const from = intro && Number.isFinite(intro.from) && intro.from > 0 ? intro.from : 0;
   const e = Number.isFinite(elapsedMs) && elapsedMs > 0 ? elapsedMs : 0;

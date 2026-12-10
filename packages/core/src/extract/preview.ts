@@ -150,6 +150,7 @@ try {
     el.appendChild(c);
     // Round 87: a checker that measures the steady state asks for it (skipIntro): a kit with an intro tape plays the
     // page's own intro first, which is a picture that changes while a steady-state measurement runs
+    // @evidence glue: DEA's own harness parameter
     const r = createRebuild(c, d, { THREE, animate: !!P.live, steady: P.steady !== false, preserveDrawingBuffer: true, intro: !P.skipIntro });
     r.renderFrames();
     if (P.live) { r.start(); window.__deaKit = r; }

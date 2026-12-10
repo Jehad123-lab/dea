@@ -298,6 +298,8 @@ export function perDrawRampsFromTrace(
         // the measured series, anchored on this draw's recorded value: at the recorded moment the kit is exact, and either
         // side of it the object moves the way the trace saw it move. Round 87: with the intro the samples before the recorded
         // moment are kept too, on the page's clock, so the object is where the page had it during the intro.
+        // @evidence measured: one tracked series per object (trace.ts `tracks`), each sample shifted onto the value the
+        // recording holds for that draw
         const keep: Array<[number, number[]]> = opts.intro
           ? tracks[best].s.map(([ms, v]) => [Math.round(ms), v.map((x, c) => r.v[c] + (x - st.v[c]))] as [number, number[]])
           : [
@@ -538,6 +540,7 @@ const median = (xs: number[]) => {
 export function rampPlays(t: number[], opts: { intro?: boolean; at?: number } = {}): boolean {
   if (t.some((x) => x > 0) && (t[t.length - 1] ?? 0) >= 1000) return true;
   if (!opts.intro) return false;
+  // @evidence measured: an intro ramp's times are the trace's own sample times on the page's clock
   const at = opts.at ?? 0;
   if (!(t.length >= 2)) return false;
   const start = t[0] ?? 0;
@@ -656,6 +659,8 @@ export function rampsFromTrace(
   const at = opts.at ?? median([...cand.map((c) => c.near), ...vecCand.map((c) => c.near)]);
   // Round 87: an intro ramp keeps its samples on the page's clock (the trace's own), so the kit plays the same timeline the
   // page did; without an intro, t is ms from the recorded moment, as before.
+  // @evidence measured: page-clock times are the trace's sample times untouched; @evidence glue: the older t (ms from the
+  // recorded moment) is kept for a kit with no intro, so nothing about those kits moves
   const clock = (ms: number): number => Math.round(opts.intro ? ms : ms - at);
   const all: Ramp[] = cand.map((c) => {
     const vs = c.s.map((x) => x[1]);

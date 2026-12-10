@@ -387,6 +387,7 @@ export function matrixChannelsFromTrace(
       const t: number[] = [];
       const m: number[][] = [];
       // Round 87: from the page's load when the intro plays; otherwise from the recorded moment (the older contract)
+      // @evidence measured: the matrix at each sample is the trace's own; @evidence glue: corr maps it onto the recorded matrix
       for (let i = opts.intro ? 0 : best; i < u.seriesM.length; i++) {
         const [ms, v] = u.seriesM[i];
         if (m.length && sameMatrix(m[m.length - 1], v)) continue;

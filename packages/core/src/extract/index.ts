@@ -2016,6 +2016,8 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
             // Round 87 (Phase A): the intro tape. The trace has watched the page from its own load, so the samples before the
             // recorded moment are the site's intro; the length is where the recording's value sits on that clock. With an intro,
             // every tape below is emitted on the page's own clock and a tween that ran into the recorded moment plays too.
+            // @evidence measured: the length and the start of playback come from the trace's samples (replay/intro.ts);
+            // @evidence glue: passing `intro` to the three tape builders is DEA's wiring, not the site's code
             introTape = traceIntro(trace.uniforms, recDoc.snap.programs, recorded, recordedVector, (program, uniform) =>
               recordedMats(program, uniform).map((c) => ({ m: c.m })),
             );

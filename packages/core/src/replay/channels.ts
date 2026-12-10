@@ -194,6 +194,7 @@ export function motionChannels(p: PipelineDoc, opts: { site?: string; target?: s
 
   const animated: ChannelRow[] = [];
   // Round 87: with an intro tape every time is on the page's own clock, so a channel's detail says where it starts plays
+  // @evidence glue: the wording only — every number in it is the channel's own stored sample times
   const clockText = (t0: number, t1: number): string =>
     p.intro ? `from ${(t0 / 1000).toFixed(1)} s to ${(t1 / 1000).toFixed(1)} s of the page's clock` : `${(t1 / 1000).toFixed(1)} s from the recorded moment`;
   for (const c of p.clocks ?? [])
