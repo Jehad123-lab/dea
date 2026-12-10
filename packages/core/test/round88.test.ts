@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { type ProgramSource, shaderModule } from '../src/extract/generate.ts';
 import { extractGaps } from '../src/extract/index.ts';
 import { motionChannels, renderMotionChannelsMd } from '../src/replay/channels.ts';
-import { cssMotionChannels, keyframeStops, unmeasuredLine } from '../src/replay/clock.ts';
+import { animationEasing, cssMotionChannels, keyframeStops, unmeasuredLine } from '../src/replay/clock.ts';
 import type { GridModeSummary } from '../src/replay/grid.ts';
 import { modePlan, scrollDriveText } from '../src/replay/inputscript.ts';
 import { type ModeScore, type MotionModesReport, modeScores, motionModesLine, renderMotionModesMd, scrollVerdict } from '../src/replay/modes.ts';
@@ -130,6 +130,17 @@ describe('Round 88: the site’s CSS motion is named, not stepped', () => {
     expect(keyframeStops('@keyframes spin { 0% { opacity: 0; } 100% { opacity: 1; } }')).toBe(2);
     expect(keyframeStops('@keyframes a { from { opacity: 0 } to { opacity: 1 } }')).toBe(2);
     expect(keyframeStops('@keyframes b { }')).toBe(0);
+  });
+
+  it('reads a CSS animation’s real easing off its keyframes, where the browser keeps it', () => {
+    // Chromium answers the effect's easing as 'linear' for a CSS animation and puts the page's ease on each keyframe
+    expect(animationEasing({ easing: 'ease-out' })).toBe('ease-out');
+    expect(animationEasing({ easing: 'linear', keyframes: [{ easing: 'ease-out' }, { easing: 'ease-out' }] })).toBe('ease-out');
+    expect(animationEasing({ easing: 'linear', keyframes: [{ easing: 'ease-in' }, { easing: 'ease' }] })).toBe('ease-in / ease per keyframe');
+    expect(animationEasing({ easing: 'linear', keyframes: [{ opacity: 0 }, { opacity: 1 }] })).toBe('linear');
+    expect(animationEasing({})).toBeNull();
+    const [anim] = cssMotionChannels({ animations: [{ name: 'fadeIn', target: 'h1', duration: 1200, easing: 'linear', keyframes: [{ easing: 'ease-out' }] }] });
+    expect(anim.timing).toBe('1200 ms, ease-out');
   });
 
   it('prints one line per report, never an empty claim', () => {

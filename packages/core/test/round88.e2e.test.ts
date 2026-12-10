@@ -87,6 +87,9 @@ describe.skipIf(!process.env.DEA_E2E)('Round 88: the CSS reading and the scroll 
       expect(anim).toBeTruthy();
       // the design run's timing, not DEA's arithmetic: the page declares 1200 ms with a 200 ms delay
       expect(anim?.timing).toContain('1200');
+      expect(anim?.timing).toContain('200 ms delay');
+      // Chromium answers the effect's easing as 'linear' and keeps the page's `ease-out` on the keyframes: the channel says
+      // the easing the page really ran, not the effect's default
       expect(anim?.timing).toContain('ease-out');
       expect(anim?.target).toContain('h1');
       expect(channels.find((c) => c.kind === 'transition')?.timing).toContain('0.3s');

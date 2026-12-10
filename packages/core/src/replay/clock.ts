@@ -94,6 +94,12 @@ export interface CssMotionSource {
     iterations?: number;
     playState?: string;
     timeline?: string;
+    /**
+     * the animation's keyframes as the design run read them. Chromium answers a CSS animation's own `getTiming().easing`
+     * with the effect's easing ('linear'), and puts the page's easing on each keyframe — so the keyframes are where the
+     * measured `ease-out` really is.
+     */
+    keyframes?: Array<Record<string, unknown>>;
   }>;
   keyframes?: Array<{ name: string; css: string }>;
   transitions?: Array<{ property: string; duration: string; easing: string; delay?: string; count?: number; example: string }>;
@@ -126,6 +132,21 @@ const ms = (d: number | string | undefined): string => {
 };
 
 /**
+ * The easing a CSS animation really ran with. The effect's own easing is 'linear' for a CSS animation in Chromium: the page's
+ * `ease-out` sits on each keyframe (`getKeyframes()[i].easing`). One easing over every keyframe is the animation's; several are
+ * named as such, never averaged into one.
+ */
+export function animationEasing(a: { easing?: string; keyframes?: Array<Record<string, unknown>> }): string | null {
+  const own = a.easing && a.easing !== 'linear' ? a.easing : null;
+  const perKey = [
+    ...new Set((a.keyframes ?? []).map((k) => (typeof k.easing === 'string' ? k.easing : null)).filter((x): x is string => Boolean(x) && x !== 'linear')),
+  ];
+  if (perKey.length === 0) return own ?? a.easing ?? null;
+  if (perKey.length === 1) return own && own !== perKey[0] ? `${own} (keyframes ${perKey[0]})` : perKey[0];
+  return `${perKey.join(' / ')} per keyframe`;
+}
+
+/**
  * The CSS motion of a design run as unmeasured channels of the score. A channel is the site's own movement that runs on the
  * compositor: the fixed clock cannot step it, so both sides keep moving in real time and the pair of frames carries a
  * difference the score would wrongly call the kit's. `max` caps the list (the report names the rest by count).
@@ -138,7 +159,8 @@ export function cssMotionChannels(css: CssMotionSource | null | undefined, opts:
     if (out.length >= max) break;
     const parts = [ms(a.duration)];
     if (a.delay) parts.push(`${a.delay} ms delay`);
-    if (a.easing) parts.push(a.easing);
+    const easing = animationEasing(a);
+    if (easing) parts.push(easing);
     if (a.iterations != null) parts.push(Number.isFinite(a.iterations) ? `${a.iterations}×` : 'infinite');
     if (a.playState) parts.push(a.playState);
     if (a.timeline && a.timeline !== 'DocumentTimeline') parts.push(`on a ${a.timeline}`);
