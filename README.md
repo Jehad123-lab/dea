@@ -383,9 +383,11 @@ a small project that builds:
 - `src/Hero.jsx` (React) or the hero markup (vanilla): the first screen's text with the font, size, weight, colour and
   position the browser gave it, in viewport units. Verified values; the absolute placement is Inferred.
 - `shaders/<Name>.js`: each of the site's own shader programs as a three.js `RawShaderMaterial` with the exact GLSL it
-  compiled. Uniform starting values come from the live trace (✔, with the code that set them); the rest are marked
-  as guesses. `drivers` + `update(material, state)` replay what moves each uniform on the site (a clock, the scroll,
-  the pointer, the viewport). Textures carry the site's wrap and filter; render-target inputs are marked.
+  compiled. Uniform starting values come from the live trace (✔, with the code that set them); a uniform nothing measured
+  is **a gap** — named in the module's `gaps` export and in the run's report, and left at its GL default — unless you ask
+  for the old name-based guesses with `--guess-drivers`. `drivers` + `update(material, state)` replay what moves each
+  uniform on the site (a clock, the scroll, the pointer, the viewport), and only what a trace measured. Textures carry the
+  site's wrap and filter; render-target inputs are marked.
 - `pipeline.js`: the render passes of one recorded frame, in order, with each render target's size and type and the
   textures each pass read, so a multi-pass site (simulation → scene → bloom → composite) can be rebuilt in order.
 - A minimal scene for `--to auto` (the default: the shell the page's own stack evidence picks — three.js, React or
