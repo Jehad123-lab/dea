@@ -53,6 +53,8 @@ export interface HeroModule {
   decoded: string[];
   /** what the kit supplies through its bus, and the bus field each read maps to */
   adapters: Array<{ name: string; from: string }>;
+  /** the app's own singletons the module imports from the layer (Phase D) */
+  singletons: string[];
   /** the module's own lines of code (the class's own statements, not the header) */
   lines: number;
   /** the decoded GLSL files the pass's program runs (empty when the fingerprint matched none) */
@@ -81,6 +83,41 @@ export interface HeroPlan {
   tape: number[];
   /** the decoded bundle's own numbers, so a report can say what it read */
   bundle: { modules: number; classes: number; shaders: number } | null;
+  /** the app's own singleton layer the modules read (Phase D), when any module needed one */
+  layer?: HeroLayerSummary | null;
+  /** the layer module's own bytes (`public/rebuild/hero/singletons.js`), when the plan carries a layer */
+  layerModule?: string | null;
+}
+
+/** One carried singleton, as the report and the manifest say it. */
+export interface HeroLayerRow {
+  name: string;
+  className: string;
+  /** the decoded declarations the singleton's own closure carries */
+  decls: number;
+  lines: number;
+  /** the byte the bundle's own `const … = new …` sits at */
+  at: number;
+}
+
+/**
+ * The singleton layer as a plan carries it: what the modules import, what the layer refused and why, and the site's own init
+ * statements it runs. Kept structural (no reference back to the codegen) so a report, a manifest and a test can read it.
+ */
+export interface HeroLayerSummary {
+  /** the carried singletons, dependencies first */
+  order: string[];
+  accepted: HeroLayerRow[];
+  refused: Array<{ name: string; className: string; unresolved: string[]; reason: string }>;
+  /** every class the layer declares, so a module knows not to carry it too */
+  classes: string[];
+  boot: Array<{ code: string; at: number; target: string }>;
+  bootSkipped: Array<{ code: string; at: number; reason: string }>;
+  glue: Array<{ member: string; code: string; at: number; from: string }>;
+  /** the emitted module's own line count, as a reader sees it when they open the file */
+  lines: number;
+  /** one line for extract.md and the console */
+  line: string;
 }
 
 /** A declaration the codegen can emit: its own bytes, its module and where it sat in the bundle. */
@@ -106,5 +143,6 @@ export type Resolution =
   | { kind: 'decoded'; decl: DecodedDecl }
   | { kind: 'three'; name: string }
   | { kind: 'global'; name: string }
-  | { kind: 'adapter'; name: string; from: string }
+  | { kind: 'adapter'; name: string; from: string } // a page singleton the kit's bus supplies
+  | { kind: 'singleton'; name: string } // the app's own singleton, carried by the layer (Phase D)
   | { kind: 'unresolved' };
