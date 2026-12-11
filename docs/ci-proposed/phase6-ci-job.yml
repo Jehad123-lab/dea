@@ -8,18 +8,21 @@
 # It is a real run of the real code: a run folder is written the way an extraction leaves one, its codebase is regenerated
 # with no browser and no network, the same call is made again to prove the content-hash cache serves it, and all seven L4
 # rules must pass — tsc --noEmit and biome lint included.
+#
+# The job below starts at column 0 so this file is itself valid YAML; indent every line by two spaces when pasting it under
+# the `jobs:` key of ci.yml.
 
-  l4:
-    name: "L4 gate (phase 6: no tapes, provenance, file size, numbers, one place, typecheck, lint)"
-    runs-on: ubuntu-latest
-    needs: check
-    steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: L4 over a regenerated codebase
-        run: pnpm check:l4
+l4:
+  name: "L4 gate (phase 6: no tapes, provenance, file size, numbers, one place, typecheck, lint)"
+  runs-on: ubuntu-latest
+  needs: check
+  steps:
+    - uses: actions/checkout@v5
+    - uses: pnpm/action-setup@v5
+    - uses: actions/setup-node@v5
+      with:
+        node-version-file: .node-version
+        cache: pnpm
+    - run: pnpm install --frozen-lockfile
+    - name: L4 over a regenerated codebase
+      run: pnpm check:l4
