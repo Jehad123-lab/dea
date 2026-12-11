@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { launchBrowser } from '../src/browser/open.ts';
+import { ContentCache } from '../src/cache.ts';
 import { runL4Tools } from '../src/extract/codegen/l4tools.ts';
 import { regenerate, verifySiteFolder } from '../src/extract/codegen/regen.ts';
 import { serveDir } from '../src/extract/preview.ts';
@@ -93,8 +94,9 @@ describe.skipIf(!process.env.DEA_E2E)('Round 94: a recording regenerates and lin
       await writeFile(join(runDir, 'public', 'rebuild', 'data.bin'), bin);
       await browser.close();
 
-      // from here on nothing opens a browser: the run folder is the evidence
-      const r = await regenerate({ runDir });
+      // from here on nothing opens a browser: the run folder is the evidence, and the stage cache is a folder beside it
+      const cache = new ContentCache({ dir: join(dir, 'cache') });
+      const r = await regenerate({ runDir, cache });
       expect(Object.keys(r.files).length).toBeGreaterThan(5);
       expect(r.l4?.pass).toBe(true);
       // Whether this page reads as a private engine is the detector's call, not this test's: the plugin's own structure is
@@ -125,7 +127,7 @@ describe.skipIf(!process.env.DEA_E2E)('Round 94: a recording regenerates and lin
       expect(verified.l4.rules.filter((x) => x.status === 'skipped')).toEqual([]);
 
       // a second regeneration is served from the content-hash cache
-      const again = await regenerate({ runDir });
+      const again = await regenerate({ runDir, cache });
       expect(again.stages.every((s) => s.reused)).toBe(true);
     } finally {
       await browser.close().catch(() => {});
