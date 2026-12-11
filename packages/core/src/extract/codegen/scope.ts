@@ -112,9 +112,13 @@ export function freeNames(node: any, seed: string[] = []): Set<string> {
       }
       case 'BlockStatement': {
         const inner = new Set(scope);
-        // hoisted: a function declared later in the block is readable earlier in it (`o.prototype.match = …` before
-        // `function o(e) {}`, which is how a bundle writes a class), so its name is bound before the block is read
-        for (const s of n.body ?? []) if (s.type === 'FunctionDeclaration' && s.id?.name) inner.add(s.id.name);
+        // a block's own bindings are in scope for the whole block, not from the statement that declares them: a closure created
+        // above `const r = this` reads the same `r` that is declared below it (OrbitControls' constructor is written that way),
+        // so the block's declarations are bound before its statements are read. A hoisted function is the same story.
+        for (const s of n.body ?? []) {
+          if (s.type === 'VariableDeclaration' && s.kind !== 'var') for (const d of s.declarations ?? []) for (const name of boundNames(d.id)) inner.add(name);
+          if (s.type === 'FunctionDeclaration' && s.id?.name) inner.add(s.id.name);
+        }
         for (const s of n.body ?? []) read(s, inner);
         return;
       }

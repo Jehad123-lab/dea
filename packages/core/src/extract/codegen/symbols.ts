@@ -2,6 +2,7 @@
 // that decides what a free name is. Everything here comes from the bytes of the site's own bundle (a `dea code` teardown:
 // modules/, classes.json, shaders/INDEX.tsv, libraries.tsv), never from a name that merely looks like something.
 
+import { generate } from '@babel/generator';
 import { parse } from '@babel/parser';
 import type { DecodedDecl, Resolution } from './types.ts';
 
@@ -256,6 +257,40 @@ export function classNodeOf(decl: DecodedDecl): any | null {
   return ast?.program?.body?.find((s: any) => s.type === 'ClassDeclaration' && s.id?.name === decl.name) ?? null;
 }
 
+/**
+ * The AST node of a decoded declaration, narrowed to the one name it binds.
+ *
+ * A teardown cuts a bundle at top-level statements, and a minified bundle writes many bindings in one statement:
+ * `const a=1,b=shaderString,c={…}`. A declaration's `code` is that whole statement, so reading it whole makes any one of the
+ * names drag its siblings — which is how one shader string once pulled three's whole shader-chunk table into a module. This is
+ * the same statement with only the declarator that binds `decl.name`, so a reader sees exactly what the name reads.
+ */
+export function declNodeOf(decl: DecodedDecl): any | null {
+  const ast = parseCode(decl.code);
+  if (!ast) return null;
+  for (const s of ast.program.body) {
+    if ((s.type === 'ClassDeclaration' || s.type === 'FunctionDeclaration') && s.id?.name === decl.name) return s;
+  }
+  for (const s of ast.program.body) {
+    if (s.type !== 'VariableDeclaration') continue;
+    const d = (s.declarations ?? []).find((x: any) => x.id?.type === 'Identifier' && x.id.name === decl.name);
+    if (d) return { ...s, declarations: [d] };
+  }
+  return ast.program.body[0] ?? null;
+}
+
+/** the declaration's own source, narrowed to the name it binds (the whole statement for a class or a function) */
+export function declCodeOf(decl: DecodedDecl): string {
+  if (decl.kind === 'class' || decl.kind === 'function') return decl.code;
+  const node = declNodeOf(decl);
+  if (!node) return decl.code;
+  try {
+    return generate(node).code;
+  } catch {
+    return decl.code;
+  }
+}
+
 /** The shaders a pass's program runs, by the owner/or usedBy name the teardown recorded. */
 export function shadersOfOwner(bundle: DecodedBundle, owner: string): DecodedBundle['shaders'] {
   return bundle.shaders.filter((s) => s.owner === owner || s.usedBy.includes(owner));
@@ -267,11 +302,18 @@ export interface ResolveContext {
   self: { name: string; fields: Set<string> };
   /** the names the class declares for its own uniforms (`u_*` keys in its source) */
   uniforms: Set<string>;
+  /**
+   * The app's own singletons (`fboHelper`, `browser$1`, `math`, …), by name. A name in here is a reference the layer carries:
+   * the module imports it, and the translator never walks into its class (Phase D).
+   */
+  singletons?: ReadonlyMap<string, { className: string }>;
+  /** whether a singleton's own class declares a member — the field behind a read like `properties.postprocessing` */
+  memberOf?: (singleton: string, member: string) => boolean;
 }
 
 /** What a name means, in the order the evidence is strongest: the class itself, a uniform, the bus, three.js, the bundle. */
 export function resolveName(name: string, ctx: ResolveContext): Resolution {
-  if (ctx.self.fields.has(name) || name === ctx.self.name) return { kind: 'self' };
+  if (name === ctx.self.name) return { kind: 'self' };
   if (ctx.uniforms.has(name)) return { kind: 'uniform', name };
   const adapter = BUS_ADAPTERS[name];
   if (adapter) return { kind: 'adapter', name, from: adapter.from };
@@ -279,7 +321,14 @@ export function resolveName(name: string, ctx: ResolveContext): Resolution {
   // three.js's own API first: a name three exports is imported, never copied out of the bundled library, even when the
   // bundle's library-span reader missed the bytes it sits in
   if (ctx.index.three.has(name)) return { kind: 'three', name };
+  // the app's own singleton, before the declaration it binds: the layer carries one instance for the whole kit, and copying
+  // the `const fboHelper = new FboHelper` into every module would build a second one
+  if (ctx.singletons?.has(name)) return { kind: 'singleton', name };
   const decl = ctx.index.decls.get(name);
   if (decl) return { kind: 'decoded', decl };
+  // last, and only when nothing outside the class binds the name: a bare identifier is never a field reference in JavaScript
+  // (`this.PI2` is the field), so a top-level `let CDN_PATH` wins over a `CDN_PATH` field of the same name — which is exactly
+  // how the site's own Settings constructor reads it.
+  if (ctx.self.fields.has(name)) return { kind: 'self' };
   return { kind: 'unresolved' };
 }

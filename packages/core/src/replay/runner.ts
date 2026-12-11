@@ -829,9 +829,10 @@ export function createRebuild(canvas, data, options = {}) {
   // still draws the recorded graph — with its uniforms computed by the site's own code instead of a tape. A module that
   // throws is stopped by name and its pass falls back to the tape, which is always still there: one failure never kills the
   // loop (Round 75).
-  const hero = { plan: data.hero || null, modules: [], failed: [], ready: false, frames: 0, byMaterial: new Map() };
+  const hero = { plan: data.hero || null, modules: [], failed: [], ready: false, frames: 0, byMaterial: new Map(), layer: null, layerFailed: [] };
   const heroLast = { ms: 0, x: 0.5, y: 0.5, scroll: 0, set: false };
   let heroHost = null;
+  let heroLayer = null;
   // the materials a recorded pass drew with, from the recorded frames themselves: a program id is not comparable across the
   // recording and the rebuild (the recorder names programs p1, p2 while the rebuild numbers materials), but the pass number is
   const heroMaterials = (passIndex) => {
@@ -846,14 +847,35 @@ export function createRebuild(canvas, data, options = {}) {
     if (!plan || !plan.modules || !plan.modules.length) return;
     const root = data.root || (typeof location !== 'undefined' ? location.href : null);
     if (!root) return;
+    // Round 90: the app's own singleton layer, before any module is created — its own init sequence runs first (fboHelper.init
+    // needs the renderer the recorded graph draws with, which the kit glues in: one page has one renderer)
+    if (plan.singletons) {
+      try {
+        heroLayer = await import(new URL(plan.singletons, root).href);
+      } catch (e) {
+        heroLayer = null;
+        fail('hero layer: ' + ((e && e.message) || String(e)));
+      }
+    }
     try {
       if (plan.runtime) {
         const rt = await import(new URL(plan.runtime, root).href);
-        heroHost = rt.createHost(THREE);
+        heroHost = rt.createHost(THREE, heroLayer || {});
       }
     } catch (e) {
       fail('hero host: ' + ((e && e.message) || String(e)));
     }
+    if (heroLayer && typeof heroLayer.init === 'function') {
+      try {
+        // the measured page singletons the layer's own code reads are the host's own objects; the renderer, the canvas and the
+        // context are the kit's, because one page has one of each
+        hero.layerFailed = heroLayer.init({ renderer: renderer, canvas: canvas, gl: renderer.getContext(), input: heroHost && heroHost.input, scrollManager: heroHost && heroHost.scrollManager, properties: heroHost && heroHost.properties }) || [];
+        for (const f of hero.layerFailed) fail('hero layer ' + (f.code || f.at) + ': ' + f.error);
+      } catch (e) {
+        fail('hero layer init: ' + ((e && e.message) || String(e)));
+      }
+    }
+    if (heroLayer) hero.layer = { file: plan.singletons, order: (plan.layer && plan.layer.order) || [], boot: (plan.layer && plan.layer.boot) || 0, failed: hero.layerFailed };
     for (const m of plan.modules) {
       try {
         const mod = await import(new URL(m.file, root).href);

@@ -339,7 +339,7 @@ describe('Round 89: the plan, its files and its report', () => {
   it('the host runtime maps the bus into the page singletons at the units the decoded code reads', () => {
     const files = heroFiles(buildPlan());
     const runtime = files['public/rebuild/hero/runtime.js'];
-    expect(runtime).toContain('export function createHost(THREE)');
+    expect(runtime).toContain('export function createHost(THREE, layer = {})'); // Round 90: the app's own singleton layer is optional
     expect(runtime).toContain('input.mouseXY.set(p.x * 2 - 1, 1 - p.y * 2)');
     expect(runtime).toContain('properties.viewportWidth = v.w');
     expect(runtime).toContain('@evidence glue');
