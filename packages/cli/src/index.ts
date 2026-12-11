@@ -370,6 +370,11 @@ common(
       "Round 92 (Phase 4): write the site's own codebase under site/ — the captured stylesheets re-emitted with lightningcss, components grouped from the measured DOM, the site's routes and their captured content, the fonts' licence audit, and the gen-next / gen-r3f files; report/site.md is written either way",
     )
     .option(
+      '--engine <id>',
+      'Round 93 (Phase 5): the custom-engine plugin to run — auto (default: chosen from the recording’s own evidence), buttermax, or off. report/engine.md is written either way; the ported three.js modules under site/engine/ are written with --site-code',
+      'auto',
+    )
+    .option(
       '--swap-font <file>',
       'Round 92 (Phase 4): a free font file (.ttf/.otf/.woff2) to stand in for a font whose own licence does not allow the rebuild to serve it; it is measured with fontTools and served under the site’s family name with the measured size-adjust and overrides',
     )
@@ -442,6 +447,7 @@ common(
       guessDrivers?: boolean;
       heroCode?: boolean;
       siteCode?: boolean;
+      engine?: string;
       swapFont?: string;
       inputProbe?: boolean;
       probeMs?: string;
@@ -506,6 +512,7 @@ common(
                 guessDrivers: Boolean(flags.guessDrivers),
                 heroCode: Boolean(flags.heroCode),
                 siteCode: Boolean(flags.siteCode),
+                engine: flags.engine ?? 'auto',
                 swapFont: flags.swapFont ?? null,
                 inputProbe: Boolean(flags.inputProbe),
                 probeMs: flags.probeMs != null ? Number(flags.probeMs) : undefined,

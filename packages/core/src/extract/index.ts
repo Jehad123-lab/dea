@@ -62,6 +62,7 @@ import {
   kitThreeRevision,
   mergeStack,
   resolveKitTarget,
+  type StackDoc,
   type StackHit,
   stackDoc,
   stackLine,
@@ -79,7 +80,7 @@ import {
   type TeardownHint,
 } from './architecture.ts';
 import type { FontFile } from './codegen/fonts.ts';
-import { heroCodegen, siteCodegen } from './codegen/index.ts';
+import { engineCodegen, heroCodegen, siteCodegen } from './codegen/index.ts';
 import { checkFrames, type FrameCheckReport, frameStats, MODULE_PREVIEW, type RebuildDecision, renderFrameCheckMd, shouldRebuild } from './framecheck.ts';
 import { type FullPageResult, type PageStopsResult, pageStopsMd, readFullPage, scorePageStops, stopsSheet } from './fullpage.ts';
 import {
@@ -732,6 +733,12 @@ export interface ExtractOptions extends InspectOptions {
    * gen-next / gen-r3f files. Off by default: `report/site.md` and the plan are written either way.
    */
   siteCode?: boolean;
+  /**
+   * Phase 5 (Round 93): which custom-engine plugin to run — `auto` (default: every plugin this build has, chosen by the
+   * recording's own evidence), one plugin's id (`buttermax`), or `off`. `report/engine.md` is written either way; the ported
+   * modules are written with --site-code.
+   */
+  engine?: string | null;
   /**
    * Phase 4: a free font file to stand in for a font whose own licence does not allow the rebuild to serve it. It is measured
    * with fontTools like the site's own fonts, and served under the site's family name with the measured size-adjust/overrides.
@@ -3524,6 +3531,35 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
         say(`site code: ${Object.keys(site.files).length} file(s) under site/ — ${site.line}`);
       } else say(site.line);
       for (const g of site.plan.gaps.slice(0, 4)) say(`  site gap: ${g}`);
+    }
+  }
+
+  // Phase 5 (Round 93): the custom-engine plugin. A site that renders with its own WebGL2 engine (Buttermax) is ported to
+  // three.js — the site's own shaders, render targets, pass graph, repeats and ping-pong loops — because the engine is not on
+  // npm and v5 3.7 asks for the closest honest equivalent, labelled port:. The report is written every run; the modules are
+  // written with --site-code, like the other code stages.
+  {
+    const stackDoc = await readJson<StackDoc>(join(out, 'kit/stack.json')).catch(() => null);
+    const engine = await engineCodegen({
+      site: url,
+      rebuildDir: join(out, 'public/rebuild'),
+      stack: stackDoc,
+      only: opts.engine ?? null,
+    }).catch((e) => {
+      say(
+        `engine: skipped (${String((e as Error)?.message ?? e)
+          .split('\n')[0]
+          .slice(0, 120)})`,
+      );
+      return null;
+    });
+    if (engine) {
+      await put('report/engine.md', engine.report);
+      if (engine.plan && opts.siteCode) {
+        for (const [f, code] of Object.entries(engine.files)) await put(f, code);
+        say(`engine code: ${Object.keys(engine.files).length} file(s) under site/ — ${engine.line}`);
+      } else say(engine.line);
+      for (const g of engine.plan?.gaps.slice(0, 3) ?? []) say(`  engine gap: ${g.what}`);
     }
   }
 
