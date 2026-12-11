@@ -25,6 +25,7 @@ import {
   readLicence,
   swapFaceCss,
 } from './fonts.ts';
+import { L4_MAX_LINES } from './l4.ts';
 
 export interface SiteSheet {
   url: string;
@@ -60,14 +61,18 @@ export interface SheetResult {
   inline: boolean;
   bytes: number;
   outBytes: number;
-  /** the file it was written as, under `styles/sheets/` */
+  /** the file it was written as, under `styles/sheets/` (the first chunk when the sheet was split) */
   file: string;
+  /** every file the sheet was written as: one, or one per top-level chunk when it is over the 400-line limit */
+  files: string[];
   reemitted: boolean;
   warnings: string[];
   error: string | null;
 }
 
 export interface ComponentItem {
+  /** the repeated sibling's own measured href ('' when it is not an anchor or carried none) */
+  href: string;
   texts: string[];
   links: Array<{ href: string; text: string }>;
   images: Array<{ src: string; alt: string }>;
@@ -83,6 +88,8 @@ export interface ComponentNode {
   classes: string[];
   role: string;
   label: string;
+  /** the measured href, for an element that is an anchor ('' otherwise) */
+  href: string;
   /** the selector the report names it by (`section#home-goal.hero`) */
   selector: string;
   rect: [number, number, number, number];
@@ -158,6 +165,12 @@ export interface SitePlan {
   files: Record<string, string>;
   line: string;
 }
+
+/**
+ * How many lines one stylesheet file may hold: v5 2.3's 400, less the one header line every chunk carries (and a safety line,
+ * so a chunk never lands exactly on the limit and then grows by a trailing newline).
+ */
+const SHEET_CHUNK_LINES = L4_MAX_LINES - 2;
 
 const LANDMARKS = new Set(['header', 'nav', 'main', 'footer', 'section', 'article', 'aside']);
 const HEADINGS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
@@ -295,6 +308,7 @@ export function groupComponents(dom: DomOutline | null, opts: { maxComponents?: 
       const items: ComponentItem[] = elsOf.slice(0, maxItems).map((item) => {
         const all = [item, ...descendants(item)];
         return {
+          href: item.href,
           texts: all
             .filter((e) => (e.tag === 'p' || e.tag === 'li' || HEADINGS.has(e.tag) || e.tag === 'span' || e.tag === 'figcaption') && e.text)
             .map((e) => e.text)
@@ -321,6 +335,7 @@ export function groupComponents(dom: DomOutline | null, opts: { maxComponents?: 
       classes: n.cls,
       role: n.role,
       label: n.label,
+      href: n.href,
       selector: selectorOf(n),
       rect: n.rect,
       index: n.i,
@@ -384,11 +399,120 @@ async function loadLightningcss(): Promise<{ transform: LightningTransform } | n
   return lightning;
 }
 
+const lineCount = (text: string): number => {
+  if (!text) return 0;
+  const n = text.split('\n').length;
+  return text.endsWith('\n') ? n - 1 : n;
+};
+
+/**
+ * A stylesheet cut at its top-level boundaries: every rule and at-rule with its block, in the sheet's own order. The scanner
+ * follows comments, quoted strings and escapes, and counts braces, so a `}` inside a string or a comment is not a boundary and
+ * a boundary is only taken at depth 0 — which is what makes every piece a valid stylesheet on its own.
+ */
+export function cssSegments(css: string): string[] {
+  const out: string[] = [];
+  let start = 0;
+  let depth = 0;
+  let i = 0;
+  while (i < css.length) {
+    const c = css[i];
+    if (c === '/' && css[i + 1] === '*') {
+      const end = css.indexOf('*/', i + 2);
+      i = end < 0 ? css.length : end + 2;
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      const quote = c;
+      i++;
+      while (i < css.length) {
+        if (css[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (css[i] === quote) {
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+    if (c === '{') {
+      depth++;
+      i++;
+      continue;
+    }
+    if (c === '}') {
+      depth = Math.max(0, depth - 1);
+      i++;
+      if (depth === 0) {
+        out.push(css.slice(start, i));
+        start = i;
+      }
+      continue;
+    }
+    if (c === ';' && depth === 0) {
+      i++;
+      out.push(css.slice(start, i));
+      start = i;
+      continue;
+    }
+    i++;
+  }
+  if (start < css.length) out.push(css.slice(start));
+  return out;
+}
+
+/**
+ * Split a stylesheet into files of at most `budget` lines, at top-level rule boundaries only.
+ *
+ * A rule that is on its own longer than a whole file is kept whole: cutting inside a block would change the site's CSS, and a
+ * chunk that is one line over the limit is honest where a broken rule is not. The caller names that case in the report.
+ */
+export function splitCss(css: string, budget: number): string[] {
+  const segments = cssSegments(css);
+  if (lineCount(css) <= budget) return [css];
+  const chunks: string[] = [];
+  let current = '';
+  let lines = 0;
+  for (const seg of segments) {
+    // whitespace between rules is part of neither: it rides along with the chunk it follows and costs no line
+    if (!seg.trim()) {
+      current += seg;
+      continue;
+    }
+    const n = lineCount(seg);
+    if (current.trim() && lines + n > budget) {
+      chunks.push(current);
+      current = '';
+      lines = 0;
+    }
+    current += seg;
+    lines += n;
+  }
+  if (current.trim()) chunks.push(current);
+  return chunks.length ? chunks : [css];
+}
+
+/** A sheet's header names its source, and which chunk of how many it is. It is 1 line, so a chunk keeps its whole line budget. */
+function sheetHeader(input: { url: string; inline: boolean; bytes: number; reemitted: boolean; part?: { index: number; of: number } }): string {
+  const from = input.inline ? 'an inline <style>' : 'the page’s own stylesheet';
+  const how = input.reemitted ? ', re-emitted with lightningcss' : ' (kept as captured: lightningcss could not parse it)';
+  const part = input.part ? `; part ${input.part.index} of ${input.part.of}, split at a top-level rule boundary` : '';
+  return `/* @evidence measured: ${input.url} — ${input.bytes} bytes captured from ${from}${how}${part} */`;
+}
+
 /**
  * Re-emit the captured stylesheets with lightningcss. The output is the site's own rules — lightningcss parses and prints them,
  * lowering what a browser would have lowered and keeping every declaration; it does not add, drop or rename one silently. A
  * sheet it cannot parse is written exactly as captured, with the error in the plan, because a rebuild with the site's own bytes
  * is better than one with DEA's guess at them.
+ *
+ * v5 2.3's 400-line limit is a file limit, and a real site can ship one 90 KB stylesheet: so a re-emitted sheet that is over it is
+ * split at its top-level rule boundaries into `000-app-01.css`, `-02.css`, … in the sheet's own order, all imported from
+ * `styles/site.css` in that order. Every rule, its order and the cascade are the site's; only the file boundaries are DEA's
+ * (`org:`, declared here).
  */
 export async function reemitStyles(sheets: SiteSheet[]): Promise<{ sheets: SheetResult[]; files: Record<string, string> }> {
   const lc = await loadLightningcss();
@@ -411,7 +535,7 @@ export async function reemitStyles(sheets: SiteSheet[]): Promise<{ sheets: Sheet
       .slice(0, 48)}`;
     const n = (seen.get(stem) ?? 0) + 1;
     seen.set(stem, n);
-    const file = `styles/sheets/${n === 1 ? stem : `${stem}-${n}`}.css`;
+    const fileStem = n === 1 ? stem : `${stem}-${n}`;
     let code = sh.text;
     let reemitted = false;
     let warnings: string[] = [];
@@ -436,11 +560,40 @@ export async function reemitStyles(sheets: SiteSheet[]): Promise<{ sheets: Sheet
         .split('\n')[0]
         .slice(0, 300);
     }
-    files[file] =
-      `/* @evidence measured: ${sh.url} — ${sh.text.length} bytes captured from ${sh.inline ? 'an inline <style>' : 'the page’s own stylesheet'}${reemitted ? ', re-emitted with lightningcss' : ' (kept as captured: lightningcss could not parse it)'} */\n${code}\n`;
-    out.push({ url: sh.url, inline: sh.inline, bytes: sh.text.length, outBytes: code.length, file, reemitted, warnings, error });
+    const chunks = splitCss(code, SHEET_CHUNK_LINES);
+    const written: string[] = [];
+    for (const [k, chunk] of chunks.entries()) {
+      const path = chunks.length === 1 ? `styles/sheets/${fileStem}.css` : `styles/sheets/${fileStem}-${String(k + 1).padStart(2, '0')}.css`;
+      const header = [
+        sheetHeader({
+          url: sh.url,
+          inline: sh.inline,
+          bytes: sh.text.length,
+          reemitted,
+          part: chunks.length === 1 ? undefined : { index: k + 1, of: chunks.length },
+        }),
+      ];
+      // a single rule longer than a whole file cannot be cut without changing the site's CSS; it is declared, not hidden
+      if (lineCount(chunk) + header.length > L4_MAX_LINES)
+        header.push(
+          `/* @size: measured — one top-level rule of ${lineCount(chunk)} lines, kept whole: splitting it inside its block would change the site’s CSS. Named in report/site.md. */`,
+        );
+      files[path] = `${header.join('\n')}\n${chunk}${chunk.endsWith('\n') ? '' : '\n'}`;
+      written.push(path);
+    }
+    out.push({
+      url: sh.url,
+      inline: sh.inline,
+      bytes: sh.text.length,
+      outBytes: code.length,
+      file: written[0],
+      files: written,
+      reemitted,
+      warnings,
+      error,
+    });
   }
-  const index = out.map((r) => `@import "./sheets/${r.file.split('/').pop()}";`).join('\n');
+  const index = out.flatMap((r) => r.files.map((f) => `@import "./sheets/${f.split('/').pop()}";`)).join('\n');
   files['styles/site.css'] =
     `/* @evidence measured: every stylesheet the page carried, in the order it declared them, re-emitted with lightningcss (MPL-2.0). A sheet lightningcss could not parse is kept byte for byte and named in report/site.md. */\n${index}\n`;
   files['styles/index.json'] = `${JSON.stringify({ schema: 'dea.styles/1', sheets: out }, null, 2)}\n`;
@@ -688,8 +841,9 @@ export async function buildSitePlan(input: SiteInput): Promise<SitePlan> {
   if (!input.routes) gaps.push('no route list was captured, so the rebuild has the home page only');
   for (const w of wiring)
     if (!w.matched) gaps.push(`the site’s own code reads ${w.selector}, but no measured element carries it: the translated layer would read null there`);
+  const split = sheets.reduce((n, s) => n + s.files.length, 0);
   const stylesLine = sheets.length
-    ? `${sheets.length} stylesheet${sheets.length === 1 ? '' : 's'} re-emitted (${sheets.reduce((n, s) => n + s.bytes, 0)} → ${sheets.reduce((n, s) => n + s.outBytes, 0)} bytes${sheets.some((s) => s.error) ? `, ${sheets.filter((s) => s.error).length} kept as captured` : ''})`
+    ? `${sheets.length} stylesheet${sheets.length === 1 ? '' : 's'} re-emitted (${sheets.reduce((n, s) => n + s.bytes, 0)} → ${sheets.reduce((n, s) => n + s.outBytes, 0)} bytes${split > sheets.length ? `, split into ${split} files` : ''}${sheets.some((s) => s.error) ? `, ${sheets.filter((s) => s.error).length} kept as captured` : ''})`
     : 'no stylesheet was captured';
   const line = `site: ${components.length} component${components.length === 1 ? '' : 's'}, ${stylesLine}, ${route.routes.length} route${route.routes.length === 1 ? '' : 's'} (${route.routes.filter((r) => r.captured).length} with content), ${font.fonts.length} font${font.fonts.length === 1 ? '' : 's'} (${font.fonts.filter((f) => f.verdict === 'installable').length} installable, ${font.fonts.filter((f) => f.verdict === 'restricted').length} restricted), ${wiring.filter((w) => w.matched).length}/${wiring.length} DOM selectors wired`;
   const plan: SitePlan = {
@@ -745,7 +899,7 @@ function provenance(plan: SitePlan): Record<string, string> {
         site: plan.site,
         lines: 'every file names the evidence it was written from in its own header; this index lists the sources by kind',
         sources: {
-          styles: plan.styles.map((s) => ({ file: s.file, from: s.url, bytes: s.bytes, reemitted: s.reemitted })),
+          styles: plan.styles.map((s) => ({ file: s.file, files: s.files, from: s.url, bytes: s.bytes, outBytes: s.outBytes, reemitted: s.reemitted })),
           dom: plan.dom ? 'design/dom.json (the page’s own elements, ids, classes and rectangles)' : null,
           routes: plan.routes.map((r) => ({ path: r.path, file: r.file, content: r.contentFile, from: r.source })),
           fonts: plan.fonts.map((f) => ({ family: f.family, file: f.file, verdict: f.verdict, reason: f.licence.reason })),

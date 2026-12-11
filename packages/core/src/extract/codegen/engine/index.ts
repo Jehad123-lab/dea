@@ -54,6 +54,32 @@ export interface EngineCodegenResult {
 
 const NO_ENGINE_LINE = 'engine: none in the recording';
 
+/**
+ * The one-line answer when no plugin was chosen — the same reading `detectionLine()` and `report/engine.md` give, so the line a
+ * log or `extract.md` shows never contradicts the report under it. A site the stack reader identified as a library keeps that
+ * library (the same-stack rule refuses to port it), so the line names the library and why no plugin ran; with no library and no
+ * signals there is nothing in the recording to name, and the line says exactly that.
+ */
+function noMatchLine(input: {
+  detection: EngineDetection;
+  stack: EngineStack | null;
+  three: { includes: number; builtins: string[]; materialsWithBuiltins: number } | null;
+  only: string | null;
+}): string {
+  if (input.only === 'off') return 'engine: turned off (--engine off)';
+  const library = input.stack?.engine && input.stack.engine.name !== 'webgl-unknown' ? input.stack.engine : null;
+  const rejected = input.detection.rejected[0];
+  // when the library is already named at the head of the line, the plugin's "ruled out: … three.js …" clause only repeats it
+  const kept = rejected ? rejected.reason.split('; ').filter((p) => !p.startsWith('ruled out:')) : [];
+  const why = rejected ? `; ${rejected.id}: ${(kept.length ? kept : [rejected.reason]).join('; ')}` : '';
+  if (library)
+    return `engine: ${library.name}${library.version ? ` ${library.version}` : ''} in the recording — the site’s own library, kept and not ported (${why.replace(/^; /, '')})`;
+  if (input.three && (input.three.includes > 0 || input.three.materialsWithBuiltins > 0))
+    return `engine: three.js in the recording — the site’s own library, kept and not ported (${why.replace(/^; /, '')})`;
+  if (!input.detection.signals.length) return NO_ENGINE_LINE;
+  return detectionLine(input.detection);
+}
+
 /** The report a run gets when no plugin was chosen: what was read, what was seen, and why nothing was ported. */
 function noEngineReport(input: {
   site: string;
@@ -147,13 +173,14 @@ export async function engineCodegen(input: EngineCodegenInput): Promise<EngineCo
 
   const detection = detectEngine(evidence, { only: only === 'auto' ? null : only });
   const three = pipeline ? threeMarkersOf(evidence) : null;
+  const stack = stackEvidence(input.stack ?? null);
   if (!detection.match) {
     return {
       detection,
       plan: null,
       files: {},
-      report: noEngineReport({ site: input.site, detection, three, stack: stackEvidence(input.stack ?? null), gaps, only }),
-      line: only === 'off' ? 'engine: turned off (--engine off)' : NO_ENGINE_LINE,
+      report: noEngineReport({ site: input.site, detection, three, stack, gaps, only }),
+      line: noMatchLine({ detection, stack, three, only }),
     };
   }
   // the recorded vertices are read only now: a plugin matched, and only its port needs them
@@ -167,8 +194,9 @@ export async function engineCodegen(input: EngineCodegenInput): Promise<EngineCo
       detection,
       plan: null,
       files: {},
-      report: noEngineReport({ site: input.site, detection, three, stack: stackEvidence(input.stack ?? null), gaps, only }),
-      line: NO_ENGINE_LINE,
+      report: noEngineReport({ site: input.site, detection, three, stack, gaps, only }),
+      // the detection matched a plugin this build does not carry: say what was detected, not that the recording is empty
+      line: detectionLine(detection),
     };
   }
   const plan = plugin.extract(evidence, detection.match as EngineMatch);
