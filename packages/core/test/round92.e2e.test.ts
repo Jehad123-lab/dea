@@ -135,8 +135,9 @@ describe.skipIf(!process.env.DEA_E2E)('Round 92: stylesheets, DOM, routes and fo
   });
 
   it('captures the stylesheet text, the DOM and the routes, and writes them as a site', async () => {
-    const p = await browser?.newPage();
-    if (!p || !server) return;
+    const context = await browser?.newContext({ viewport: { width: 1440, height: 900 } });
+    const p = await context?.newPage();
+    if (!p || !context || !server) return;
     try {
       await p.setViewportSize({ width: 1440, height: 900 });
       // the fixture's links are `/works` and `/about`; the files are works.html and about.html, so the serving map is written below
@@ -173,8 +174,12 @@ describe.skipIf(!process.env.DEA_E2E)('Round 92: stylesheets, DOM, routes and fo
       expect(plan.components.some((c) => c.name === 'HomeGoal' && c.id === 'home-goal')).toBe(true);
       expect(plan.wiring.find((w) => w.selector === '#home-goal')?.matched).toBe(true);
       if (fonts.length) {
-        expect(plan.fonts[0].verdict).toBe('installable');
-        expect(plan.fonts[0].metrics.unitsPerEm).toBeGreaterThan(0);
+        // the font's own bits decide; without fontTools on the machine the verdict is `unknown` with that reason, never a guess
+        if (plan.fonts[0].metrics.error) expect(plan.fonts[0].verdict).toBe('unknown');
+        else {
+          expect(plan.fonts[0].verdict).toBe('installable');
+          expect(plan.fonts[0].metrics.unitsPerEm).toBeGreaterThan(0);
+        }
       }
       const out = siteFiles(plan);
       expect(out.files['site/styles/site.css']).toContain('@import');
@@ -190,8 +195,9 @@ describe.skipIf(!process.env.DEA_E2E)('Round 92: stylesheets, DOM, routes and fo
       }
       const siteServer = await serveMap(siteDir);
       try {
-        const q = await browser?.newPage();
-        if (!q) return;
+        const qContext = await browser?.newContext({ viewport: { width: 1440, height: 900 } });
+        const q = await qContext?.newPage();
+        if (!q || !qContext) return;
         await q.setViewportSize({ width: 1440, height: 900 });
         await q.goto(server.url, { waitUntil: 'load' });
         const selectors = ['#home-goal', '#home-goal h1', '#home-goal p', '.card', '#site-header', 'footer'];
@@ -247,7 +253,7 @@ describe.skipIf(!process.env.DEA_E2E)('Round 92: stylesheets, DOM, routes and fo
           }
           return out;
         }, selectors)) as Record<string, Record<string, string>>;
-        await q.close();
+        await qContext.close();
         expect(Object.keys(after).length).toBe(Object.keys(before).length);
         // every declaration the page drew with is the re-emitted sheet's: same computed styles, selector by selector
         expect(after).toEqual(before);
@@ -255,7 +261,7 @@ describe.skipIf(!process.env.DEA_E2E)('Round 92: stylesheets, DOM, routes and fo
         await siteServer.close();
       }
     } finally {
-      await p.close();
+      await context.close();
     }
   }, 180_000);
 });

@@ -207,12 +207,28 @@ export async function readRouteContent(page: Page, path: string): Promise<RouteC
 export async function captureRoutes(
   context: BrowserContext,
   routes: RouteRow[],
-  opts: { limit?: number; waitMs?: number; timeoutMs?: number } = {},
+  opts: { limit?: number; waitMs?: number; timeoutMs?: number; viewport?: { width: number; height: number } } = {},
 ): Promise<RouteContent[]> {
   const limit = opts.limit ?? 8;
   const out: RouteContent[] = [];
+  // The page the design run measured may live in the context Playwright creates for `browser.newPage()`, which refuses
+  // another page ("Please use browser.newContext()"). A route is then read in a context of its own, at the same viewport, and
+  // that context is closed with the crawl.
+  let ctx: BrowserContext = context;
+  const state: { owned: BrowserContext | null } = { owned: null };
+  const pageFor = async () => {
+    try {
+      return await ctx.newPage();
+    } catch (e) {
+      const browser = context.browser();
+      if (state.owned || !browser) throw e;
+      state.owned = await browser.newContext({ ...(opts.viewport ? { viewport: opts.viewport } : {}) });
+      ctx = state.owned;
+      return ctx.newPage();
+    }
+  };
   for (const r of routes.slice(0, limit)) {
-    const page = await context.newPage();
+    const page = await pageFor();
     try {
       const res = await page.goto(r.url, { waitUntil: 'load', timeout: opts.timeoutMs ?? 30_000 });
       await page.waitForTimeout(opts.waitMs ?? 1200);
@@ -241,16 +257,17 @@ export async function captureRoutes(
       await page.close().catch(() => {});
     }
   }
+  if (state.owned) await state.owned.close().catch(() => {});
   return out;
 }
 
 /** Everything the design run writes: the route list, and the content of the routes it visited. */
-export async function readRoutes(page: Page, opts: { limit?: number; waitMs?: number } = {}): Promise<RouteDoc> {
+export async function readRoutes(page: Page, opts: { limit?: number; waitMs?: number; viewport?: { width: number; height: number } } = {}): Promise<RouteDoc> {
   const base = page.url();
   const { links, framework, limits } = await readRouteLinks(page);
   const rows = routeList({ base, links, framework });
   const homeContent = await readRouteContent(page, '/').catch(() => null);
-  const rest = await captureRoutes(page.context(), rows.slice(1), opts);
+  const rest = await captureRoutes(page.context(), rows.slice(1), { ...opts, viewport: opts.viewport ?? page.viewportSize() ?? undefined });
   const byPath = new Map(rest.map((c) => [c.path, c]));
   const routes = rows.map((r) => ({ ...r, content: r.path === '/' ? homeContent : (byPath.get(r.path) ?? null) }));
   if (rest.length < rows.length - 1)
