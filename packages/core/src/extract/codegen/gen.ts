@@ -48,6 +48,28 @@ function signatureParts(signature: string): { tag: string; classes: string } {
   return { tag: tag || 'div', classes: cls.join(' ') };
 }
 
+/**
+ * The shape of one repeated item, written as a named interface.
+ *
+ * Without it TypeScript reads the emitted literal: an item list the capture measured empty is `never[]`, and so is a field of
+ * an item that held nothing (`images: []`), which makes `item.images[0]` a `never` and fails TS2339 on `.src`. The interface is
+ * the same shape the measurement has, so a build of a real site typechecks whether the site repeated 0 items or 40.
+ */
+function itemInterface(node: ComponentNode): { name: string; code: string } | null {
+  if (!node.list) return null;
+  const name = `${node.name}Item`;
+  const code = `// @evidence choice: the repeated sibling’s shape is written once as \`${name}\`, so an item list (or an item’s field) the capture
+// measured empty is still typed. Without it TypeScript infers \`never[]\` and the item’s own reads fail (TS2339).
+interface ${name} {
+  /** the repeated element’s own measured href, '' when it is not an anchor */
+  href: string;
+  texts: string[];
+  links: Array<{ href: string; text: string }>;
+  images: Array<{ src: string; alt: string }>;
+}`;
+  return { name, code };
+}
+
 /** One JSX element for a measured node: its own tag, id, classes, role and aria-label kept, its own text inside. */
 function componentJsx(node: ComponentNode): { body: string; imports: string[] } {
   const lines: string[] = [];
@@ -56,30 +78,57 @@ function componentJsx(node: ComponentNode): { body: string; imports: string[] } 
   if (node.classes.length) attrs.push(`className={${q(node.classes.join(' '))}}`);
   if (node.role) attrs.push(`role={${q(node.role)}}`);
   if (node.label) attrs.push(`aria-label={${q(node.label)}}`);
-  const open = `<${node.tag}${attrs.length ? ` ${attrs.join(' ')}` : ''}`;
+  // a generated control is never a form’s submit button: `type="button"` is written by construction (Biome useButtonType)
+  let tag = node.tag;
+  if (tag === 'button') attrs.push('type={"button"}');
+  if (tag === 'a') {
+    if (node.href) attrs.push(`href={${q(node.href)}}`);
+    // an anchor with no measured href is not a link; the rebuild renders the control it is (a button), not a dead anchor
+    else {
+      tag = 'button';
+      attrs.push('type={"button"}');
+      lines.push('      {/* @evidence choice: the measured element was an <a> with no href (not a link), so it is written as a button */}');
+    }
+  }
+  const open = `<${tag}${attrs.length ? ` ${attrs.join(' ')}` : ''}`;
   if (node.text) lines.push(`      {${q(node.text)}}`);
 
   if (node.list) {
-    const { tag, classes } = signatureParts(node.list.signature);
+    const { tag: itemTag, classes } = signatureParts(node.list.signature);
     lines.push(`      {/* @evidence measured: ${node.list.items.length} repeated ${node.list.signature} sibling(s) inside \`${node.selector}\` */}`);
     lines.push('      {items.map((item) => (');
-    lines.push(`        <${tag} key={item.texts[0] ?? item.links[0]?.href ?? item.images[0]?.src ?? 'item'}${classes ? ` className={${q(classes)}}` : ''}>`);
+    const key = `key={item.texts[0] ?? item.links[0]?.href ?? item.images[0]?.src ?? item.href}`;
+    // the wrapper is the repeated element itself: an anchor keeps its own measured href, a button says it is not a submit,
+    // and an anchor the capture measured with no href is written as a span — an anchor without an href is not a link
+    const anchorsCarryHref = itemTag !== 'a' || node.list.items.every((it) => it.href);
+    const wrapperTag = itemTag === 'a' && !anchorsCarryHref ? 'span' : itemTag;
+    if (wrapperTag !== itemTag)
+      lines.push(
+        `        // @evidence choice: the repeated sibling is an <${itemTag}>, but the capture measured no href on ${node.list.items.filter((it) => !it.href).length} of them, so the wrapper is a <span> with the same class; each item’s own links stay inside`,
+      );
+    const wrapperAttrs = [`            ${key}`];
+    if (wrapperTag === 'a') wrapperAttrs.push('href={item.href}');
+    if (wrapperTag === 'button') wrapperAttrs.push('type="button"');
+    if (classes) wrapperAttrs.push(`className={${q(classes)}}`);
+    lines.push(`        <${wrapperTag} ${wrapperAttrs.join(' ').trim()}>`);
     lines.push('          {item.texts.map((t) => (');
     lines.push('            <p key={t}>{t}</p>');
     lines.push('          ))}');
-    lines.push('          {item.links.map((l) => (');
+    // when the wrapper took the item’s own href, that link is the wrapper: it is not written a second time inside it
+    const links = wrapperTag === 'a' ? 'item.links.filter((l) => l.href !== item.href)' : 'item.links';
+    lines.push(`          {${links}.map((l) => (`);
     lines.push('            <a key={l.href} href={l.href}>{l.text}</a>');
     lines.push('          ))}');
     lines.push('          {item.images.map((img) => (');
     lines.push('            // biome-ignore lint/performance/noImgElement: the capture measured the element and its text, not the file’s intrinsic size');
     lines.push('            <img key={img.src} src={img.src} alt={img.alt} />');
     lines.push('          ))}');
-    lines.push(`        </${tag}>`);
+    lines.push(`        </${wrapperTag}>`);
     lines.push('      ))}');
   }
   for (const h of node.headings) {
-    const tag = `h${Math.min(6, Math.max(1, h.level))}`;
-    lines.push(`      <${tag}>{${q(h.text)}}</${tag}>`);
+    const headingTag = `h${Math.min(6, Math.max(1, h.level))}`;
+    lines.push(`      <${headingTag}>{${q(h.text)}}</${headingTag}>`);
   }
   for (const p of node.paragraphs) lines.push(`      <p>{${q(p)}}</p>`);
   for (const l of node.links) {
@@ -93,7 +142,7 @@ function componentJsx(node: ComponentNode): { body: string; imports: string[] } 
     lines.push(`      <${child.name} />`);
   }
   if (!lines.length) lines.push('      {/* the measured element had no text of its own and no child component */}');
-  const body = `export default function ${node.name}() {\n  return (\n    ${open}>\n${lines.join('\n')}\n    </${node.tag}>\n  );\n}`;
+  const body = `export default function ${node.name}() {\n  return (\n    ${open}>\n${lines.join('\n')}\n    </${tag}>\n  );\n}`;
   return { body, imports };
 }
 
@@ -108,10 +157,13 @@ export function componentsFiles(plan: SitePlan): Record<string, string> {
       `// @evidence choice: the component’s name \`${node.name}\` and its boundary are an organisation choice; the element, its id, its classes and its text are the page’s own.`,
     );
     for (const name of imports) head.push(`import ${name} from './${name}';`);
-    if (node.list)
+    const item = itemInterface(node);
+    if (item) head.push(item.code);
+    if (node.list) {
       head.push(
-        `// @evidence measured: ${node.list.items.length} repeated \`${node.list.signature}\` sibling(s) inside \`${node.selector}\`, their own text, links and images\nconst items = ${JSON.stringify(node.list.items, null, 2)};`,
+        `// @evidence measured: ${node.list.items.length} repeated \`${node.list.signature}\` sibling(s) inside \`${node.selector}\`, their own text, links and images\nconst items: ${item?.name ?? 'unknown'}[] = ${JSON.stringify(node.list.items, null, 2)};`,
       );
+    }
     files[`components/${node.name}.tsx`] = `${head.join('\n')}\n\n${body}\n`;
   }
   return files;
@@ -126,9 +178,21 @@ function routePage(route: SitePlan['routes'][number]): string {
   L.push(`// @evidence choice: the route’s file path (\`${route.file}\`) mirrors the site’s URL \`${route.path}\`.`);
   L.push(`import content from '${up}${route.contentFile}';`);
   L.push('');
+  L.push('// @evidence choice: the content file’s own shape, written as a type. A JSON import types an array it holds empty as `never[]`,');
+  L.push('// so a page with no image, link or heading would read `.src` off `never`; this interface is what `content` is read through.');
+  L.push('interface PageContent {');
+  L.push('  title: string;');
+  L.push('  description: string;');
+  L.push('  headings: Array<{ level: number; text: string }>;');
+  L.push('  paragraphs: string[];');
+  L.push('  images: Array<{ src: string; alt: string }>;');
+  L.push('  links: Array<{ href: string; text: string }>;');
+  L.push('}');
+  L.push('const page = content as PageContent;');
+  L.push('');
   L.push('export const metadata = {');
-  L.push('  title: content.title || undefined,');
-  L.push('  description: content.description || undefined,');
+  L.push('  title: page.title || undefined,');
+  L.push('  description: page.description || undefined,');
   L.push('};');
   L.push('');
   L.push(`export default function ${route.name}Page() {`);
@@ -138,18 +202,18 @@ function routePage(route: SitePlan['routes'][number]): string {
   // a key is the content's own value, never the array index: the page's heading, sentence, image or link is what a
   // re-render must follow (and `react/noArrayIndexKey` is a lint error in the generated project's own config)
   L.push(
-    `      {content.headings.map((h) => (h.level >= 3 ? <h3 key={\`\${h.level}-\${h.text}\`}>{h.text}</h3> : <h2 key={\`\${h.level}-\${h.text}\`}>{h.text}</h2>))}`,
+    `      {page.headings.map((h) => (h.level >= 3 ? <h3 key={\`\${h.level}-\${h.text}\`}>{h.text}</h3> : <h2 key={\`\${h.level}-\${h.text}\`}>{h.text}</h2>))}`,
   );
-  L.push('      {content.paragraphs.map((p) => (');
+  L.push('      {page.paragraphs.map((p) => (');
   L.push('        <p key={p}>{p}</p>');
   L.push('      ))}');
-  L.push('      {content.images.map((img) => (');
+  L.push('      {page.images.map((img) => (');
   L.push(
     '        // biome-ignore lint/performance/noImgElement: the capture measured the element and its text, not the file’s intrinsic size, so next/image’s required width and height would be invented numbers',
   );
   L.push('        <img key={img.src} src={img.src} alt={img.alt} />');
   L.push('      ))}');
-  L.push('      {content.links.map((l) => (');
+  L.push('      {page.links.map((l) => (');
   L.push('        <a key={l.href} href={l.href}>{l.text}</a>');
   L.push('      ))}');
   L.push('    </main>');
@@ -345,15 +409,15 @@ export function sitePlanMd(plan: SitePlan): string {
   L.push('');
   if (!plan.styles.length) L.push('None: the design run captured no stylesheet text, so the rebuild has no rule of its own.');
   else {
-    L.push('| sheet | bytes | re-emitted | output bytes | warnings |');
-    L.push('| --- | --- | --- | --- | --- |');
+    L.push('| sheet | bytes | re-emitted | output bytes | files | warnings |');
+    L.push('| --- | --- | --- | --- | --- | --- |');
     for (const s of plan.styles)
       L.push(
-        `| \`${cell(s.url)}\` | ${s.bytes} | ${s.reemitted ? '✔ lightningcss' : `kept as captured (${cell(s.error)})`} | ${s.outBytes} | ${s.warnings.length ? cell(s.warnings.slice(0, 2).join('; ')) : '—'} |`,
+        `| \`${cell(s.url)}\` | ${s.bytes} | ${s.reemitted ? '✔ lightningcss' : `kept as captured (${cell(s.error)})`} | ${s.outBytes} | ${s.files.length} | ${s.warnings.length ? cell(s.warnings.slice(0, 2).join('; ')) : '—'} |`,
       );
     L.push('');
     L.push(
-      'Each sheet is written to `site/styles/sheets/` and imported from `site/styles/site.css` in the order the page declared them, so the cascade is the site’s.',
+      'Each sheet is written to `site/styles/sheets/` and imported from `site/styles/site.css` in the order the page declared them, so the cascade is the site’s. A re-emitted sheet over the 400-line limit is split at its own top-level rule boundaries into `<sheet>-01.css`, `-02.css`, … (every rule kept whole and in order, imported in that order); a rule that alone is longer than a file is kept whole and declares `@size: measured` in its header.',
     );
   }
   L.push('');

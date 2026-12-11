@@ -18,8 +18,10 @@ import { type ContentCache, cacheKey } from '../../cache.ts';
 
 /** The generator's own version: bump it whenever an emitted file may change, and only that stage's entries go stale. */
 export const CODEGEN_VERSIONS = {
-  site: 'dea.site/3',
-  engine: 'dea.engine/3',
+  // /4 (Round 95): the item interface, the button/anchor attributes, the route page's PageContent, the stylesheet split
+  site: 'dea.site/4',
+  // /4 (Round 95): the summary line names the library the stack reader found instead of "none in the recording"
+  engine: 'dea.engine/4',
 } as const;
 
 export type CodegenStage = keyof typeof CODEGEN_VERSIONS;
