@@ -34,6 +34,8 @@ ${MATRIX_RUNTIME}
 export async function loadPipeline(base = './rebuild/') {
   const root = new URL(base, location.href);
   const pipeline = await fetch(new URL('pipeline.json', root)).then((r) => r.json());
+  // Round 89 (Phase C): the hero plan beside it, when the run wrote one (a kit without it has no module and plays the tape)
+  const hero = await fetch(new URL('hero.json', root)).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const files = [];
   for (const m of pipeline.materials) files.push(m.vertex, m.fragment);
   const uniq = [...new Set(files)];
@@ -43,7 +45,8 @@ export async function loadPipeline(base = './rebuild/') {
   ]);
   const shaders = {};
   uniq.forEach((f, i) => { shaders[f] = texts[i]; });
-  return { pipeline, bin, shaders };
+  // Round 89: where this rebuild folder is, so a hero module is imported from beside rebuild.js (no module URL needed)
+  return { pipeline, bin, shaders, hero, root: root.href };
 }
 
 const FACTOR = { 0: 200, 1: 201, 768: 202, 769: 203, 770: 204, 771: 205, 772: 206, 773: 207, 774: 208, 775: 209, 776: 210, 32769: 211, 32770: 212, 32771: 213, 32772: 214 };
@@ -588,7 +591,7 @@ export function createRebuild(canvas, data, options = {}) {
   const inputs = (p.inputs || []).filter((m) => m.kind !== 'clock');
   const inputsOf = new Map();
   for (const m of inputs) { if (!inputsOf.has(m.program)) inputsOf.set(m.program, []); inputsOf.get(m.program).push(m); }
-  const live = { x: 0.5, y: 0.5, px: 0.5, py: 0.5, vx: 0, vy: 0, scroll: 0, wheel: 0, wheelSeen: false, width: p.viewport ? p.viewport.w : p.canvas.cssW || p.canvas.w, height: p.viewport ? p.viewport.h : p.canvas.cssH || p.canvas.h };
+  const live = { x: 0.5, y: 0.5, px: 0.5, py: 0.5, vx: 0, vy: 0, scroll: 0, prevScroll: 0, wheel: 0, wheelSeen: false, inside: false, width: p.viewport ? p.viewport.w : p.canvas.cssW || p.canvas.w, height: p.viewport ? p.viewport.h : p.canvas.cssH || p.canvas.h };
   // P1: the live rectangle of each DOM quad (pipeline.json "domBoxes"), by the key the bus knows it under
   const boxes = p.domBoxes || [];
   const liveBoxes = {};
@@ -812,11 +815,106 @@ export function createRebuild(canvas, data, options = {}) {
   };
   const setInput = (o) => {
     inputTouched = true;
+    if (o.x != null) live.inside = true;
     if (o.x != null && Number.isFinite(+o.x) && Math.abs(+o.x - live.x) > 1e-4) pointerMoved = true;
     if (o.y != null && Number.isFinite(+o.y) && Math.abs(+o.y - live.y) > 1e-4) pointerMoved = true;
     if (o.wheel != null) live.wheelSeen = true;
     for (const k of ['x', 'y', 'scroll', 'wheel', 'width', 'height']) if (o[k] != null && Number.isFinite(+o[k])) live[k] = +o[k];
   };
+
+  // ---- Round 89 (Phase C): the hero's own code ----------------------------------------------------------------
+  // A hero pass whose decoded class translated in full ships as a module in public/rebuild/hero/, listed in hero.json
+  // beside pipeline.json. The module runs the site's own update every frame and publishes the uniforms it writes; they are
+  // copied onto the recorded material the pass draws with (by uniform name: the shader is the site's own GLSL), so the kit
+  // still draws the recorded graph — with its uniforms computed by the site's own code instead of a tape. A module that
+  // throws is stopped by name and its pass falls back to the tape, which is always still there: one failure never kills the
+  // loop (Round 75).
+  const hero = { plan: data.hero || null, modules: [], failed: [], ready: false, frames: 0, byMaterial: new Map() };
+  const heroLast = { ms: 0, x: 0.5, y: 0.5, scroll: 0, set: false };
+  let heroHost = null;
+  // the materials a recorded pass drew with, from the recorded frames themselves: a program id is not comparable across the
+  // recording and the rebuild (the recorder names programs p1, p2 while the rebuild numbers materials), but the pass number is
+  const heroMaterials = (passIndex) => {
+    const out = new Set();
+    for (const fr of p.frames || []) for (const st of fr.steps || []) if (st.op === 'draw' && st.pass === passIndex) out.add(st.material);
+    return [...out];
+  };
+  const startHero = async () => {
+    if (hero.ready) return;
+    hero.ready = true;
+    const plan = hero.plan;
+    if (!plan || !plan.modules || !plan.modules.length) return;
+    const root = data.root || (typeof location !== 'undefined' ? location.href : null);
+    if (!root) return;
+    try {
+      if (plan.runtime) {
+        const rt = await import(new URL(plan.runtime, root).href);
+        heroHost = rt.createHost(THREE);
+      }
+    } catch (e) {
+      fail('hero host: ' + ((e && e.message) || String(e)));
+    }
+    for (const m of plan.modules) {
+      try {
+        const mod = await import(new URL(m.file, root).href);
+        const api2 = mod.create(heroHost ? heroHost.ctx() : {});
+        hero.modules.push({ plan: m, api: api2, materials: heroMaterials(m.pass), off: false });
+      } catch (e) {
+        const msg = (e && e.message) || String(e);
+        hero.failed.push({ owner: m.owner, error: msg });
+        fail('hero ' + m.owner + ': ' + msg);
+      }
+    }
+  };
+  const stepHero = () => {
+    if (!hero.modules.length) return;
+    const now = nowMs();
+    const dt = heroLast.set ? Math.min(0.25, Math.max(0, (now - heroLast.ms) / 1000)) : 0;
+    const scroll = live.wheelSeen ? live.wheel : live.scroll;
+    const pointer = { x: live.x, y: live.y, px: heroLast.x, py: heroLast.y, inside: live.inside !== false };
+    const scrollDelta = heroLast.set ? scroll - heroLast.scroll : 0;
+    heroLast.ms = now;
+    heroLast.x = live.x;
+    heroLast.y = live.y;
+    heroLast.scroll = scroll;
+    heroLast.set = true;
+    const frame = { dt: dt, time: playMs() / 1000 };
+    if (heroHost) {
+      try {
+        heroHost.update({ pointer: pointer, scroll: { y: scroll, delta: scrollDelta, ratio: 1 }, viewport: { w: size.w, h: size.h, dpr: (typeof devicePixelRatio === 'number' ? devicePixelRatio : 1) }, ms: playMs() });
+      } catch (e) {
+        fail('hero host: ' + ((e && e.message) || String(e)));
+      }
+    }
+    for (const h of hero.modules) {
+      if (h.off) continue;
+      try {
+        h.api.update(frame);
+      } catch (e) {
+        h.off = true;
+        const msg = (e && e.message) || String(e);
+        hero.failed.push({ owner: h.plan.owner, error: msg });
+        fail('hero ' + h.plan.owner + ' stopped, its pass stays on the tape: ' + msg);
+        continue;
+      }
+      // what the site's own update wrote, kept for this frame's draws of its own pass (applied in draw(), after the recorded
+      // step and the input, so nothing writes over it)
+      const inst = h.api.instance || {};
+      for (const set of [inst.sharedUniforms, inst.uniforms]) {
+        if (!set) continue;
+        for (const name of Object.keys(set)) {
+          const u = set[name];
+          if (!u || u.value == null) continue;
+          for (const mi of h.materials) {
+            const at = hero.byMaterial.get(mi) || hero.byMaterial.set(mi, new Map()).get(mi);
+            at.set(name, u.value);
+          }
+        }
+      }
+    }
+    hero.frames++;
+  };
+  void startHero();
 
   // ---- resize: the drawing buffer, the screen-sized render targets (full, half, quarter ... size) and their viewports ----
   const base = { w: p.canvas.w, h: p.canvas.h };
@@ -1062,6 +1160,8 @@ export function createRebuild(canvas, data, options = {}) {
     // and u_selfPositionRadius are per-draw tape uniforms, so the 408 pointer channels the probe measured did nothing in the kit.
     // followed() keeps each uniform's own base, so the delta rides on the tape's value instead of replacing it.
     if (animate) applyInputs(m.program, U, dirty[mi]);
+    // Round 89 (Phase C): the hero's own code wrote these this frame; they are this pass's, and they land last
+    if (animate && hero.byMaterial.size) { const hv = hero.byMaterial.get(mi); if (hv) for (const [n, v] of hv) { setUniform(U, n, v); dirty[mi].add(n); } }
     if (animate && feedbackPasses.has(step.pass) && pointerMoved && tape) for (const a of tape.info.uniforms || []) if (a.p === m.program && U[a.n]) { const lv = tape.uniform(a.p, a.n); if (lv) { setUniform(U, a.n, lv); dirty[mi].add(a.n); } }
     // P1: a DOM quad's rectangle is read from its element (through the bus) every frame it draws, not replayed from the moment
     // it was recorded: scroll the page and the twin follows the element it belongs to
@@ -1233,6 +1333,8 @@ export function createRebuild(canvas, data, options = {}) {
     renderFrames(n = RF) {
       for (let k = 0; k < n; k++) {
         if (animate) stepInputs();
+        // Round 89: the hero's own code runs before the passes draw, so the uniforms it writes are this frame's
+        if (animate) stepHero();
         let f = frame;
         let blend = null;
         if (tape) {
@@ -1378,6 +1480,8 @@ export function createRebuild(canvas, data, options = {}) {
     /** fit the canvas to its element's size on screen (what a window resize calls) */
     fit() { const r = canvas.getBoundingClientRect(); if (r.width && r.height) resize(r.width * (options.pixelRatio || 1), r.height * (options.pixelRatio || 1)); },
     get size() { return { w: size.w, h: size.h }; },
+    /** Round 89: the hero modules — the plan, the ones running, the ones that stopped (a stopped one leaves its pass on the tape) */
+    hero,
     setPassEnabled(i, on) { if (on) passOff.delete(i); else passOff.add(i); },
     setUniform(materialIndex, name, v) { setUniform(uniformSets[materialIndex], name, v); p.materials[materialIndex].uniforms[name] = v; },
   };
@@ -1484,6 +1588,8 @@ export async function mountRebuild(el = document.body, options = {}) {
     get passes() { return current.passes; },
     get tape() { return current.tape; },
     get scrollTape() { return current.scrollTape; },
+    /** Round 89: the hero modules running (or stopped) in the live rebuild */
+    get hero() { return current.hero; },
     get size() { return current.size; },
     get running() { return current.running; },
     get fatal() { return current.fatal; },
