@@ -145,8 +145,9 @@ describe.skipIf(!process.env.DEA_E2E)('Round 93: a raw WebGL2 engine, recorded a
       expect(geo?.attributes[0]?.data.length).toBe(8);
       // every emitted file parses, and one of them is the composite the site draws
       const { parse } = await import('@babel/parser');
+      // the modules parse; the report and the IR are not TypeScript
       for (const [name, text] of Object.entries(r.files)) {
-        if (name.endsWith('.json')) continue;
+        if (!/\.(ts|tsx)$/.test(name)) continue;
         expect(() => parse(text, { sourceType: 'module', plugins: ['typescript', 'jsx'] }), name).not.toThrow();
       }
 
