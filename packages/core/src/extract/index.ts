@@ -69,7 +69,16 @@ import {
   type TargetChoice,
 } from '../see/stack.ts';
 import { currentTimings, overBudget, type StageTiming, Timings, type TimingsDoc, timed, withTimings } from '../timings.ts';
-import { analyzeArchitecture, detectDomSync, glslTokens, renderArchitectureMd, researchArchitecture, type TeardownHint } from './architecture.ts';
+import {
+  analyzeArchitecture,
+  detectDomSync,
+  glslTokens,
+  type OrderedPass,
+  renderArchitectureMd,
+  researchArchitecture,
+  type TeardownHint,
+} from './architecture.ts';
+import { heroCodegen } from './codegen/index.ts';
 import { checkFrames, type FrameCheckReport, frameStats, MODULE_PREVIEW, type RebuildDecision, renderFrameCheckMd, shouldRebuild } from './framecheck.ts';
 import { type FullPageResult, type PageStopsResult, pageStopsMd, readFullPage, scorePageStops, stopsSheet } from './fullpage.ts';
 import {
@@ -710,6 +719,13 @@ export interface ExtractOptions extends InspectOptions {
    */
   guessDrivers?: boolean;
   /**
+   * Round 89 (Phase C): write the hero's passes as real three.js modules. A pass whose decoded owning class translates in
+   * full gets `rebuild/hero/<Owner>.js` and runs from its own code (pointer, scroll and time from the kit's bus); any other
+   * pass stays on the recorded tape, named in `report/hero.md`. Off by default: the pass list and the report are written
+   * either way, and the modules only when asked (the plan lists the hero before its code exists).
+   */
+  heroCode?: boolean;
+  /**
    * P1: run the input probe in a --quick run too (a full run always takes it). The probe moves the pointer and turns the
    * wheel while every float uniform is sampled beside it, so report/inputs.md has measured |r| values for the pointer and the
    * scroll instead of the trace's coarser reading. Round 83: the sweep runs inside the page, one step per animation frame, on
@@ -880,6 +896,21 @@ async function teardownDirsOf(source: string): Promise<string[]> {
     if (await readFile(join(d, 'classes.json')).catch(() => null)) dirs.push(d);
   }
   return dirs;
+}
+
+/**
+ * The folder the class inventory is read from: the one the caller named, else the latest `dea code` run of the same site.
+ * Phase C needs the folder itself (its module cuts and the script beside them), not just the inventory.
+ */
+export async function teardownFolder(source: string | undefined, url: string): Promise<string | null> {
+  if (source) return (await teardownDirsOf(source))[0] ?? null;
+  const host = hostOf(url);
+  for (const r of await listRuns(runsDir(), 40)) {
+    if (r.kind !== 'code' || hostOf(r.url) !== host) continue;
+    const dir = (await teardownDirsOf(r.dir))[0];
+    if (dir) return dir;
+  }
+  return null;
 }
 
 /**
@@ -1640,6 +1671,28 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
   // Round 74: the Next.js kit is written long before the architecture report is built at the end of the run, so the two
   // facts it needs (how the page scrolls, and whether its HTML is mirrored by WebGL quads) are read here, once, and reused.
   let teardownOnce: TeardownHint | null | undefined;
+  /** Round 89 (Phase C): the hero pass plan's one-line summary, for extract.md (null when the run read no pass map) */
+  let heroLine: string | null = null;
+  /**
+   * Round 89: the hero's passes, their modules and their report — written once per run, from the pass map. It is called
+   * where the pass map is built, and again before the kit's report for a run whose preview block was skipped (a --quick
+   * run with --no-diff never enters it), so `report/hero.md` does not depend on a stage the hero does not need.
+   */
+  let heroDone = false;
+  const runHero = async (chain: OrderedPass[]) => {
+    if (heroDone || !chain.length) return;
+    heroDone = true;
+    const heroFolder = await teardownFolder(opts.teardownDir ?? opts.from?.code, url).catch(() => null);
+    const hero = await heroCodegen({ site: url, chain, teardownDir: heroFolder }).catch(() => null);
+    if (!hero?.plan) return;
+    await put('report/hero.md', hero.report);
+    if (opts.heroCode) for (const [f, code] of Object.entries(hero.files)) await put(f, code);
+    heroLine = hero.line;
+    say(`hero: ${hero.line}`);
+    for (const g of hero.plan.gaps.slice(0, 4)) say(`  pass ${g.pass}${g.owner ? ` ${g.owner}` : ''}: on the recorded tape — ${g.reason}`);
+    if (opts.heroCode && hero.plan.modules.length)
+      say(`hero code: ${hero.plan.modules.length} module(s) in public/rebuild/hero/, listed in public/rebuild/hero.json`);
+  };
   const loadTeardownOnce = async (): Promise<TeardownHint | null> => {
     if (teardownOnce === undefined) teardownOnce = await loadTeardownHint(opts.teardownDir ?? opts.from?.code, url).catch(() => null);
     return teardownOnce;
@@ -3382,6 +3435,9 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
         const arch = !opts.noResearch && rawArch.techniques.length ? await researchArchitecture(rawArch, { maxTechniques: 2 }).catch(() => rawArch) : rawArch;
         await put('architecture.json', `${JSON.stringify(arch, null, 2)}\n`);
         await put('architecture.md', renderArchitectureMd(arch));
+        // Phase C: the hero's passes, each with its evidence, and a three.js module for every pass whose owning class
+        // translates in full. The passes that do not translate stay on the recorded tape and are named in report/hero.md.
+        await runHero(arch.postChain);
         doneScore();
         currentTimings()?.note(`${renders} preview renders`);
         await cmp.close();
@@ -3397,6 +3453,21 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
     await rm(join(out, 'public', 'replay'), { recursive: true, force: true });
     await rm(join(out, 'replay'), { recursive: true, force: true });
     for (let i = files.length - 1; i >= 0; i--) if (/^(public\/)?replay\//.test(files[i])) files.splice(i, 1);
+  }
+
+  // Phase C, second entrance: a run whose preview block was skipped (a --quick run with --no-diff) has no pass map yet.
+  // The hero's pass list needs only the pass map, not a rendered preview, so it is read here from the recording itself.
+  if (!heroDone && passes.length) {
+    const cheap = analyzeArchitecture({
+      site: url,
+      passes,
+      programs,
+      mods,
+      pageLayer: layout?.page ?? null,
+      teardown: await loadTeardownOnce(),
+      scroll: scrollProbe ?? null,
+    });
+    await runHero(cheap.postChain).catch(() => {});
   }
 
   // 5. techniques behind it, researched in free sources (cited; values and pointers only, no code copied)
@@ -3457,6 +3528,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
     ufx: (kitArchitecture as { domSync: { detected: boolean; quads: number; signals: string[] } } | null)?.domSync ?? null,
     motionModes,
     hover: (layout as HeroLayout | null)?.hover ?? null,
+    hero: heroLine,
   });
   const mdI = interaction ? `${mdBase.trimEnd()}\n\n${interactionMd(interaction)}\n` : mdBase;
   const md = (layout as HeroLayout | null)?.page
@@ -4058,6 +4130,8 @@ function renderExtractMd(o: {
   motionModes?: MotionModesReport | null;
   /** Round 85: the site's :hover states, read from its stylesheets and (where a pointer was moved) from the computed style */
   hover?: HoverState[] | null;
+  /** Round 89: the hero's passes as the Phase C plan saw them (the pass list, the modules and the tape), one line */
+  hero?: string | null;
 }): string {
   const run = o.target === 'framer' ? 'Paste `DeaScene.tsx` into a new Code File in Framer.' : '```bash\nnpm install\nnpm run dev\n```';
   const L = [
@@ -4114,6 +4188,10 @@ function renderExtractMd(o: {
     );
   }
   if (!o.mods.length) L.push('- No custom shader program was found on the site, so no shader modules were written.');
+  if (o.hero)
+    L.push(
+      `- ≈ \`report/hero.md\` (Phase C): ${o.hero}. A pass that did not translate stays on the recorded tape and is named there with the names that stopped it — no line of it is guessed.`,
+    );
   const tex = o.files.filter((f) => f.startsWith('public/textures/'));
   if (tex.length)
     L.push(

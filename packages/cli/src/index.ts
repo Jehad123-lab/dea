@@ -362,6 +362,10 @@ common(
     .option('--hover-ms <ms>', 'how long the hover pointer test may take (default 25000)')
     .option('--no-intro', "do not play the site's intro: the kit opens on the recorded moment instead of playing the measured intro first (Round 87)")
     .option(
+      '--hero-code',
+      "Round 89 (Phase C): write the hero's passes as real three.js modules (rebuild/hero/), translated from the site's decoded classes, with pointer, scroll and time from the kit's bus; a pass that does not translate stays on the recorded tape and is named in report/hero.md",
+    )
+    .option(
       '--stand-in-method <how>',
       "with --own-assets: simplify (default) collapses the site's mesh edges to the stand-in budget and keeps the surface closed; cluster rebuilds it on a vertex grid (the older stand-in, holes at thin rims)",
     )
@@ -428,6 +432,7 @@ common(
       budget?: string;
       virtualScroll?: boolean;
       guessDrivers?: boolean;
+      heroCode?: boolean;
       inputProbe?: boolean;
       probeMs?: string;
       hoverMeasure?: boolean;
@@ -489,6 +494,7 @@ common(
                 to: to as 'react' | 'next' | 'vanilla' | 'framer' | 'auto',
                 virtualScroll: Boolean(flags.virtualScroll),
                 guessDrivers: Boolean(flags.guessDrivers),
+                heroCode: Boolean(flags.heroCode),
                 inputProbe: Boolean(flags.inputProbe),
                 probeMs: flags.probeMs != null ? Number(flags.probeMs) : undefined,
                 hoverMeasure: Boolean(flags.hoverMeasure),
