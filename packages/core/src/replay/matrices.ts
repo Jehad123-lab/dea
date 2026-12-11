@@ -311,7 +311,12 @@ export function matrixChannelsFromTrace(
   uniforms: Array<Pick<UniformTrace, 'name' | 'fn' | 'seriesM' | 'programKey'>>,
   programs: Array<{ id: number; shaders: Array<{ src: string }> }>,
   recorded: (program: number, uniform: string) => MatrixCandidate[],
-  opts: { minMove?: number; tol?: number } = {},
+  /**
+   * Round 87: with `intro` the tape carries the samples from the page's own load too, on that clock (ms since its load), so
+   * a camera that pulled back over the intro plays; a channel that only moved before the recorded moment is kept. Without
+   * it the tape starts at the recorded moment, as before.
+   */
+  opts: { minMove?: number; tol?: number; intro?: boolean; at?: number } = {},
 ): MatrixTapeReport {
   const tol = opts.tol ?? 0.05;
   const minMove = opts.minMove ?? 0.002;
@@ -381,15 +386,21 @@ export function matrixChannelsFromTrace(
       const anchor = u.seriesM[best];
       const t: number[] = [];
       const m: number[][] = [];
-      for (let i = best; i < u.seriesM.length; i++) {
+      // Round 87: from the page's load when the intro plays; otherwise from the recorded moment (the older contract)
+      // @evidence measured: the matrix at each sample is the trace's own; @evidence glue: corr maps it onto the recorded matrix
+      for (let i = opts.intro ? 0 : best; i < u.seriesM.length; i++) {
         const [ms, v] = u.seriesM[i];
         if (m.length && sameMatrix(m[m.length - 1], v)) continue;
-        t.push(Math.round(ms - anchor[0]));
+        t.push(Math.round(opts.intro ? ms : ms - anchor[0]));
         m.push(v.slice());
       }
-      // something has to move after the recorded moment: the series has to end somewhere other than where it started anchored
       const movedAfter = frobenius(m[m.length - 1], anchor[1]) > minMove;
-      if (m.length < 2 || !movedAfter || t[t.length - 1] < 150) {
+      // Round 87: an intro channel may move only *before* the recorded moment (a camera pulling back and settling on the
+      // scored frame); what it has to do is move somewhere, on the page's clock
+      const movedAny = m.some((v) => frobenius(v, m[0]) > minMove);
+      const spanMs = (t[t.length - 1] ?? 0) - (t[0] ?? 0);
+      const plays = opts.intro ? movedAny && spanMs >= 150 : movedAfter && (t[t.length - 1] ?? 0) >= 150;
+      if (m.length < 2 || !plays) {
         if (!ended.includes(u.name)) ended.push(u.name);
         continue;
       }

@@ -32,6 +32,8 @@ export interface MotionChannels {
   site: string;
   target: string;
   frames: number;
+  /** Round 87: the intro tape (the page's own clock from its load to the recorded moment), when the kit has one */
+  intro: import('./intro.ts').IntroTape | null;
   /** values the kit pins at the scored frame, by name */
   held: ChannelRow[];
   /** values that move on their own: clocks, ramps, matrix tapes, inputs, the pointer tape */
@@ -191,6 +193,10 @@ export function motionChannels(p: PipelineDoc, opts: { site?: string; target?: s
   }
 
   const animated: ChannelRow[] = [];
+  // Round 87: with an intro tape every time is on the page's own clock, so a channel's detail says where it starts plays
+  // @evidence glue: the wording only — every number in it is the channel's own stored sample times
+  const clockText = (t0: number, t1: number): string =>
+    p.intro ? `from ${(t0 / 1000).toFixed(1)} s to ${(t1 / 1000).toFixed(1)} s of the page's clock` : `${(t1 / 1000).toFixed(1)} s from the recorded moment`;
   for (const c of p.clocks ?? [])
     animated.push({
       name: c.uniform,
@@ -208,7 +214,7 @@ export function motionChannels(p: PipelineDoc, opts: { site?: string; target?: s
       program: r.program,
       where: nameOf(materials.findIndex((m) => m.program === r.program)),
       source: 'measured',
-      detail: `ramp: ${kind}${((r.t[r.t.length - 1] ?? 0) / 1000).toFixed(1)} s of samples from the recorded moment, then ${r.lp ? `loops at its measured period` : `holds ${last}`}`,
+      detail: `ramp: ${kind}${clockText(r.t[0] ?? 0, r.t[r.t.length - 1] ?? 0)}, then ${r.lp ? `loops at its measured period` : `holds ${last}`}`,
     };
     if (r.lp) {
       loops.push({ ...row, detail: `loop: repeats every ${Math.round(r.lp)} ms (measured), playing round from the recorded moment` });
@@ -221,7 +227,7 @@ export function motionChannels(p: PipelineDoc, opts: { site?: string; target?: s
     program: ch.program,
     where: nameOf(materials.findIndex((m) => m.program === ch.program)),
     source: ch.src,
-    detail: `${ch.kind} matrix${ch.cam != null ? ` of camera ${ch.cam}` : ''}${ch.k > 0 ? ` of draw ${ch.k}${ch.pk ? ' in its program' : ''}` : ''} over ${ch.t.length} samples from the recorded moment (${((ch.t[ch.t.length - 1] ?? 0) / 1000).toFixed(1)} s), ${ch.n === 16 ? '4x4' : '3x3'}, fit ${ch.fit}${ch.carriedFrom != null ? `; the same ${ch.kind === 'view' ? 'camera' : 'object'} as program #${ch.carriedFrom}, which draws it in a space one translation away: carried so both move together` : ''}`,
+    detail: `${ch.kind} matrix${ch.cam != null ? ` of camera ${ch.cam}` : ''}${ch.k > 0 ? ` of draw ${ch.k}${ch.pk ? ' in its program' : ''}` : ''} over ${ch.t.length} samples ${clockText(ch.t[0] ?? 0, ch.t[ch.t.length - 1] ?? 0)} (${ch.n === 16 ? '4x4' : '3x3'}, fit ${ch.fit}${ch.carriedFrom != null ? `; the same ${ch.kind === 'view' ? 'camera' : 'object'} as program #${ch.carriedFrom}, which draws it in a space one translation away: carried so both move together` : ''})`,
   }));
   const feedback: ChannelRow[] = (p.feedback ?? []).map((f) => ({
     name: `pass ${f.pass} (${f.mode})`,
@@ -242,13 +248,14 @@ export function motionChannels(p: PipelineDoc, opts: { site?: string; target?: s
   }));
   // Round 81: the per-draw tape: a uniform set once per object, each draw with its own measured series
   const perDraw: ChannelRow[] = (p.perDraw ?? []).map((c) => {
+    const start = Math.min(...c.draws.map((d) => d.t[0] ?? 0));
     const end = Math.max(0, ...c.draws.map((d) => d.t[d.t.length - 1] ?? 0));
     return {
       name: c.uniform,
       program: c.program,
       where: nameOf(materials.findIndex((m) => m.program === c.program)),
       source: 'measured' as const,
-      detail: `per draw: ${c.draws.length} draw${c.draws.length === 1 ? '' : 's'} (of ${c.draws[c.draws.length - 1].o + 1}) each with its own measured series, ${c.k === 1 ? 'a scalar' : `${c.k} component${c.k === 1 ? '' : 's'}`}, over ${(end / 1000).toFixed(1)} s from the recorded moment; each draw's recorded value is the anchor`,
+      detail: `per draw: ${c.draws.length} draw${c.draws.length === 1 ? '' : 's'} (of ${c.draws[c.draws.length - 1].o + 1}) each with its own measured series, ${c.k === 1 ? 'a scalar' : `${c.k} component${c.k === 1 ? '' : 's'}`}, over ${clockText(start, end)}; each draw's recorded value is the anchor`,
     };
   });
 
@@ -256,6 +263,7 @@ export function motionChannels(p: PipelineDoc, opts: { site?: string; target?: s
     site: opts.site ?? '',
     target: opts.target ?? '',
     frames: frames.length,
+    intro: p.intro ?? null,
     held,
     animated,
     loops,
@@ -287,6 +295,11 @@ export function renderMotionChannelsMd(m: MotionChannels): string {
   L.push(`- site: ${m.site || '?'}${m.target ? ` · kit: ${m.target}` : ''} · ${m.frames} recorded frame(s)`);
   L.push(
     `- **${m.counts.held}** held at the scored frame · ${m.counts.clocks} clock(s) · ${m.counts.ramps} ramp(s) (${m.counts.loops} looping) · **${m.counts.matrices}** matrix channel(s) on the time tape · ${m.counts.perDraw} per-draw channel(s) · ${m.counts.feedback} live feedback pass(es) · ${m.counts.inputs} live input(s) · pointer tape ${m.counts.tapeFrames} frame(s) · scroll tape ${m.counts.scrollStops} stop(s)`,
+  );
+  // Round 87: the intro line, before anything about the steady state: what the kit plays before the recorded moment
+  L.push(
+    `- ${m.intro ? `**intro**: plays from ${(m.intro.from / 1000).toFixed(1)} s of the page's own load to the recorded moment at ${(m.intro.ms / 1000).toFixed(1)} s${m.intro.firstMoveMs != null ? ` (movement measured from ${(m.intro.firstMoveMs / 1000).toFixed(1)} s)` : ''}, then hands over to the steady-state tapes${m.intro.ms > 0 ? ` — with the intro, every time in this report is ms on the page's own clock` : ''}` : '**intro**: none measured — the kit opens on the recorded moment'}`,
+    '',
   );
   L.push(
     "- every value says where it came from: **captured** (the recording), **measured** (a second load of the page, or computed from samples), **decoded** (the site's own code), **glue** (DEA's wiring).",

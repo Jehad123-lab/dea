@@ -148,7 +148,10 @@ try {
     const el = document.getElementById('scene');
     el.style.opacity = String(P.opacity ?? 1);
     el.appendChild(c);
-    const r = createRebuild(c, d, { THREE, animate: !!P.live, steady: P.steady !== false, preserveDrawingBuffer: true });
+    // Round 87: a checker that measures the steady state asks for it (skipIntro): a kit with an intro tape plays the
+    // page's own intro first, which is a picture that changes while a steady-state measurement runs
+    // @evidence glue: DEA's own harness parameter
+    const r = createRebuild(c, d, { THREE, animate: !!P.live, steady: P.steady !== false, preserveDrawingBuffer: true, intro: !P.skipIntro });
     r.renderFrames();
     if (P.live) { r.start(); window.__deaKit = r; }
     window.__deaReplayErrors = r.errors;
@@ -1709,7 +1712,7 @@ export async function kitInteraction(
   try {
     // the recorder only watches here: it reads which uniforms and uploads change during each step
     await page.addInitScript(REPLAY_CAPTURE_SCRIPT);
-    await page.goto(`${base}/preview/index.html#${encodeURIComponent(JSON.stringify({ ...extra, program, live: true }))}`, {
+    await page.goto(`${base}/preview/index.html#${encodeURIComponent(JSON.stringify({ ...extra, program, live: true, skipIntro: 1 }))}`, {
       waitUntil: 'load',
       timeout: 30_000,
     });
@@ -1752,7 +1755,7 @@ export async function kitSteadiness(
     (globalThis as unknown as { __name?: (f: unknown) => unknown }).__name ??= (f: unknown) => f;
   });
   try {
-    await page.goto(`${base}/preview/index.html#${encodeURIComponent(JSON.stringify({ program, live: true, steady: opts.steady !== false }))}`, {
+    await page.goto(`${base}/preview/index.html#${encodeURIComponent(JSON.stringify({ program, live: true, steady: opts.steady !== false, skipIntro: 1 }))}`, {
       waitUntil: 'load',
       timeout: 30_000,
     });
