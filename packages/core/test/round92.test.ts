@@ -447,14 +447,17 @@ describe('Round 92: the plan and the code it writes', () => {
     expect(files['site/app/layout.tsx']).toContain("import '../styles/site.css';");
     expect(files['site/app/layout.tsx']).toContain("import '../styles/fonts.css';");
     expect(files['site/app/page.tsx']).toContain('<Main />');
-    expect(files['site/components/Main.tsx']).toContain('<HomeGoal />');
+    expect(files['site/components/Main.tsx']).toContain('parts={{ HomeGoal, Works }}');
     expect(files['site/app/works/page.tsx']).toContain("import content from '../../content/works.json';");
     expect(JSON.parse(files['site/content/works.json']).headings[0].text).toBe('Selected work');
     // the component keeps the measured id and the list's own data
     expect(files['site/components/HomeGoal.tsx']).toContain('id={"home-goal"}');
     expect(files['site/components/HomeGoal.tsx']).toContain('className={"goal hero"}');
-    expect(files['site/components/HomeGoal.tsx']).toContain('items.map');
-    expect(files['site/components/HomeGoal.tsx']).toContain('First card');
+    // Round 96: the landmark’s content is the measured tree (content/dom.json), nested as the page has it, and the component
+    // renders it through ./Tree — the three cards keep their own element and their own text there, not as a flat item list
+    expect(files['site/components/HomeGoal.tsx']).toContain('nodes={treeOf("HomeGoal")}');
+    expect(JSON.parse(files['site/content/dom.json']).trees.HomeGoal.map((n: { cls: string }) => n.cls)).toContain('card');
+    expect(files['site/content/dom.json']).toContain('First card');
     // the CSS and the R3F stage
     expect(files['site/styles/site.css']).toContain('@import "./sheets/000-app.css";');
     expect(files['site/gl/Stage.tsx']).toContain('HeroPaint.js'.replace('.js', '').length ? 'HeroPaintPlane' : '');

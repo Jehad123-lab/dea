@@ -13,6 +13,7 @@
 
 import { BUS_SOURCE } from '../../kit/bus.source.ts';
 import type { ComponentNode, SitePlan } from './site.ts';
+import { countTree } from './site.ts';
 
 export interface SiteFiles {
   files: Record<string, string>;
@@ -43,36 +44,110 @@ export const passComponentName = (file: string): string => {
 };
 
 /** The tag and classes of a repeated sibling, from its signature (`li.card.card--wide`). */
-function signatureParts(signature: string): { tag: string; classes: string } {
-  const [tag, ...cls] = signature.split('.');
-  return { tag: tag || 'div', classes: cls.join(' ') };
+
+/**
+ * The shape of the measured tree, as the codebase reads it.
+ *
+ * `content/dom.json` holds data, not code: `Tree` is the one module that names the type and renders a node. It is written once, so
+ * a class attribute or a sentence the page repeats (eighteen cards with the same class) is written once too — the `one-place` rule
+ * is about the code, and the measured data is not repeated into it.
+ */
+const TREE_MODULE = `// @evidence measured: content/dom.json — every element the design run kept in design/dom.json, with its own tag, id, classes,
+// role, aria-label, its own text, its href/src/alt and the element it hangs from. The nesting is the page's, not DEA's: the site's
+// re-emitted stylesheets select these wrappers (\`.framer-dj5mgm > .framer-1womkwn\` and the like), and a rebuild that drops them
+// has the site's CSS with nothing to attach it to.
+// @evidence choice: the renderer is DEA's — one recursion over that data — and so is \`parts\`: the map from a nested landmark to
+// the component that renders it, which each component passes its own children in.
+import { createElement, type ReactNode } from 'react';
+import dom from '../content/dom.json';
+
+/** One measured element, as \`content/dom.json\` writes it. */
+export interface TreeNode {
+  /** the element's own index in design/dom.json; it is also the React key, because it is the element's identity here */
+  i: number;
+  tag: string;
+  id?: string;
+  cls?: string;
+  role?: string;
+  label?: string;
+  /** the element's own inline style, verbatim — a page root that says display:contents, a layer that says position:fixed */
+  style?: string;
+  text?: string;
+  href?: string;
+  src?: string;
+  alt?: string;
+  /** a nested landmark: the component that renders this element in its place */
+  comp?: string;
+  children?: TreeNode[];
+}
+
+interface TreeDoc {
+  schema: string;
+  site: string;
+  note: string;
+  trees: Record<string, TreeNode[]>;
+}
+
+const doc = dom as unknown as TreeDoc;
+
+/** The measured wrappers below one component, by that component's name. */
+export function treeOf(name: string): TreeNode[] {
+  return doc.trees[name] ?? [];
+}
+
+/** The child components a component passes in, so a nested landmark renders where the page has it. */
+export type Parts = Record<string, () => ReactNode>;
+
+/** Render one measured subtree: every element with the tag, id, class and attributes the page had, nested as it had them. */
+export function Tree({ nodes, parts }: { nodes: TreeNode[]; parts?: Parts }): ReactNode {
+  const byName = parts ?? {};
+  return <>{nodes.map((node) => renderNode(node, byName))}</>;
 }
 
 /**
- * The shape of one repeated item, written as a named interface.
- *
- * Without it TypeScript reads the emitted literal: an item list the capture measured empty is `never[]`, and so is a field of
- * an item that held nothing (`images: []`), which makes `item.images[0]` a `never` and fails TS2339 on `.src`. The interface is
- * the same shape the measurement has, so a build of a real site typechecks whether the site repeated 0 items or 40.
+ * The inline style attribute read into the object React takes: min-height:100vh;display:contents becomes
+ * { minHeight: '100vh', display: 'contents' }. A custom property (--framer-font-weight) keeps its own name; a value is carried
+ * verbatim, never normalised, because the page's own text is what the site's CSS reads back.
  */
-function itemInterface(node: ComponentNode): { name: string; code: string } | null {
-  if (!node.list) return null;
-  const name = `${node.name}Item`;
-  const code = `// @evidence choice: the repeated sibling’s shape is written once as \`${name}\`, so an item list (or an item’s field) the capture
-// measured empty is still typed. Without it TypeScript infers \`never[]\` and the item’s own reads fail (TS2339).
-interface ${name} {
-  /** the repeated element’s own measured href, '' when it is not an anchor */
-  href: string;
-  texts: string[];
-  links: Array<{ href: string; text: string }>;
-  images: Array<{ src: string; alt: string }>;
-}`;
-  return { name, code };
+function styleObject(css: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const part of css.split(';')) {
+    const at = part.indexOf(':');
+    if (at < 1) continue;
+    const name = part.slice(0, at).trim();
+    const value = part.slice(at + 1).trim();
+    if (!name || !value) continue;
+    out[name.startsWith('--') ? name : name.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase())] = value;
+  }
+  return out;
 }
+
+function renderNode(node: TreeNode, parts: Parts): ReactNode {
+  if (node.comp) {
+    const Child = parts[node.comp];
+    // @evidence choice: a nested landmark is its own component; when the component list was capped and it is not written, the
+    // element is left out rather than filled with an empty tag (the report names the cap).
+    return Child ? createElement(Child, { key: node.i }) : null;
+  }
+  const props: Record<string, unknown> = { key: node.i };
+  if (node.id) props.id = node.id;
+  if (node.cls) props.className = node.cls;
+  if (node.role) props.role = node.role;
+  if (node.label) props['aria-label'] = node.label;
+  // React takes a style as an object, so the measured attribute is read into one — the same declarations, in the page's order
+  if (node.style) props.style = styleObject(node.style);
+  if (node.href) props.href = node.href;
+  if (node.src) props.src = node.src;
+  if (node.alt) props.alt = node.alt;
+  const children: ReactNode[] = [];
+  if (node.text) children.push(node.text);
+  for (const kid of node.children ?? []) children.push(renderNode(kid, parts));
+  return children.length ? createElement(node.tag, props, ...children) : createElement(node.tag, props);
+}
+`;
 
 /** One JSX element for a measured node: its own tag, id, classes, role and aria-label kept, its own text inside. */
 function componentJsx(node: ComponentNode): { body: string; imports: string[] } {
-  const lines: string[] = [];
   const attrs: string[] = [];
   if (node.id) attrs.push(`id={${q(node.id)}}`);
   if (node.classes.length) attrs.push(`className={${q(node.classes.join(' '))}}`);
@@ -81,74 +156,60 @@ function componentJsx(node: ComponentNode): { body: string; imports: string[] } 
   // a generated control is never a form’s submit button: `type="button"` is written by construction (Biome useButtonType)
   let tag = node.tag;
   if (tag === 'button') attrs.push('type={"button"}');
+  let note: string | null = null;
   if (tag === 'a') {
     if (node.href) attrs.push(`href={${q(node.href)}}`);
     // an anchor with no measured href is not a link; the rebuild renders the control it is (a button), not a dead anchor
     else {
       tag = 'button';
       attrs.push('type={"button"}');
-      lines.push('      {/* @evidence choice: the measured element was an <a> with no href (not a link), so it is written as a button */}');
+      note = '      {/* @evidence choice: the measured element was an <a> with no href (not a link), so it is written as a button */}';
     }
   }
   const open = `<${tag}${attrs.length ? ` ${attrs.join(' ')}` : ''}`;
-  if (node.text) lines.push(`      {${q(node.text)}}`);
-
-  if (node.list) {
-    const { tag: itemTag, classes } = signatureParts(node.list.signature);
-    lines.push(`      {/* @evidence measured: ${node.list.items.length} repeated ${node.list.signature} sibling(s) inside \`${node.selector}\` */}`);
-    lines.push('      {items.map((item) => (');
-    const key = `key={item.texts[0] ?? item.links[0]?.href ?? item.images[0]?.src ?? item.href}`;
-    // the wrapper is the repeated element itself: an anchor keeps its own measured href, a button says it is not a submit,
-    // and an anchor the capture measured with no href is written as a span — an anchor without an href is not a link
-    const anchorsCarryHref = itemTag !== 'a' || node.list.items.every((it) => it.href);
-    const wrapperTag = itemTag === 'a' && !anchorsCarryHref ? 'span' : itemTag;
-    if (wrapperTag !== itemTag)
-      lines.push(
-        `        // @evidence choice: the repeated sibling is an <${itemTag}>, but the capture measured no href on ${node.list.items.filter((it) => !it.href).length} of them, so the wrapper is a <span> with the same class; each item’s own links stay inside`,
-      );
-    const wrapperAttrs = [`            ${key}`];
-    if (wrapperTag === 'a') wrapperAttrs.push('href={item.href}');
-    if (wrapperTag === 'button') wrapperAttrs.push('type="button"');
-    if (classes) wrapperAttrs.push(`className={${q(classes)}}`);
-    lines.push(`        <${wrapperTag} ${wrapperAttrs.join(' ').trim()}>`);
-    lines.push('          {item.texts.map((t) => (');
-    lines.push('            <p key={t}>{t}</p>');
-    lines.push('          ))}');
-    // when the wrapper took the item’s own href, that link is the wrapper: it is not written a second time inside it
-    const links = wrapperTag === 'a' ? 'item.links.filter((l) => l.href !== item.href)' : 'item.links';
-    lines.push(`          {${links}.map((l) => (`);
-    lines.push('            <a key={l.href} href={l.href}>{l.text}</a>');
-    lines.push('          ))}');
-    lines.push('          {item.images.map((img) => (');
-    lines.push('            // biome-ignore lint/performance/noImgElement: the capture measured the element and its text, not the file’s intrinsic size');
-    lines.push('            <img key={img.src} src={img.src} alt={img.alt} />');
-    lines.push('          ))}');
-    lines.push(`        </${wrapperTag}>`);
-    lines.push('      ))}');
-  }
-  for (const h of node.headings) {
-    const headingTag = `h${Math.min(6, Math.max(1, h.level))}`;
-    lines.push(`      <${headingTag}>{${q(h.text)}}</${headingTag}>`);
-  }
-  for (const p of node.paragraphs) lines.push(`      <p>{${q(p)}}</p>`);
-  for (const l of node.links) {
-    if (!l.text) continue;
-    lines.push(`      <a href={${q(l.href)}}>{${q(l.text)}}</a>`);
-  }
-  for (const img of node.images) lines.push(`      <img src={${q(img.src)}} alt={${q(img.alt)}} />`);
   const imports: string[] = [];
-  for (const child of node.children) {
-    imports.push(child.name);
-    lines.push(`      <${child.name} />`);
-  }
-  if (!lines.length) lines.push('      {/* the measured element had no text of its own and no child component */}');
+  for (const child of node.children) imports.push(child.name);
+  const parts = imports.length ? ` parts={{ ${imports.join(', ')} }}` : '';
+  const lines: string[] = [];
+  if (note) lines.push(note);
+  // the element DEA writes is the landmark; what is inside it is every element the design run measured below it, nested as the
+  // page nests them (content/dom.json), so the site's own CSS finds its wrappers instead of a flat run of its copy
+  if (node.tree.length) lines.push(`      <Tree nodes={treeOf(${q(node.name)})}${parts} />`);
+  else if (!imports.length) lines.push('      {/* the measured element had no child element */}');
   const body = `export default function ${node.name}() {\n  return (\n    ${open}>\n${lines.join('\n')}\n    </${tag}>\n  );\n}`;
   return { body, imports };
 }
 
-/** `components/<Name>.tsx` for every grouped component, and the list data a repeated structure needs. */
+/**
+ * The measured tree, as one data file: `content/dom.json`.
+ *
+ * One line per component, so a reader can find a section's tree by its component's name, and so the file stays well under v5's
+ * 400-line limit whatever the page's size (the count is the number of components, capped at 40 — not the number of elements).
+ * The bytes are `JSON.stringify` of the measured rows: nothing is re-typed, re-nested or re-ordered by hand.
+ */
+function domFile(plan: SitePlan): string {
+  const trees: Record<string, unknown[]> = {};
+  for (const node of plan.components) trees[node.name] = node.tree;
+  const body = Object.entries(trees)
+    .map(([name, tree]) => `    ${q(name)}: ${JSON.stringify(tree)}`)
+    .join(',\n');
+  return `{
+  "schema": "dea.domtree/1",
+  "site": ${q(plan.site)},
+  "note": "measured: every element design/dom.json kept, below the landmark each component renders — its own tag, id, classes, role, aria-label, its own text, href/src/alt, and the element it hangs from. A node with 'comp' is a nested landmark: that component renders it in place, so no element is written twice. Lines are components, not elements.",
+  "trees": {
+${body}
+  }
+}
+`;
+}
+
+/** `components/<Name>.tsx` for every grouped component, and the measured tree the components render. */
 export function componentsFiles(plan: SitePlan): Record<string, string> {
   const files: Record<string, string> = {};
+  if (!plan.components.length) return files;
+  files['components/Tree.tsx'] = TREE_MODULE;
+  files['content/dom.json'] = domFile(plan);
   for (const node of plan.components) {
     const { body, imports } = componentJsx(node);
     const head: string[] = [];
@@ -156,14 +217,11 @@ export function componentsFiles(plan: SitePlan): Record<string, string> {
     head.push(
       `// @evidence choice: the component’s name \`${node.name}\` and its boundary are an organisation choice; the element, its id, its classes and its text are the page’s own.`,
     );
+    head.push(
+      `// @evidence measured: the ${countTree(node.tree)} element(s) below it keep their own tag, id, class and text in content/dom.json (trees.${node.name}), nested as the page nests them; they are rendered by ./Tree, not re-laid-out by DEA.`,
+    );
+    head.push(`import { Tree, treeOf } from './Tree';`);
     for (const name of imports) head.push(`import ${name} from './${name}';`);
-    const item = itemInterface(node);
-    if (item) head.push(item.code);
-    if (node.list) {
-      head.push(
-        `// @evidence measured: ${node.list.items.length} repeated \`${node.list.signature}\` sibling(s) inside \`${node.selector}\`, their own text, links and images\nconst items: ${item?.name ?? 'unknown'}[] = ${JSON.stringify(node.list.items, null, 2)};`,
-      );
-    }
     files[`components/${node.name}.tsx`] = `${head.join('\n')}\n\n${body}\n`;
   }
   return files;
@@ -440,12 +498,16 @@ export function sitePlanMd(plan: SitePlan): string {
       `${plan.dom.elements} measured element${plan.dom.elements === 1 ? '' : 's'}, ${plan.dom.sections} of them landmarks${plan.dom.truncated ? ' (the outline was truncated at the reader’s cap)' : ''}. A component’s boundary is a measured landmark; its name is an organisation choice.`,
     );
     L.push('');
-    L.push('| component | selector | rect (x, y, w, h) | children | list |');
-    L.push('| --- | --- | --- | --- | --- |');
+    L.push('| component | selector | rect (x, y, w, h) | wrappers | children | list |');
+    L.push('| --- | --- | --- | --- | --- | --- |');
     for (const c of plan.components)
       L.push(
-        `| \`${c.name}\` | \`${cell(c.selector)}\` | [${c.rect.join(', ')}] | ${c.children.length ? c.children.map((x) => `\`${x.name}\``).join(', ') : '—'} | ${c.list ? `${c.list.items.length} × \`${c.list.signature}\`` : '—'} |`,
+        `| \`${c.name}\` | \`${cell(c.selector)}\` | [${c.rect.join(', ')}] | ${countTree(c.tree)} | ${c.children.length ? c.children.map((x) => `\`${x.name}\``).join(', ') : '—'} | ${c.list ? `${c.list.items.length} × \`${c.list.signature}\`` : '—'} |`,
       );
+    L.push('');
+    L.push(
+      'The wrappers column is how many measured elements sit below the landmark, written into `site/content/dom.json` as the page nests them (a nested landmark is one `comp` node, rendered by its own component). The site’s re-emitted rules select those wrappers — a class or an id per element — so the rebuild’s layout is the page’s cascade over the page’s own tree, not DEA’s idea of the page’s sections.',
+    );
   }
   L.push('');
   L.push('## Routes and content');
@@ -480,6 +542,12 @@ export function sitePlanMd(plan: SitePlan): string {
         `  - standing in: **${f.swap.family}** (\`${f.swap.file}\`) under the same family name — size-adjust ${f.swap.match.sizeAdjust}%, ascent-override ${f.swap.match.ascentOverride}%, descent-override ${f.swap.match.descentOverride}%, line-gap-override ${f.swap.match.lineGapOverride}% (the sample sets ${(f.swap.match.widthDelta * 100).toFixed(1)}% ${f.swap.match.widthDelta > 0 ? 'wider' : 'narrower'} before the correction)`,
       );
   }
+  L.push('');
+  if (plan.fontAssets.length)
+    L.push(
+      `**Files the codebase carries** — copied unchanged, not re-encoded, so the \`@font-face\` rules above resolve in a served build:\n\n${plan.fontAssets.map((a) => `- \`${a.path}\` ← \`${a.source}\` (${a.family} ${a.weight} ${a.style}: ${cell(a.reason)})`).join('\n')}`,
+    );
+  else L.push('**No font file is carried**: every rule above is a stand-in DEA could not ship, or no font may travel.');
   L.push('');
   L.push('## DOM wiring: the selectors the site’s own code reads');
   L.push('');

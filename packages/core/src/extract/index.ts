@@ -82,7 +82,7 @@ import {
 import type { FontFile } from './codegen/fonts.ts';
 import { engineCodegen, heroCodegen, siteCodegen } from './codegen/index.ts';
 import { checkL4, l4Line, renderL4Md } from './codegen/l4.ts';
-import { engineFingerprint, siteFingerprint, writeCodegenInputs } from './codegen/regen.ts';
+import { copySiteAssets, engineFingerprint, siteFingerprint, writeCodegenInputs } from './codegen/regen.ts';
 import { runCodegenStage } from './codegen/stages.ts';
 import { checkFrames, type FrameCheckReport, frameStats, MODULE_PREVIEW, type RebuildDecision, renderFrameCheckMd, shouldRebuild } from './framecheck.ts';
 import { type FullPageResult, type PageStopsResult, pageStopsMd, readFullPage, scorePageStops, stopsSheet } from './fullpage.ts';
@@ -3554,7 +3554,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
           );
           return null;
         });
-        return s ? { files: s.files, report: s.report, line: s.line } : null;
+        return s ? { files: s.files, report: s.report, line: s.line, assets: s.assets } : null;
       },
     });
     if (site) {
@@ -3562,7 +3562,13 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
       await put('report/site.md', site.report);
       if (opts.siteCode) {
         for (const [f, code] of Object.entries(site.files)) await put(f, code);
-        say(`site code: ${Object.keys(site.files).length} file(s) under site/ — ${site.line}${site.reused ? ' (from the codegen cache)' : ''}`);
+        // Round 96: the font files the site's @font-face rules point at are bytes, not text, and stay bytes — copied into
+        // site/public/fonts/ so a served build finds them instead of answering 404 for every face
+        const carried = await copySiteAssets(join(out, 'site'), site.assets ?? [], out);
+        say(
+          `site code: ${Object.keys(site.files).length} file(s) under site/ — ${site.line}${site.reused ? ' (from the codegen cache)' : ''}${carried.copied.length ? `; ${carried.copied.length} font file(s) copied byte for byte` : ''}`,
+        );
+        for (const path of carried.missing) say(`  site gap: font file ${path} was not in the run, so its @font-face rule 404s`);
       } else say(site.line);
       const gaps = (site as { plan?: { gaps?: string[] } }).plan?.gaps ?? [];
       for (const g of gaps.slice(0, 4)) say(`  site gap: ${g}`);

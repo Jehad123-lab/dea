@@ -67,12 +67,15 @@ function environmentDts(files: string[]): string {
       const pkg = m[2];
       if (!named.has(pkg)) named.set(pkg, new Set());
       for (const name of m[1].split(',')) {
+        // `import { createElement, type ReactNode } from 'react'`: an inline `type` modifier is part of the specifier, not its
+        // name — read whole, it wrote `export const type ReactNode: any;` into this file and tsc rejected its own declarations
         const n = name
           .trim()
+          .replace(/^type\s+/, '')
           .split(/\s+as\s+/)
           .pop()
           ?.trim();
-        if (n) named.get(pkg)!.add(n);
+        if (n && /^[A-Za-z_$][\w$]*$/.test(n)) named.get(pkg)!.add(n);
       }
     }
   }

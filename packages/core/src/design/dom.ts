@@ -26,6 +26,14 @@ export interface DomNode {
   rect: [number, number, number, number];
   /** the element's own direct text (not its children's), trimmed and capped */
   text: string;
+  /**
+   * The element's own `style` attribute, verbatim, when it carries one (Round 96).
+   *
+   * Framer — and any page that styles in place — puts part of its layout nowhere else: a page root can be `display:contents`, a
+   * fixed layer `position:fixed;top:0;left:0;width:100vw;height:100vh`, a type layer its own font weight. A rebuild that keeps the
+   * element and drops its inline style keeps the tag and loses the layout, so the outline reads it too.
+   */
+  style?: string;
   /** href for an `a`, src for an image/video */
   href: string;
   src: string;
@@ -101,11 +109,14 @@ export const OUTLINE_TAGS = new Set([
  * Read the page's outline. One `page.evaluate`, so the whole structure comes from one moment of the page (an element added
  * while the read runs cannot sit in the outline at a position that disagrees with its parent).
  */
-export async function readDomOutline(page: Page, opts: { maxElements?: number; maxText?: number } = {}): Promise<DomOutline> {
+export async function readDomOutline(page: Page, opts: { maxElements?: number; maxText?: number; maxStyle?: number } = {}): Promise<DomOutline> {
   const max = opts.maxElements ?? 1500;
   const maxText = opts.maxText ?? 120;
+  // an inline style is a page's own layout, but it is also unbounded: a cap keeps a page that styles a data URI inline from
+  // turning one row of the outline into a file
+  const maxStyle = opts.maxStyle ?? 400;
   const raw = (await page.evaluate(
-    ({ maxElements, maxTextChars, tags }) => {
+    ({ maxElements, maxTextChars, maxStyleChars, tags }) => {
       const keep = new Set(tags as string[]);
       const sx = window.scrollX;
       const sy = window.scrollY;
@@ -122,6 +133,7 @@ export async function readDomOutline(page: Page, opts: { maxElements?: number; m
         href: string;
         src: string;
         alt: string;
+        style?: string;
       }> = [];
       // the index each kept element's child is attached to: an element whose ancestors are all wrappers hangs off the nearest
       // kept ancestor, so the outline is a tree of the page's sections, not of its divs
@@ -137,6 +149,7 @@ export async function readDomOutline(page: Page, opts: { maxElements?: number; m
         const cls = (el.getAttribute('class') || '').split(/\s+/).filter(Boolean).slice(0, 6);
         const role = (el.getAttribute('role') || '').trim();
         const label = (el.getAttribute('aria-label') || '').trim();
+        const style = (el.getAttribute('style') || '').trim().slice(0, maxStyleChars);
         const hasText = Array.from(el.childNodes).some((n) => n.nodeType === 3 && (n.textContent || '').trim().length > 0);
         const keepThis = parent < 0 || keep.has(tag) || Boolean(id || role || cls.length || label);
         let me = parent;
@@ -158,6 +171,7 @@ export async function readDomOutline(page: Page, opts: { maxElements?: number; m
             cls,
             role,
             label,
+            ...(style ? { style } : {}),
             rect: [Math.round(r.left + sx), Math.round(r.top + sy), Math.round(r.width), Math.round(r.height)],
             // an element whose only content is its children keeps an empty text, not its children's
             text: own || (hasText ? '' : ''),
@@ -186,7 +200,7 @@ export async function readDomOutline(page: Page, opts: { maxElements?: number; m
         counts: { elements: out.length, sections, links, images },
       };
     },
-    { maxElements: max, maxTextChars: maxText, tags: [...OUTLINE_TAGS] },
+    { maxElements: max, maxTextChars: maxText, maxStyleChars: maxStyle, tags: [...OUTLINE_TAGS] },
   )) as Omit<DomOutline, 'schema' | 'url'>;
   return {
     schema: 'dea.dom/1',
