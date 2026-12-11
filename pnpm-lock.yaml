@@ -208,6 +208,9 @@ importers:
       culori:
         specifier: ^4.0.2
         version: 4.0.2
+      lightningcss:
+        specifier: ^1.33.0
+        version: 1.33.0
       playwright:
         specifier: 1.64.1
         version: 1.64.1
@@ -242,6 +245,9 @@ importers:
       culori:
         specifier: ^4.0.2
         version: 4.0.2
+      lightningcss:
+        specifier: ^1.33.0
+        version: 1.33.0
       playwright:
         specifier: 1.64.1
         version: 1.64.1
@@ -279,6 +285,9 @@ importers:
       culori:
         specifier: ^4.0.2
         version: 4.0.2
+      lightningcss:
+        specifier: ^1.33.0
+        version: 1.33.0
       playwright:
         specifier: 1.64.1
         version: 1.64.1

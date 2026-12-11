@@ -366,6 +366,14 @@ common(
       "Round 89 (Phase C): write the hero's passes as real three.js modules (rebuild/hero/), translated from the site's decoded classes, with pointer, scroll and time from the kit's bus; a pass that does not translate stays on the recorded tape and is named in report/hero.md",
     )
     .option(
+      '--site-code',
+      "Round 92 (Phase 4): write the site's own codebase under site/ — the captured stylesheets re-emitted with lightningcss, components grouped from the measured DOM, the site's routes and their captured content, the fonts' licence audit, and the gen-next / gen-r3f files; report/site.md is written either way",
+    )
+    .option(
+      '--swap-font <file>',
+      'Round 92 (Phase 4): a free font file (.ttf/.otf/.woff2) to stand in for a font whose own licence does not allow the rebuild to serve it; it is measured with fontTools and served under the site’s family name with the measured size-adjust and overrides',
+    )
+    .option(
       '--stand-in-method <how>',
       "with --own-assets: simplify (default) collapses the site's mesh edges to the stand-in budget and keeps the surface closed; cluster rebuilds it on a vertex grid (the older stand-in, holes at thin rims)",
     )
@@ -433,6 +441,8 @@ common(
       virtualScroll?: boolean;
       guessDrivers?: boolean;
       heroCode?: boolean;
+      siteCode?: boolean;
+      swapFont?: string;
       inputProbe?: boolean;
       probeMs?: string;
       hoverMeasure?: boolean;
@@ -495,6 +505,8 @@ common(
                 virtualScroll: Boolean(flags.virtualScroll),
                 guessDrivers: Boolean(flags.guessDrivers),
                 heroCode: Boolean(flags.heroCode),
+                siteCode: Boolean(flags.siteCode),
+                swapFont: flags.swapFont ?? null,
                 inputProbe: Boolean(flags.inputProbe),
                 probeMs: flags.probeMs != null ? Number(flags.probeMs) : undefined,
                 hoverMeasure: Boolean(flags.hoverMeasure),

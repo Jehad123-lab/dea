@@ -1,0 +1,420 @@
+// Phase 4 (Round 92): gen-next and gen-r3f — the two generators phase 4 names, writing the DOM, the CSS, the routes and the
+// content as real files.
+//
+// gen-next: a Next.js App Router codebase — `app/` routes, `components/` grouped from the measured DOM, `content/` from the
+// rendered pages, `styles/` from the captured stylesheets and the fonts' own licences, `dea/` for provenance and gaps.
+// gen-r3f: the WebGL stage as React Three Fiber components — one component per shader module the kit generated (the site's own
+// GLSL, the uniforms the run measured), driven by the kit's input bus, and one DOM quad component per measured selector the
+// site's own code reads.
+//
+// Every file starts with the evidence it was written from. What a file cannot honestly carry (a route that did not answer, a
+// font that may not travel without a stand-in, a selector no element carries) is left out and named in `dea/gaps.md` and
+// `report/site.md`, never filled with a guess.
+
+import { BUS_SOURCE } from '../../kit/bus.source.ts';
+import type { ComponentNode, SitePlan } from './site.ts';
+
+export interface SiteFiles {
+  files: Record<string, string>;
+  report: string;
+  line: string;
+}
+
+const q = (s: string) => JSON.stringify(s);
+
+const pascal = (s: string) =>
+  s
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join('');
+
+/** `shaders/p1-hero.js` → `P1HeroPlane`: the R3F component that draws one shader module. */
+export const passComponentName = (file: string): string => {
+  const stem = file
+    .split('/')
+    .pop()
+    ?.replace(/\.(js|mjs|ts)$/, '')
+    .replace(/[^\w]+/g, ' ');
+  const name = pascal(stem ?? 'pass');
+  return `${/^\d/.test(name) ? `P${name}` : name || 'Pass'}Plane`;
+};
+
+/** The tag and classes of a repeated sibling, from its signature (`li.card.card--wide`). */
+function signatureParts(signature: string): { tag: string; classes: string } {
+  const [tag, ...cls] = signature.split('.');
+  return { tag: tag || 'div', classes: cls.join(' ') };
+}
+
+/** One JSX element for a measured node: its own tag, id, classes, role and aria-label kept, its own text inside. */
+function componentJsx(node: ComponentNode): { body: string; imports: string[] } {
+  const lines: string[] = [];
+  const attrs: string[] = [];
+  if (node.id) attrs.push(`id={${q(node.id)}}`);
+  if (node.classes.length) attrs.push(`className={${q(node.classes.join(' '))}}`);
+  if (node.role) attrs.push(`role={${q(node.role)}}`);
+  if (node.label) attrs.push(`aria-label={${q(node.label)}}`);
+  const open = `<${node.tag}${attrs.length ? ` ${attrs.join(' ')}` : ''}`;
+  if (node.text) lines.push(`      {${q(node.text)}}`);
+
+  if (node.list) {
+    const { tag, classes } = signatureParts(node.list.signature);
+    lines.push(`      {/* @evidence measured: ${node.list.items.length} repeated ${node.list.signature} sibling(s) inside \`${node.selector}\` */}`);
+    lines.push('      {items.map((item, i) => (');
+    lines.push(`        <${tag} key={i}${classes ? ` className={${q(classes)}}` : ''}>`);
+    lines.push('          {item.texts.map((t, j) => (');
+    lines.push('            <p key={j}>{t}</p>');
+    lines.push('          ))}');
+    lines.push('          {item.links.map((l, j) => (');
+    lines.push('            <a key={j} href={l.href}>{l.text}</a>');
+    lines.push('          ))}');
+    lines.push('          {item.images.map((img, j) => (');
+    lines.push('            <img key={j} src={img.src} alt={img.alt} />');
+    lines.push('          ))}');
+    lines.push(`        </${tag}>`);
+    lines.push('      ))}');
+  }
+  for (const h of node.headings) {
+    const tag = `h${Math.min(6, Math.max(1, h.level))}`;
+    lines.push(`      <${tag}>{${q(h.text)}}</${tag}>`);
+  }
+  for (const p of node.paragraphs) lines.push(`      <p>{${q(p)}}</p>`);
+  for (const l of node.links) {
+    if (!l.text) continue;
+    lines.push(`      <a href={${q(l.href)}}>{${q(l.text)}}</a>`);
+  }
+  for (const img of node.images) lines.push(`      <img src={${q(img.src)}} alt={${q(img.alt)}} />`);
+  const imports: string[] = [];
+  for (const child of node.children) {
+    imports.push(child.name);
+    lines.push(`      <${child.name} />`);
+  }
+  if (!lines.length) lines.push('      {/* the measured element had no text of its own and no child component */}');
+  const body = `export default function ${node.name}() {\n  return (\n    ${open}>\n${lines.join('\n')}\n    </${node.tag}>\n  );\n}`;
+  return { body, imports };
+}
+
+/** `components/<Name>.tsx` for every grouped component, and the list data a repeated structure needs. */
+export function componentsFiles(plan: SitePlan): Record<string, string> {
+  const files: Record<string, string> = {};
+  for (const node of plan.components) {
+    const { body, imports } = componentJsx(node);
+    const head: string[] = [];
+    head.push(`// @evidence measured: design/dom.json element ${node.index} \`${node.selector}\` at [${node.rect.join(', ')}]`);
+    head.push(
+      `// @evidence choice: the component’s name \`${node.name}\` and its boundary are an organisation choice; the element, its id, its classes and its text are the page’s own.`,
+    );
+    for (const name of imports) head.push(`import ${name} from './${name}';`);
+    if (node.list)
+      head.push(
+        `// @evidence measured: ${node.list.items.length} repeated \`${node.list.signature}\` sibling(s) inside \`${node.selector}\`, their own text, links and images\nconst items = ${JSON.stringify(node.list.items, null, 2)};`,
+      );
+    files[`components/${node.name}.tsx`] = `${head.join('\n')}\n\n${body}\n`;
+  }
+  return files;
+}
+
+/** The route's page, rendering exactly what the captured content holds. */
+function routePage(route: SitePlan['routes'][number]): string {
+  const depth = route.file.split('/').length - 1;
+  const up = '../'.repeat(depth);
+  const L: string[] = [];
+  L.push(`// @evidence measured: ${route.contentFile} (the route’s own page as it rendered: title, headings, paragraphs, images, links).`);
+  L.push(`// @evidence choice: the route’s file path (\`${route.file}\`) mirrors the site’s URL \`${route.path}\`.`);
+  L.push(`import content from '${up}${route.contentFile}';`);
+  L.push('');
+  L.push('export const metadata = {');
+  L.push('  title: content.title || undefined,');
+  L.push('  description: content.description || undefined,');
+  L.push('};');
+  L.push('');
+  L.push(`export default function ${route.name}Page() {`);
+  L.push('  return (');
+  L.push('    <main>');
+  L.push('      {content.headings.map((h, i) => (h.level >= 3 ? <h3 key={i}>{h.text}</h3> : <h2 key={i}>{h.text}</h2>))}');
+  L.push('      {content.paragraphs.map((p, i) => (');
+  L.push('        <p key={i}>{p}</p>');
+  L.push('      ))}');
+  L.push('      {content.images.map((img, i) => (');
+  L.push('        <img key={i} src={img.src} alt={img.alt} />');
+  L.push('      ))}');
+  L.push('      {content.links.map((l, i) => (');
+  L.push('        <a key={i} href={l.href}>{l.text}</a>');
+  L.push('      ))}');
+  L.push('    </main>');
+  L.push('  );');
+  L.push('}');
+  L.push('');
+  return L.join('\n');
+}
+
+/** gen-next: `app/` (layout + one page per route), `components/`, `content/`, `styles/`, the site's package files. */
+export function genNext(plan: SitePlan): Record<string, string> {
+  const files: Record<string, string> = {};
+  const roots = plan.components.filter((c) => !c.parent);
+  const home = plan.routes.find((r) => r.path === '/');
+  const imports = roots.map((r) => `import ${r.name} from '../components/${r.name}';`).join('\n');
+  const hasStage = plan.gl.passes.length > 0;
+  files['app/layout.tsx'] = `// @evidence measured: design/dom.json (the page’s own lang and title), the captured stylesheets, each font file’s own licence.
+// @evidence choice: the Next.js App Router layout as the shell — the site’s own stack is what decides it (v5 chapter 3: same stack).
+import type { ReactNode } from 'react';
+import '../styles/site.css';
+import '../styles/fonts.css';
+
+export const metadata = {
+  title: ${q(home?.title || plan.site)},
+};
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="en">
+      <body>{children}</body>
+    </html>
+  );
+}
+`;
+  files['app/page.tsx'] = `// @evidence measured: design/dom.json (the home page’s own sections), content/home.json (its rendered content).
+${hasStage ? "import Stage from '../gl/Stage';\n" : ''}${imports}
+${roots.length ? '' : '// no landmark was measured on the home page: the page has no grouped section to render\n'}export default function HomePage() {
+  return (
+    <>
+      ${hasStage ? '<Stage />' : ''}
+      ${roots.map((r) => `<${r.name} />`).join('\n      ') || '<main />'}
+    </>
+  );
+}
+`;
+  for (const route of plan.routes) {
+    if (route.path === '/') continue;
+    files[route.file] = routePage(route);
+  }
+  Object.assign(files, componentsFiles(plan));
+  files['package.json'] = `${JSON.stringify(
+    {
+      name: 'dea-site',
+      private: true,
+      scripts: { dev: 'next dev', build: 'next build', start: 'next start' },
+      dependencies: { next: '^15.0.0', react: '^19.0.0', 'react-dom': '^19.0.0', three: '^0.170.0', '@react-three/fiber': '^9.0.0' },
+      devDependencies: { typescript: '^5.6.0', '@types/react': '^19.0.0', '@types/node': '^22.0.0' },
+    },
+    null,
+    2,
+  )}\n`;
+  files['tsconfig.json'] = `${JSON.stringify(
+    {
+      compilerOptions: {
+        target: 'ES2022',
+        lib: ['dom', 'dom.iterable', 'esnext'],
+        allowJs: true,
+        skipLibCheck: true,
+        strict: true,
+        noEmit: true,
+        esModuleInterop: true,
+        module: 'esnext',
+        moduleResolution: 'bundler',
+        resolveJsonModule: true,
+        isolatedModules: true,
+        jsx: 'preserve',
+        plugins: [{ name: 'next' }],
+        paths: { '@/*': ['./*'] },
+      },
+      include: ['next-env.d.ts', '**/*.ts', '**/*.tsx', '.next/types/**/*.ts'],
+      exclude: ['node_modules'],
+    },
+    null,
+    2,
+  )}\n`;
+  return files;
+}
+
+/**
+ * gen-r3f: the WebGL stage as React Three Fiber components.
+ *
+ * One component per shader module the kit generated (`gl/passes/<Name>.tsx`), which is the site's own GLSL with the uniforms the
+ * run measured, driven by the kit's one input bus; and one `DomQuad` per measured section selector the site's own code reads.
+ * The stage is a Canvas. What it does not do — rewiring a multi-pass render-target chain (pass A → a target → pass B) into R3F
+ * components — is named in `dea/gaps.md`, not faked.
+ */
+export function genR3f(plan: SitePlan): Record<string, string> {
+  const files: Record<string, string> = {};
+  files['runtime/bus.ts'] = BUS_SOURCE;
+  for (const p of plan.gl.passes) files[`shaders/${p.file}`] = p.code;
+  const names = plan.gl.passes.map((p) => ({ ...p, component: passComponentName(p.file) }));
+  for (const p of names) {
+    files[`gl/passes/${p.component}.tsx`] = `'use client';
+// @evidence measured: \`shaders/${p.file}\` is the site’s own GLSL and the uniform values the run measured for \`${p.name}\`.
+// @evidence glue: the clock, pointer, scroll and viewport come from the page’s one input bus (runtime/bus.ts), and this
+// component’s boundary is DEA’s.
+import { useFrame } from '@react-three/fiber';
+import { useMemo } from 'react';
+import { getBus } from '../../runtime/bus';
+import { createMaterial, update } from '../../shaders/${p.file}';
+
+export default function ${p.component}() {
+  const material = useMemo(() => createMaterial(), []);
+  useFrame(() => {
+    const s = getBus().read();
+    update(material, { time: s.time, scrollY: s.scroll.y, pointer: s.pointer, width: s.viewport.w, height: s.viewport.h });
+  });
+  return ${
+    p.points
+      ? '<points material={material}>\n      <planeGeometry args={[2, 2, 127, 127]} />\n    </points>'
+      : '<mesh material={material}>\n      <planeGeometry args={[2, 2]} />\n    </mesh>'
+  };
+}
+`;
+  }
+  const quadRows = plan.gl.quads
+    .map((qq) => `  { selector: ${q(qq.selector)}, rect: [${qq.rect.join(', ')}] as [number, number, number, number] },`)
+    .join('\n');
+  files['gl/DomQuad.tsx'] = `'use client';
+// @evidence measured: the rectangle of the element with this selector, read from design/dom.json.
+// @evidence glue: the live rectangle is re-measured through the kit’s bus, so a quad follows its section as the page scrolls.
+import { useEffect } from 'react';
+import { getBus } from '../runtime/bus';
+
+export default function DomQuad({ selector, rect }: { selector: string; rect: [number, number, number, number] }) {
+  useEffect(() => getBus().box(selector, selector), [selector]);
+  const [, , w, h] = rect;
+  return <mesh visible={false} name={\`dom:\${selector}\`} userData={{ domSelector: selector, measuredWidth: w, measuredHeight: h }} />;
+}
+`;
+  files['gl/Stage.tsx'] = `'use client';
+// @evidence measured: the shader modules the kit generated (the site’s own GLSL, its measured uniforms) and the DOM rectangles
+// of the sections the site’s own code reads.
+// @evidence glue: the Canvas, the bus and the component boundaries are DEA’s; no shader and no uniform value is DEA’s.
+import { Canvas } from '@react-three/fiber';
+import DomQuad from './DomQuad';
+${names.map((p) => `import ${p.component} from './passes/${p.component}';`).join('\n')}
+
+const QUADS = [
+${quadRows || '  // no measured section selector is read by the site’s own code'}
+];
+
+export default function Stage() {
+  return (
+    <Canvas camera={{ position: [0, 0, 3], fov: 45 }} style={{ position: 'fixed', inset: 0, zIndex: 0, pointerEvents: 'none' }}>
+${names.map((p) => `      <${p.component} key={${q(p.file)}} />`).join('\n') || '      {/* no shader module was generated for this site */}'}
+      {QUADS.map((qq) => (
+        <DomQuad key={qq.selector} selector={qq.selector} rect={qq.rect} />
+      ))}
+    </Canvas>
+  );
+}
+`;
+  return files;
+}
+
+const cell = (s: string | null | undefined) => (s ?? '—').replace(/\|/g, '\\|').slice(0, 120);
+
+/** `report/site.md`: what Phase 4 measured, what it wrote, and every gap by name. */
+export function sitePlanMd(plan: SitePlan): string {
+  const L: string[] = [];
+  L.push('# The site (Phase 4)');
+  L.push('');
+  L.push(
+    `The rebuild’s own codebase, written from what the design run measured on ${plan.site}: ${plan.styles.length} stylesheet${plan.styles.length === 1 ? '' : 's'} re-emitted with lightningcss, ${plan.components.length} component${plan.components.length === 1 ? '' : 's'} grouped from the page’s DOM, ${plan.routes.length} route${plan.routes.length === 1 ? '' : 's'} with ${plan.routes.filter((r) => r.captured).length} captured page content, and ${plan.fonts.length} font${plan.fonts.length === 1 ? '' : 's'} read against their own licence bits. It is written under \`site/\`: the kit at the run’s root is the scored app, and this is the codebase phase 4 builds beside it.`,
+  );
+  L.push('');
+  L.push('## Stylesheets');
+  L.push('');
+  if (!plan.styles.length) L.push('None: the design run captured no stylesheet text, so the rebuild has no rule of its own.');
+  else {
+    L.push('| sheet | bytes | re-emitted | output bytes | warnings |');
+    L.push('| --- | --- | --- | --- | --- |');
+    for (const s of plan.styles)
+      L.push(
+        `| \`${cell(s.url)}\` | ${s.bytes} | ${s.reemitted ? '✔ lightningcss' : `kept as captured (${cell(s.error)})`} | ${s.outBytes} | ${s.warnings.length ? cell(s.warnings.slice(0, 2).join('; ')) : '—'} |`,
+      );
+    L.push('');
+    L.push(
+      'Each sheet is written to `site/styles/sheets/` and imported from `site/styles/site.css` in the order the page declared them, so the cascade is the site’s.',
+    );
+  }
+  L.push('');
+  L.push('## Components');
+  L.push('');
+  if (!plan.dom) L.push('No DOM outline was captured.');
+  else if (!plan.components.length) L.push('No landmark was measured, so no component was grouped.');
+  else {
+    L.push(
+      `${plan.dom.elements} measured element${plan.dom.elements === 1 ? '' : 's'}, ${plan.dom.sections} of them landmarks${plan.dom.truncated ? ' (the outline was truncated at the reader’s cap)' : ''}. A component’s boundary is a measured landmark; its name is an organisation choice.`,
+    );
+    L.push('');
+    L.push('| component | selector | rect (x, y, w, h) | children | list |');
+    L.push('| --- | --- | --- | --- | --- |');
+    for (const c of plan.components)
+      L.push(
+        `| \`${c.name}\` | \`${cell(c.selector)}\` | [${c.rect.join(', ')}] | ${c.children.length ? c.children.map((x) => `\`${x.name}\``).join(', ') : '—'} | ${c.list ? `${c.list.items.length} × \`${c.list.signature}\`` : '—'} |`,
+      );
+  }
+  L.push('');
+  L.push('## Routes and content');
+  L.push('');
+  if (!plan.routeList) L.push('No route list was captured.');
+  else {
+    L.push(
+      `The site’s own links and, where the page carried one, its framework’s route record gave ${plan.routeList.measured} route${plan.routeList.measured === 1 ? '' : 's'}; ${plan.routeList.written} were written and ${plan.routeList.captured} answered for their content.`,
+    );
+    L.push('');
+    L.push('| path | file | content | source | characters of text |');
+    L.push('| --- | --- | --- | --- | --- |');
+    for (const r of plan.routes)
+      L.push(
+        `| \`${cell(r.path)}\` | \`${r.file}\` | ${r.captured ? '✔ captured' : `gap${r.error ? ` (${cell(r.error)})` : ''}`} | ${r.source} | ${r.textChars} |`,
+      );
+    for (const l of plan.routeList.limits) L.push(`\n- ${l}`);
+  }
+  L.push('');
+  L.push('## Fonts');
+  L.push('');
+  if (!plan.fonts.length) L.push('No font file was captured.');
+  for (const f of plan.fonts) {
+    L.push(`- **${f.family} ${f.weight} ${f.style}** (\`${f.file}\`) — **${f.verdict}**: ${f.licence.reason}`);
+    if (f.metrics.unitsPerEm)
+      L.push(
+        `  - measured: ${f.metrics.glyphs} glyphs, unitsPerEm ${f.metrics.unitsPerEm}, average advance ${(f.metrics.avgAdvance * 100).toFixed(2)}% of an em (${f.metrics.sampleCovered} characters covered), cap height ${f.metrics.capHeight ?? 'not in the font'}`,
+      );
+    if (f.metrics.error) L.push(`  - not measured: ${f.metrics.error}`);
+    if (f.swap)
+      L.push(
+        `  - standing in: **${f.swap.family}** (\`${f.swap.file}\`) under the same family name — size-adjust ${f.swap.match.sizeAdjust}%, ascent-override ${f.swap.match.ascentOverride}%, descent-override ${f.swap.match.descentOverride}%, line-gap-override ${f.swap.match.lineGapOverride}% (the sample sets ${(f.swap.match.widthDelta * 100).toFixed(1)}% ${f.swap.match.widthDelta > 0 ? 'wider' : 'narrower'} before the correction)`,
+      );
+  }
+  L.push('');
+  L.push('## DOM wiring: the selectors the site’s own code reads');
+  L.push('');
+  if (!plan.wiring.length)
+    L.push('The site’s translated code (Phase D’s layer) reads no DOM selector in this run, so the rebuilt page has no selector to satisfy.');
+  else {
+    L.push('| selector | component that carries it | read by | matched |');
+    L.push('| --- | --- | --- | --- |');
+    for (const w of plan.wiring)
+      L.push(`| \`${cell(w.selector)}\` | ${w.component ? `\`${w.component}\`` : '—'} | ${w.readBy} | ${w.matched ? '✔' : '**no element**'} |`);
+    L.push('');
+    L.push(
+      'A matched row means the rebuilt page gives the site’s own code the element it measures (`#home-goal` is the `HomeGoal` section); a row with no element is a gap the layer would meet as a `null`.',
+    );
+  }
+  L.push('');
+  L.push('## Gaps');
+  L.push('');
+  if (!plan.gaps.length) L.push('None: every measured stylesheet, component, route and font was written.');
+  for (const g of plan.gaps) L.push(`- ${g}`);
+  L.push('');
+  return L.join('\n');
+}
+
+/** Everything Phase 4 writes for this site: the analysis files, gen-next and gen-r3f. */
+export function siteFiles(plan: SitePlan): SiteFiles {
+  const files: Record<string, string> = { ...plan.files };
+  if (plan.target === 'next' || plan.target === 'react') {
+    Object.assign(files, genNext(plan));
+    Object.assign(files, genR3f(plan));
+  }
+  const prefix: Record<string, string> = {};
+  for (const [f, code] of Object.entries(files)) prefix[`site/${f}`] = code;
+  return { files: prefix, report: sitePlanMd(plan), line: plan.line };
+}

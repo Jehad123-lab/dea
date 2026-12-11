@@ -4,16 +4,24 @@
 
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-
+import type { DomOutline } from '../../design/dom.ts';
+import type { RouteDoc } from '../../design/routes.ts';
 import type { OrderedPass } from '../architecture.ts';
 import { heroFiles, heroPlanMd } from './emit.ts';
+import type { FontFile } from './fonts.ts';
+import { siteFiles, sitePlanMd } from './gen.ts';
 import { buildHeroPlan, heroLine } from './hero.ts';
+import { buildSitePlan, type SiteInput, type SitePlan } from './site.ts';
 import type { DecodedBundle } from './symbols.ts';
 import type { TranslateLimits } from './translate.ts';
 import type { HeroPlan } from './types.ts';
 
 export { heroFiles, heroManifest, heroPlanMd } from './emit.ts';
+export { readFontMetrics, readLicence } from './fonts.ts';
+export { siteFiles, sitePlanMd } from './gen.ts';
 export { buildHeroPlan, heroLine, heroPasses } from './hero.ts';
+export type { SiteInput, SitePlan } from './site.ts';
+export { buildSitePlan, groupComponents } from './site.ts';
 export { translateOwner } from './translate.ts';
 export type { HeroGap, HeroModule, HeroPassRow, HeroPlan } from './types.ts';
 
@@ -133,8 +141,79 @@ async function bundleBeside(dir: string, classes: DecodedBundle['classes']): Pro
 }
 
 /**
+ * Phase 4 (Round 92): the site's DOM, CSS, routes, content and fonts, as a codebase the run writes under `site/`.
+ *
+ * The evidence is what the design run already wrote — `sheets/*.css` (the page's own stylesheet text), `dom.json` (its elements,
+ * ids, classes and rectangles), `routes.json` (its URLs and each captured page's content) — plus the font files the assets stage
+ * kept and the shader modules the kit generated. Nothing is re-captured here and nothing is guessed: with no design run the
+ * stage says so and writes nothing.
+ */
+export async function siteCodegen(input: {
+  site: string;
+  /** the design run's folder (`…/design`), which holds sheets/, dom.json and routes.json */
+  designDir?: string | null;
+  fonts?: FontFile[];
+  swapFont?: FontFile | null;
+  hero?: SiteInput['hero'];
+  shaderModules?: SiteInput['shaderModules'];
+  target: SiteInput['target'];
+}): Promise<{ plan: SitePlan; files: Record<string, string>; report: string; line: string } | null> {
+  const dir = input.designDir ?? null;
+  const read = async (rel: string): Promise<string | null> => (dir ? readFile(join(dir, rel), 'utf8').catch(() => null) : null);
+  const sheets: SiteInput['sheets'] = [];
+  const indexRaw = await read('design.json');
+  let sheetIndex: Array<{ file: string; url: string; inline: boolean }> = [];
+  if (indexRaw) {
+    try {
+      const d = JSON.parse(indexRaw) as { styles?: { files?: Array<{ file: string; url: string; inline: boolean }> } };
+      sheetIndex = d.styles?.files ?? [];
+    } catch {
+      sheetIndex = [];
+    }
+  }
+  for (const s of sheetIndex) {
+    const raw = await read(s.file);
+    if (raw == null) continue;
+    // the header this run wrote above the bytes is no part of the site's stylesheet
+    const text = raw.startsWith('/* @evidence measured:') ? raw.slice(raw.indexOf('\n') + 1) : raw;
+    sheets.push({ url: s.url, inline: s.inline, text });
+  }
+  const domRaw = await read('dom.json');
+  let dom: DomOutline | null = null;
+  if (domRaw) {
+    try {
+      dom = JSON.parse(domRaw) as DomOutline;
+    } catch {
+      dom = null;
+    }
+  }
+  const routesRaw = await read('routes.json');
+  let routes: RouteDoc | null = null;
+  if (routesRaw) {
+    try {
+      routes = JSON.parse(routesRaw) as RouteDoc;
+    } catch {
+      routes = null;
+    }
+  }
+  if (!sheets.length && !dom && !routes) return null;
+  const plan = await buildSitePlan({
+    site: input.site,
+    sheets,
+    dom,
+    routes,
+    fonts: input.fonts ?? [],
+    hero: input.hero ?? null,
+    swapFont: input.swapFont ?? null,
+    shaderModules: input.shaderModules ?? [],
+    target: input.target,
+  });
+  const out = siteFiles(plan);
+  return { plan, files: out.files, report: out.report ?? sitePlanMd(plan), line: plan.line };
+}
+/**
  * The whole Phase C step: hero passes from the pass map, a module for every pass whose owner translates, and the files and
- * report for the run. `write` is false for a dry run (the report and the manifest are returned, nothing is written).
+ * report for the run.
  */
 export async function heroCodegen(input: {
   site: string;

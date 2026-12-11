@@ -7,8 +7,10 @@ import type { Fact } from '../types.ts';
 import { type AnimationWatch, describeTargets, readDomAndCss, watchAnimations } from './cdp.ts';
 import { type ColorGroup, colorRoles, contrast, groupColors } from './colors.ts';
 import { easingName, readCss } from './css.ts';
+import { readDomOutline } from './dom.ts';
 import { renderDesignMd } from './markdown.ts';
 import { readJsMotion } from './motion.ts';
+import { readRoutes } from './routes.ts';
 import { sampleStyles } from './sample.ts';
 import { sampleScroll } from './scroll.ts';
 import { type RawShader, summarizeShaders } from './shaders.ts';
@@ -20,6 +22,11 @@ export interface DesignOptions extends InspectOptions {
   scrollSteps?: number;
   /** stop scrolling after this long, for very slow machines (default 90 s) */
   scrollBudgetMs?: number;
+  /**
+   * Phase 4 (Round 92): how many of the site's routes to visit for their content (default 8). The route list itself is read
+   * from every same-origin link the page carries; this is only how many pages are opened and read.
+   */
+  routes?: number;
 }
 
 export interface DesignResult extends InspectResult {
@@ -80,6 +87,35 @@ async function buildDesign(session: Session, writer: RunWriter, watch: Animation
     return { sheets: [], platformFonts: {} };
   });
   const css = readCss(domCss.sheets);
+  // Phase 4 (Round 92): the stylesheet text itself, kept as evidence. `design.json` carries counts; a rebuild needs the rules,
+  // and CDP has already read them (cross-origin sheets included). The bytes are the page's own, cut only at the reader's cap.
+  const sheetIndex: Array<{ file: string; url: string; inline: boolean; bytes: number; truncated: boolean }> = [];
+  {
+    let n = 0;
+    for (const sh of domCss.sheets) {
+      const slug = sh.inline
+        ? 'inline'
+        : (() => {
+            try {
+              return new URL(sh.url).pathname.split('/').filter(Boolean).pop() ?? 'sheet';
+            } catch {
+              return 'sheet';
+            }
+          })();
+      if (!slug || /^\W*$/.test(slug)) continue;
+      const file = `sheets/${String(n).padStart(3, '0')}-${slug.replace(/[^\w.-]+/g, '_').slice(0, 60)}.css`;
+      await writer.text(
+        file,
+        `/* @evidence measured: ${sh.url}, ${sh.text.length} bytes, ${sh.inline ? 'inline <style>' : 'linked stylesheet'} */\n${sh.text}`,
+        file,
+      );
+      sheetIndex.push({ file, url: sh.url, inline: sh.inline, bytes: sh.text.length, truncated: sh.text.length >= 1_500_000 });
+      n++;
+    }
+  }
+  say('reading the page’s DOM as structure');
+  const dom = await readDomOutline(page).catch(() => null);
+  if (dom) await writer.json('dom.json', dom, 'dom');
   say('reading three.js scenes');
   const three = await readThree(page).catch(() => ({ renderers: [], scenes: [] }));
   say('watching JavaScript motion');
@@ -230,6 +266,11 @@ async function buildDesign(session: Session, writer: RunWriter, watch: Animation
       };
     }),
   );
+  // Phase 4 (Round 92): the site's routes, and the content each one rendered. Read last, in its own tabs: the page that was
+  // just measured stays exactly as it is, so no design fact above is read from a page a crawl has moved.
+  say('reading the site’s routes');
+  const routes = await readRoutes(page, { limit: opts.routes ?? 8, waitMs: 1200 }).catch(() => null);
+  if (routes) await writer.json('routes.json', routes, 'routes');
   return {
     schema: 'dea.design/1' as const,
     typography: { families: fontFamilies, styles: styleList, scale, fluid: css.fluidType, faces, fontFaceRules: css.fontFaces.slice(0, 120) },
@@ -262,6 +303,11 @@ async function buildDesign(session: Session, writer: RunWriter, watch: Animation
         .map(([value, count]) => ({ value, count })),
       elementsScanned: styles.elementsScanned,
     },
+    // Phase 4: what a rebuild reads to re-emit the page's CSS, group its DOM and give it its routes. The text and the outline
+    // live in their own files (sheets/, dom.json, routes.json); design.json points at them and carries their counts.
+    styles: { sheets: sheetIndex.length, bytes: css.bytes, files: sheetIndex },
+    dom: dom ? { file: 'dom.json', elements: dom.counts.elements, sections: dom.counts.sections, links: dom.counts.links } : null,
+    routes: routes ? { file: 'routes.json', count: routes.routes.length, captured: routes.captured, limits: routes.limits } : null,
     css: { sheets: css.sheets, bytes: css.bytes, customProps: Object.keys(css.customProps).length },
     raw: { shaders: shadersRaw },
   };
