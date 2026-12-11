@@ -24,7 +24,7 @@
 import { generate } from '@babel/generator';
 import { parse } from '@babel/parser';
 import { classMembers, declaredNames, freeNames } from './scope.ts';
-import { BUS_ADAPTERS, type BundleIndex, classNodeOf, type DecodedBundle, declCodeOf, declNodeOf, resolveName } from './symbols.ts';
+import { BUS_ADAPTERS, type BundleIndex, classNodeOf, type DecodedBundle, declCodeOf, declNodeOf, probeEvidence, resolveName } from './symbols.ts';
 import type { DecodedDecl } from './types.ts';
 
 /** One instance the bundle builds at module scope: `const fboHelper = new FboHelper`. */
@@ -51,8 +51,21 @@ export interface SingletonEntry {
   classDecl: DecodedDecl;
   /** its decoded dependencies, in dependency order (the class itself is emitted just above its `const`) */
   decls: DecodedDecl[];
+  /** the names its code tests for and the bundle never declares (a browser API, a jQuery the site may have) */
+  probes: Probe[];
+  /** three.js example modules its code reads, by export name and the subpath each comes from */
+  examples: Map<string, string>;
   /** the line count of what the layer writes for it */
   lines: number;
+}
+
+/** A name the site's own code tests for before using it (`typeof setImmediate`), bound to `undefined` with that test as its evidence. */
+export interface Probe {
+  name: string;
+  /** the site's own presence test, quoted */
+  evidence: string;
+  /** the singleton whose code asked */
+  from: string;
 }
 
 /** A singleton the layer could not carry, and the names that stopped it. */
@@ -119,6 +132,10 @@ export interface SingletonLayer {
   bootSkipped: BootSkip[];
   /** the values the kit glues in, in place of the bundle's own statement */
   glue: LayerGlue[];
+  /** the names the site's own code tests for and the bundle never declares, bound to `undefined` with the test as evidence */
+  probes: Map<string, string>;
+  /** three.js's example modules the layer's own code reads, by export name, and the subpath each is imported from */
+  examples: Map<string, string>;
   /** three.js names the layer's own code reads: imported by name, never copied out of the bundled library */
   three: Set<string>;
   /** the bus-supplied page singletons the layer's own code reads (`input`, `scrollManager`): bound by `init()` from the host */
@@ -129,7 +146,14 @@ export interface SingletonLayer {
 const MAX_DECLS = 400;
 const MAX_LINES = 6000;
 const MAX_LAYER_LINES = 60_000;
-const MAX_SINGLETONS = 40;
+/**
+ * Round 91: how many singletons one layer may carry. Phase D's 40 refused lusion.co's last link, and the honest count of what its
+ * tunnel graph reaches is **79**: `goalTunnels` reads `homePage` for the container it draws into, `homePage` reads its four
+ * sections and the router, the router reads every page, and every page reads its own sections — the app's own object graph. That
+ * is not the cap being wrong about the site, it is what "one instance of each" costs on a site with one global app object; the cap
+ * stays a guard against a runaway closure, set past the largest graph measured, and every refusal still names it.
+ */
+const MAX_SINGLETONS = 96;
 
 /** the parsed bundle source, kept per bundle object so the 1 MB script is parsed once per run */
 const sourceCache = new WeakMap<DecodedBundle, any | null>();
@@ -218,7 +242,10 @@ interface Closure {
   decls: DecodedDecl[];
   /** the other singletons it reads */
   deps: Set<string>;
+  /** three.js example modules it reads, by export name and the subpath each is imported from */
+  examples: Map<string, string>;
   unresolved: string[];
+  probes: Probe[];
   lines: number;
 }
 
@@ -239,6 +266,8 @@ function closureOf(
   const decl = index.classDecls.get(singleton.className);
   const members = decl ? classMembers(classNodeOf(decl)) : null;
   const unresolved: string[] = [];
+  const probes = new Map<string, string>();
+  const examples = new Map<string, string>();
   const deps = new Set<string>();
   const decls: DecodedDecl[] = [];
   const seen = new Set<string>([singleton.className, singleton.name]);
@@ -285,6 +314,9 @@ function closureOf(
         case 'adapter':
         case 'three':
           break;
+        case 'three-example':
+          examples.set(res.name, res.from);
+          break;
         case 'singleton':
           if (res.name !== singleton.name) deps.add(res.name);
           break;
@@ -304,7 +336,12 @@ function closureOf(
           break;
         }
         default:
-          if (!unresolved.includes(name)) unresolved.push(name);
+          // a name nothing declares, which the site's own code tests for first: bound to `undefined` with that test as evidence
+          if (!probes.has(name)) {
+            const evidence = probeEvidence(item.node, name);
+            if (evidence) probes.set(name, evidence);
+          }
+          if (!probes.has(name) && !unresolved.includes(name)) unresolved.push(name);
       }
     }
   }
@@ -313,7 +350,14 @@ function closureOf(
   const ordered = orderDeps(limits.maxDecls + 1, decls);
   const classLines = lineCount(singleton.text) + (classNode ? lineCount(generate(classNode).code) : 0);
   // the narrowed code is what the layer writes: a declaration's own `code` may be a whole multi-binding statement
-  return { decls: ordered, deps, unresolved, lines: classLines + ordered.reduce((n, d) => n + lineCount(declCodeOf(d)), 0) };
+  return {
+    decls: ordered,
+    deps,
+    examples,
+    unresolved,
+    probes: [...probes].map(([name, evidence]) => ({ name, evidence, from: singleton.name })),
+    lines: classLines + ordered.reduce((n, d) => n + lineCount(declCodeOf(d)), 0),
+  };
 }
 
 /**
@@ -402,7 +446,14 @@ export function buildSingletonLayer(input: { bundle: DecodedBundle; index: Bundl
       continue;
     }
     budget += c.lines;
-    accepted.set(name, { singleton, classDecl: input.index.classDecls.get(singleton.className) as DecodedDecl, decls: c.decls, lines: c.lines });
+    accepted.set(name, {
+      singleton,
+      classDecl: input.index.classDecls.get(singleton.className) as DecodedDecl,
+      decls: c.decls,
+      probes: c.probes,
+      examples: c.examples,
+      lines: c.lines,
+    });
     for (const dep of c.deps) if (!accepted.has(dep) && candidates.has(dep)) queue.push(dep);
   }
 
@@ -439,10 +490,19 @@ export function buildSingletonLayer(input: { bundle: DecodedBundle; index: Bundl
     bootDecls: boot.decls,
     bootSkipped: boot.skipped,
     glue: boot.glue,
+    probes: layerProbes(accepted, order),
     three: names.three,
     bus: names.bus,
+    examples: names.examples,
     limits,
   };
+}
+
+/** the presence-tested names of the singletons the layer actually carries, in the layer's own order */
+function layerProbes(accepted: Map<string, SingletonEntry>, order: string[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const name of order) for (const p of accepted.get(name)?.probes ?? []) if (!out.has(p.name)) out.set(p.name, p.evidence);
+  return out;
 }
 
 /**
@@ -543,6 +603,8 @@ function layerBoot(
   const initialiser = /^(init|preInit)$/;
   interface Found {
     fn: any;
+    /** the class the function is a method of, when it is one: a section's `preInit` is a step, not an entry point */
+    owner: string;
     targets: Set<string>;
     statements: number;
     depth: number;
@@ -574,27 +636,86 @@ function layerBoot(
     scan(body);
     return statements;
   };
-  const find = (n: any, depth: number) => {
+  const find = (n: any, depth: number, owner: string) => {
     if (!n || typeof n !== 'object') return;
     if (Array.isArray(n)) {
-      for (const c of n) find(c, depth);
+      for (const c of n) find(c, depth, owner);
       return;
     }
     if (typeof n.type !== 'string') return;
+    // the class a method belongs to, so the choice below can tell an entry function from a step in the chain
+    if ((n.type === 'ClassDeclaration' || n.type === 'ClassExpression') && n.id?.name) owner = n.id.name;
     const isFn = n.type === 'FunctionDeclaration' || n.type === 'FunctionExpression' || n.type === 'ArrowFunctionExpression' || n.type === 'ClassMethod';
     if (isFn && n.body) {
       const targets = new Set<string>();
       const statements = scanInitialisers(n.body, targets);
-      if (targets.size) found.push({ fn: n, targets, statements, depth });
+      if (targets.size) found.push({ fn: n, owner: n.type === 'ClassMethod' ? owner : '', targets, statements, depth });
     }
     for (const k of Object.keys(n)) {
       if (['type', 'start', 'end', 'loc', 'range', 'leadingComments', 'trailingComments', 'innerComments', 'extra'].includes(k)) continue;
-      find(n[k], depth + (isFn ? 1 : 0));
+      find(n[k], depth + (isFn ? 1 : 0), owner);
     }
   };
-  find(ast.program, 0);
-  found.sort((a, b) => b.targets.size - a.targets.size || b.statements - a.statements || a.depth - b.depth);
-  const fn = found[0]?.fn ?? null;
+  find(ast.program, 0, '');
+  // Round 91: which of those functions is the app's init. Counting only the singletons a function initialises *itself* picked a
+  // page section's `preInit` on lusion.co — one body naming fourteen of the app's own objects — over the app's own `App.initEngine`,
+  // which names six and reaches the rest through the pages' `preInit`. The sequence is a call chain, so a candidate is also scored
+  // by what it reaches transitively: every `singleton.init()`/`preInit()` its body calls, plus everything the same method on that
+  // singleton calls, read from the classes the layer carries.
+  const initialisedBy = new Map<string, any>();
+  for (const [name, entry] of accepted) {
+    const cls = index.classDecls.get(entry.singleton.className);
+    const node = cls ? classNodeOf(cls) : null;
+    for (const m of node?.body?.body ?? []) {
+      if (m.type === 'ClassMethod' && m.key?.name && initialiser.test(m.key.name)) initialisedBy.set(`${name}.${m.key.name}`, m.body);
+    }
+  }
+  const reachOf = (body: any): Set<string> => {
+    const out = new Set<string>();
+    const queue: any[] = [body];
+    while (queue.length) {
+      const node = queue.shift();
+      const visit = (n: any) => {
+        if (!n || typeof n !== 'object') return;
+        if (Array.isArray(n)) {
+          for (const c of n) visit(c);
+          return;
+        }
+        if (
+          n.type === 'CallExpression' &&
+          n.callee?.type === 'MemberExpression' &&
+          n.callee.object?.type === 'Identifier' &&
+          n.callee.property?.type === 'Identifier'
+        ) {
+          const key = `${n.callee.object.name}.${n.callee.property.name}`;
+          const method = initialisedBy.get(key);
+          if (method && !out.has(n.callee.object.name)) {
+            out.add(n.callee.object.name);
+            queue.push(method);
+          }
+        }
+        for (const k of Object.keys(n)) {
+          if (['type', 'start', 'end', 'loc', 'range', 'leadingComments', 'trailingComments', 'innerComments', 'extra'].includes(k)) continue;
+          visit(n[k]);
+        }
+      };
+      visit(node);
+    }
+    return out;
+  };
+  // A method of one of the layer's own instances is a *step* in the site's chain: the site's own code calls it when its owner is
+  // initialised (`homePage.preInit()` reaches `homeGoalSection.preInit()` reaches `goalTunnels.preInit()`). The layer must not
+  // start in the middle of that chain — a section's `preInit` initialises its own children and nothing above it, and once the layer
+  // carried the whole app it was `AboutHero.preInit` that named the most instances. So the entry point is a function that is *not*
+  // a method of a carried instance (lusion.co's is `App.initEngine`, the engine init the app's own bootstrap calls first), and a
+  // section's method is only the fallback for a bundle that has no such function at all. Within that pool the ranking is the
+  // Round 90 one — the instances the function initialises — with the reach of its call chain breaking a tie.
+  const sectionMethod = (f: { owner: string }) => Boolean(f.owner) && [...accepted.values()].some((e) => e.singleton.className === f.owner);
+  const pool = found.filter((f) => !sectionMethod(f));
+  const candidatesForBoot = pool.length ? pool : found;
+  const scored = candidatesForBoot.map((f) => ({ ...f, reach: reachOf(f.fn.body) }));
+  scored.sort((a, b) => b.targets.size - a.targets.size || b.reach.size - a.reach.size || b.statements - a.statements || a.depth - b.depth);
+  const fn = scored[0]?.fn ?? null;
   if (!fn) return { taken, skipped, glue, decls };
 
   const statements: any[] = [];
@@ -721,9 +842,10 @@ function layerNames(
   accepted: Map<string, SingletonEntry>,
   order: string[],
   boot: Array<{ code: string }>,
-): { three: Set<string>; bus: Set<string> } {
+): { three: Set<string>; bus: Set<string>; examples: Map<string, string> } {
   const out = new Set<string>();
   const bus = new Set<string>();
+  const examples = new Map<string, string>();
   const local = new Set<string>([...accepted.values()].map((e) => e.singleton.name));
   for (const e of accepted.values()) {
     local.add(e.singleton.className);
@@ -735,6 +857,7 @@ function layerNames(
       if (local.has(name)) continue;
       const res = resolveName(name, ctx);
       if (res.kind === 'three') out.add(name);
+      if (res.kind === 'three-example') examples.set(res.name, res.from);
       // the measured page singletons: the layer's own code reads them by the site's name, so `init()` binds them from the host
       if (res.kind === 'adapter') bus.add(name);
     }
@@ -759,7 +882,7 @@ function layerNames(
       /* a statement the parser cannot re-read contributes no import: it is emitted as it was recorded */
     }
   }
-  return { three: out, bus };
+  return { three: out, bus, examples };
 }
 
 /** one line for the report and the console: what the layer carries, and what it refused */

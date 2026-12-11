@@ -65,9 +65,24 @@ export function layerSummary(layer: SingletonLayer | null): HeroLayerSummary | n
     boot: layer.boot.map((b) => ({ code: b.code, at: b.at, target: b.target })),
     bootSkipped: layer.bootSkipped.map((b) => ({ code: b.code, at: b.at, reason: b.reason })),
     glue: layer.glue.map((g) => ({ member: g.member, code: g.code, at: g.at, from: g.from })),
+    probes: [...layer.probes].map(([name, evidence]) => ({ name, evidence })),
+    libraries: layerLibraries(layer),
     lines: module.split('\n').length,
     line: layerLine(layer, module.split('\n').length),
   };
+}
+
+/** the library declarations the layer carries from the bundle's own bytes, by the span the teardown recorded */
+function layerLibraries(layer: SingletonLayer): Array<{ name: string; library: string }> {
+  const out: Array<{ name: string; library: string }> = [];
+  for (const name of layer.order) {
+    const entry = layer.accepted.get(name);
+    if (!entry) continue;
+    for (const d of [entry.classDecl, ...entry.decls]) {
+      if (d.library && !out.some((x) => x.name === d.name)) out.push({ name: d.name, library: d.library });
+    }
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /**

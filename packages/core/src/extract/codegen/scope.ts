@@ -7,6 +7,13 @@
 // (`a.b`, `{ b: 1 }`, `class X { b() {} }` read nothing). Scopes are tracked properly rather than as one flat set, because a
 // name that is shadowed in an inner block must not be read as free — the module would then carry a dependency it does not
 // actually need, or, worse, miss one it does.
+//
+// Round 91: two bindings JavaScript has that a method-by-method reader misses, both of which refused real classes in the
+// lusion.co bundle. `var` is *function*-scoped, so a `var` written in a `for` head or an `if` body is bound for the whole
+// function: `function _arrayLikeToArray(o,e){…for(var t=0,r=new Array(e);…);return r}` reads `r` after the loop, and reading it
+// as a free name refused every library helper written that way. And `arguments` is bound inside every non-arrow function,
+// which is how babel's own `_classCallCheck`/`parseSettings` and the splittype helpers read it. Neither is a guess: they are
+// the language's own scoping rules, applied to the bundle's own bytes.
 
 const SKIP_KEYS = new Set(['type', 'start', 'end', 'loc', 'range', 'leadingComments', 'trailingComments', 'innerComments', 'extra']);
 
@@ -40,6 +47,47 @@ export function boundNames(pattern: any): string[] {
   };
   walk(pattern);
   return out;
+}
+
+/**
+ * The names a function body hoists: every `var` declared anywhere in it (a `for` head, an `if` body, a nested block), since
+ * `var` binds to the function and not to the block it is written in. A nested function's, class's or field initialiser's `var`
+ * belongs to that function, so the walk stops there.
+ */
+function hoistedVars(node: any): string[] {
+  const out = new Set<string>();
+  const walk = (n: any) => {
+    if (!n || typeof n !== 'object') return;
+    if (Array.isArray(n)) {
+      for (const c of n) walk(c);
+      return;
+    }
+    const type = n.type;
+    if (typeof type !== 'string') return;
+    if (type === 'VariableDeclaration') {
+      if (n.kind === 'var') for (const d of n.declarations ?? []) for (const name of boundNames(d.id)) out.add(name);
+      return;
+    }
+    if (
+      type === 'FunctionDeclaration' ||
+      type === 'FunctionExpression' ||
+      type === 'ArrowFunctionExpression' ||
+      type === 'ClassMethod' ||
+      type === 'ClassPrivateMethod' ||
+      type === 'ObjectMethod' ||
+      type === 'ClassDeclaration' ||
+      type === 'ClassExpression' ||
+      type === 'ClassProperty' ||
+      type === 'ClassPrivateProperty'
+    )
+      return;
+    for (const k of Object.keys(n)) {
+      if (SKIP_KEYS.has(k) || k.startsWith('_')) continue;
+      walk(n[k]);
+    }
+  };
+  walk(node);
+  return [...out];
 }
 
 /**
@@ -79,6 +127,9 @@ export function freeNames(node: any, seed: string[] = []): Set<string> {
           const inner = new Set(scope);
           for (const name of boundNames(n.key)) inner.add(name);
           for (const p of n.params ?? []) for (const name of boundNames(p)) inner.add(name);
+          // a method body is a function body: `arguments` and its own `var`s are bound for all of it
+          inner.add('arguments');
+          for (const name of hoistedVars(n.body)) inner.add(name);
           read(n.body, inner);
         } else {
           if (n.value) read(n.value, scope);
@@ -91,6 +142,9 @@ export function freeNames(node: any, seed: string[] = []): Set<string> {
         const inner = new Set(scope);
         if (n.id) inner.add(n.id.name);
         for (const p of n.params ?? []) for (const name of boundNames(p)) inner.add(name);
+        // `arguments` is bound inside every non-arrow function body; `var` is bound for the whole body, wherever it is written
+        if (n.type !== 'ArrowFunctionExpression') inner.add('arguments');
+        for (const name of hoistedVars(n.body)) inner.add(name);
         if (n.body?.type === 'BlockStatement') read(n.body, inner);
         else read(n.body, inner);
         return;
@@ -153,6 +207,14 @@ export function freeNames(node: any, seed: string[] = []): Set<string> {
       }
       case 'LabeledStatement':
         read(n.body, scope);
+        return;
+      case 'UnaryExpression':
+        // Round 91: `typeof X` on a bare name is not a read of X — JavaScript evaluates a name under `typeof` without throwing
+        // when nothing declares it, which is exactly how a bundled library asks `typeof jQuery !== "undefined"`. Counting it as a
+        // dependency refused lusion.co's vimeo wrapper (and with it the reel section, the home page and every tunnel) over three
+        // names the browser was never meant to have. `typeof a.b` *does* read `a`, so only a bare name is skipped.
+        if (n.operator === 'typeof' && n.argument?.type === 'Identifier') return;
+        read(n.argument, scope);
         return;
       case 'BreakStatement':
       case 'ContinueStatement':
