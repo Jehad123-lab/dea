@@ -103,6 +103,9 @@ Real reports from these commands are in [`examples/`](examples/).
 | `dea mcp install --client <app>` | Add DEA to Claude, Claude Code, Cursor, VS Code, Windsurf or Codex. |
 | `dea report [run]` | Print a saved report (`latest` by default). `--design`, `--explain`, `--json`. |
 | `dea runs` | List saved runs, newest first. |
+| `dea generate <run>` | Write a run's codebase (`site/`) again from the run folder alone: no browser, nothing fetched, both codegen stages through the content-hash cache. See [docs/phone.md](docs/phone.md). |
+| `dea verify <run> [--tools]` | v5's L4 checks over that codebase — no tapes, a provenance header on every module, file size, every number cited, one place per asset and string; `--tools` adds `tsc --noEmit` and `biome lint`. See [docs/l4.md](docs/l4.md). |
+| `dea import <folder>` | Take a run folder made elsewhere (a GitHub Actions artifact) into the runs folder, and re-point the stage folders it names. |
 
 Useful flags: `--browser chrome|msedge|chromium`, `--headed` (watch it work), `--json`, `--viewport 1280x800`,
 `--steps <n>` (scroll samples for `design`), `--home <dir>` (where runs are saved), `--no-gpu-mask` (see below).
@@ -950,6 +953,11 @@ CI runs lint, typecheck and tests on every push, then a real-browser smoke test.
 - DEA Hub: apps that refuse automatic OAuth sign-up (GitHub, Slack, Figma, Asana, HubSpot, Box) need your own OAuth
   client id or a token. Hub runs locally over stdio; a remote URL for it is Phase 9.
 - `investigate` without a language model writes claims and evidence, not prose; its planner is keyword rules.
+- L4 is measured on the codebase DEA generates (`site/`), not on the kit: a kit plays a recording, and a recording is a tape.
+  The three sites' L4 status is not claimed — it needs a real run of each on a machine that can render them
+  (`dea extract <url> --site-code`, then `dea verify <run> --tools`); CI gates the checks themselves on a run folder it
+  regenerates. `typecheck` and `lint` prove the generated code as DEA wrote it, not that the site builds with its real
+  dependencies installed.
 
 ## Roadmap
 

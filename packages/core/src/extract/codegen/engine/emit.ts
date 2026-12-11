@@ -137,6 +137,7 @@ function geometryFile(ir: EngineIR): string {
     '  attributes: Array<{ name: string; itemSize: number; normalized: boolean; integer: boolean; data: number[] }>;',
     '}',
     '',
+    '/** @evidence measured: the key is the program id each geometry was drawn with in the recording. */',
     `export const GEOMETRY: Record<number, MeasuredGeometry> = {`,
     rows,
     '};',
@@ -144,6 +145,9 @@ function geometryFile(ir: EngineIR): string {
     '/**',
     ' * A triangle strip or fan has no three.js draw mode for meshes; its own corners are re-ordered into triangles, which draws',
     ' * exactly the same triangles. That re-ordering is the only change made to the measured geometry, and it changes no vertex.',
+    ' *',
+    ' * @evidence port: the strip-to-triangle index arithmetic (i, i+1, i+2 and the alternating order) is three.js’s idea of a',
+    ' * mesh, not the site’s; the vertices it indexes are the recording’s own.',
     ' */',
     'function indicesFor(g: MeasuredGeometry): number[] | null {',
     '  if (g.index) return g.index;',
@@ -258,7 +262,7 @@ function programFile(p: EngineProgram): { code: string; notes: string[] } {
     `export const NAME = '${p.name}';`,
     `export const PROGRAM = ${p.id};`,
     '',
-    '/** `#version 300 es` in the site’s own source: three.js needs `glslVersion: GLSL3` for it. */',
+    '/** @evidence measured: `#version 300 es` is in the site’s own source; `@evidence port:` three.js spells it `glslVersion: GLSL3`. */',
     `export const glslVersion: 1 | 3 = ${p.glslVersion};`,
     '',
     'export const vertexShader = `',
@@ -310,7 +314,7 @@ function programFile(p: EngineProgram): { code: string; notes: string[] } {
 /** `programs/index.ts`: the registry the engine builds its materials from. */
 function programsIndex(ir: EngineIR): string {
   const imports = ir.programs
-    .map((p) => `import { createMaterial as ${programModule(p.id)}, drivers as drivers${p.id}, PROGRAM as id${p.id} } from './${programModule(p.id)}';`)
+    .map((p) => `import { createMaterial as ${programModule(p.id)}, drivers as drivers${p.id} } from './${programModule(p.id)}';`)
     .join('\n');
   const rows = ir.programs.map((p) => `  [${p.id}, { create: ${programModule(p.id)}, drivers: drivers${p.id} }],`).join('\n');
   return H(
@@ -388,6 +392,8 @@ function inputFile(): string {
     '  viewport: { w: window.innerWidth, h: window.innerHeight },',
     '});',
     '',
+    '/** @evidence glue: the pointer starts at the centre of the window (half its width and height), the same default the kit’s bus',
+    ' * uses before the first move — DEA’s wiring, not a measured site value. */',
     'let pointerX = window.innerWidth / 2;',
     'let pointerY = window.innerHeight / 2;',
     '',
@@ -421,7 +427,7 @@ function runtimeFile(): string {
     '  uniform: string;',
     "  kind: 'clock' | 'pointer' | 'scroll' | 'viewport' | 'size';",
     '  component: number;',
-    "  axis?: 'x' | 'y' | 'width' | 'height';",
+    "  axis?: 'x' | 'y' | 'width' | 'height' | 'aspect';",
     '  scale?: number;',
     '  offset?: number;',
     '  k?: number;',
@@ -536,7 +542,9 @@ function engineIndex(ir: EngineIR): string {
     '    for (const step of STEPS) {',
     "      if (step.op === 'clear') {",
     '        renderer.setRenderTarget(step.target ? live.get(step.target) ?? null : null);',
+    '        // @evidence measured: the clear colour’s four channels are the recorded clear’s own, in that order (RGBA).',
     '        renderer.setClearColor(new THREE.Color(step.color[0] ?? 0, step.color[1] ?? 0, step.color[2] ?? 0), step.color[3] ?? 1);',
+    '        // @evidence measured: the masks are the recorded clear’s own bits (0x4000 colour, 0x100 depth, 0x400 stencil).',
     '        renderer.clear((step.bits & 0x4000) !== 0, (step.bits & 0x100) !== 0, (step.bits & 0x400) !== 0);',
     '        continue;',
     '      }',

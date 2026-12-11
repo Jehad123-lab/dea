@@ -1,7 +1,8 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomBytes } from 'node:crypto';
-import { appendFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { appendFile, cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { basename, join, resolve } from 'node:path';
 import { currentTimings } from '../timings.ts';
 import type { EventSink, RunMeta } from '../types.ts';
 import { redactText } from './secrets.ts';
@@ -228,4 +229,59 @@ export async function pruneRuns(opts: { olderThanDays: number; keep?: number; dr
     removed.push({ id, startedAt: new Date(started).toISOString(), bytes });
   }
   return { removed, kept, bytes: removed.reduce((a, r) => a + r.bytes, 0), dryRun };
+}
+
+/** What `dea import` copied and re-pointed. */
+export interface ImportResult {
+  id: string;
+  dir: string;
+  /** the run's stage folders, re-pointed at the copy (`design`, `motion`, `assets`, `trace`) */
+  sources: Record<string, string>;
+  notes: string[];
+}
+
+/**
+ * Take a run folder that was made somewhere else — a GitHub Actions artifact unpacked on a phone, a folder copied from
+ * another machine — into the runs folder, so `dea runs`, `dea report` and `dea generate` find it.
+ *
+ * A run's `run.json` names its stage folders by absolute path, which stops being true the moment the folder moves. Every one
+ * that can be found inside the imported tree (by its own name, beside the run or in it) is re-pointed at the copy, and one
+ * that cannot is said in `notes` instead of left as a path to a folder that never existed on this machine.
+ */
+export async function importRun(src: string, opts: { root?: string; id?: string } = {}): Promise<ImportResult> {
+  const root = opts.root ?? runsDir();
+  const raw = await readFile(join(src, 'run.json'), 'utf8').catch(() => null);
+  if (!raw) throw new Error(`${src} is not a run folder: it has no run.json`);
+  const doc = JSON.parse(raw) as { meta?: { id?: string; kind?: string }; sources?: Record<string, string | null> };
+  const id = opts.id ?? doc.meta?.id;
+  if (!id || !isRunId(id)) throw new Error(`${src}/run.json has no run id (meta.id); pass --id <YYYYMMDD-HHMMSS-host-hex>`);
+  const dir = join(root, id);
+  if (existsSync(dir)) throw new Error(`run ${id} is already in ${root}`);
+  await mkdir(root, { recursive: true });
+  await cp(src, dir, { recursive: true });
+  const notes: string[] = [];
+  const sources: Record<string, string> = {};
+  for (const [name, value] of Object.entries(doc.sources ?? {})) {
+    if (!value) continue;
+    // where the folder can be, in order: inside the imported run, where the run's own path says under the runs root, beside
+    // the runs root, and beside the imported run
+    const rest = value.split(/[\\/]runs[\\/]/).pop() ?? basename(value);
+    // the recorded path re-rooted at this machine's runs folder comes first: it is the folder the run actually names
+    const candidates = [join(root, rest), join(dir, rest), join(dir, basename(value)), join(root, basename(value)), join(dir, '..', basename(value))];
+    const found = candidates.find((c) => existsSync(c)) ?? null;
+    if (found) {
+      sources[name] = found;
+      continue;
+    }
+    notes.push(`${name}: the folder the run names (${basename(value)}) was not in what was imported; nothing points at it now`);
+  }
+  if (Object.keys(sources).length || notes.length) {
+    doc.sources = { ...(doc.sources ?? {}), ...sources };
+    for (const n of notes) {
+      const key = n.split(':')[0];
+      if (key in (doc.sources ?? {})) doc.sources[key] = null;
+    }
+    await writeFile(join(dir, 'run.json'), `${JSON.stringify(doc, null, 2)}\n`);
+  }
+  return { id, dir, sources, notes };
 }

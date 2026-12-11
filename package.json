@@ -21,6 +21,7 @@
     "build:wasm": "node scripts/build-motion-wasm.mjs",
     "check:wasm": "node scripts/build-motion-wasm.mjs --check",
     "check:bus": "node scripts/build-kit-bus.mjs --check",
+    "check:l4": "tsx scripts/l4-gate.ts",
     "pack:smoke": "pnpm build && node scripts/pack-smoke.mjs",
     "check:release": "node scripts/check-release.mjs"
   },

@@ -1,0 +1,133 @@
+name: Phone path
+
+# Phase 6 (v5) item three: "Phone path: run on GitHub Actions, read results in your AI client".
+#
+# A capture needs a browser and a GPU-ish machine; reading the result needs neither. This workflow runs `dea extract` on a
+# GitHub runner, uploads the whole run as an artifact, and puts the numbers in the run's summary. Download the artifact,
+# unzip it, and hand the folder to the AI client with `dea import <folder>` — the run is then a normal run for `dea report`,
+# `dea generate` and `dea verify`. No GPU PC is involved and nothing has to be installed on the phone.
+#
+# Actions → "Phone path" → Run workflow → paste the URL.
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "site to decode (https://…)"
+        required: true
+        type: string
+      quick:
+        description: "quick run: 1 recorded frame, a 10 s trace, no sweep or build check"
+        required: false
+        default: true
+        type: boolean
+      browser:
+        description: "browser"
+        required: false
+        default: chromium
+        type: choice
+        options: [chromium, chrome, msedge]
+      engine:
+        description: "custom-engine plugin (auto, buttermax, off)"
+        required: false
+        default: auto
+        type: choice
+        options: [auto, buttermax, off]
+      site_code:
+        description: "also write the site/ codebase (Phase 4/5) and its L4 report"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  decode:
+    name: Decode on the runner
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install the browser
+        run: pnpm --filter @dea/core exec playwright install --with-deps ${{ inputs.browser == 'chrome' && 'chrome' || inputs.browser }}
+      - name: dea extract (this is the run you will read)
+        id: extract
+        env:
+          URL: ${{ inputs.url }}
+          QUICK: ${{ inputs.quick }}
+          BROWSER: ${{ inputs.browser }}
+          ENGINE: ${{ inputs.engine }}
+          SITE_CODE: ${{ inputs.site_code }}
+        run: |
+          set +e
+          args=(extract "$URL" --browser "$BROWSER" --engine "$ENGINE" --home .dea-phone --json)
+          if [ "$QUICK" = "true" ]; then args+=(--quick); fi
+          if [ "$SITE_CODE" = "true" ]; then args+=(--site-code); fi
+          pnpm -s dea "${args[@]}" > extract.json 2> extract.log
+          code=$?
+          cat extract.log | tail -40
+          cat extract.json
+          # the run id is what every later command needs; the JSON is the extract's own
+          id=$(node -e "const j=require('./extract.json');process.stdout.write(j.runId||'')" 2>/dev/null || true)
+          echo "run_id=$id" >> "$GITHUB_OUTPUT"
+          echo "exit=$code" >> "$GITHUB_OUTPUT"
+          exit "$code"
+      - name: L4 over the codebase the run wrote
+        if: ${{ inputs.site_code }}
+        env:
+          RUN_ID: ${{ steps.extract.outputs.run_id }}
+        run: |
+          set +e
+          pnpm -s dea verify "$RUN_ID" --tools 2>&1 | tee l4.log
+          echo "l4_exit=$?" >> "$GITHUB_OUTPUT"
+          # a report that fails L4 is a result to read, not a reason to throw the run away
+          exit 0
+      - name: Write the summary you read on the phone
+        if: always()
+        env:
+          RUN_ID: ${{ steps.extract.outputs.run_id }}
+          DECODE_EXIT: ${{ steps.extract.outputs.exit }}
+        run: |
+          pnpm -s dea report "$RUN_ID" > report.md 2>/dev/null || true
+          {
+            echo "## DEA run $RUN_ID"
+            echo
+            echo "| what | where |"
+            echo "| --- | --- |"
+            echo "| the site | ${{ inputs.url }} |"
+            echo "| quick run | ${{ inputs.quick }} |"
+            echo "| the decoders' exit code | ${DECODE_EXIT:-?} (0 = every stage finished) |"
+            echo "| the run (artifact) | dea-run-$RUN_ID — download it below, unzip, then: dea import <folder> |"
+            echo "| the score line | dea report $RUN_ID |"
+            echo "| the codebase | site/ inside the artifact, with report/l4.md |"
+            echo
+            if [ -f report.md ]; then sed -n '1,30p' report.md; fi
+            if [ -f l4.log ]; then echo '```'; sed -n '1,24p' l4.log; echo '```'; fi
+            echo
+            echo "Read it on the phone: gh run download $GITHUB_RUN_ID -n dea-run-$RUN_ID, unzip it, then dea import <folder>."
+            echo "Then: dea report $RUN_ID (the evidence), dea generate $RUN_ID (write the codebase again, with no capture),"
+            echo "and dea verify $RUN_ID --tools (the L4 checks). Nothing on the phone has to render anything."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the run (evidence, kit and site/, one folder)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dea-run-${{ steps.extract.outputs.run_id || 'unknown' }}
+          path: |
+            .dea-phone/runs/**
+            extract.json
+            extract.log
+            l4.log
+          if-no-files-found: warn
+          retention-days: 14

@@ -187,6 +187,8 @@ export {
 } from './evidence/ledger.ts';
 export {
   deaHome,
+  type ImportResult,
+  importRun,
   isRunId,
   listRuns,
   newRunId,
@@ -226,6 +228,49 @@ export {
   type TeardownHint,
   type TechniqueSignal,
 } from './extract/architecture.ts';
+export {
+  checkL4,
+  L4_MAX_LINES,
+  L4_SCHEMA,
+  type L4Finding,
+  type L4Options,
+  type L4Report,
+  type L4RuleId,
+  type L4RuleResult,
+  type L4ToolResult,
+  l4Line,
+  renderL4Md,
+  tokenNumbers,
+  tokensFromCss,
+} from './extract/codegen/l4.ts';
+export { findBin, runL4Tools } from './extract/codegen/l4tools.ts';
+export {
+  type CodegenInputs,
+  engineFingerprint,
+  type HeroEvidence,
+  type RegenOptions,
+  type RegenResult,
+  type RegenStage,
+  readCodegenInputs,
+  readTree,
+  regenerate,
+  resolveIn,
+  siteFingerprint,
+  verifySiteFolder,
+  writeCodegenInputs,
+} from './extract/codegen/regen.ts';
+export {
+  CODEGEN_VERSIONS,
+  type CodegenStage,
+  codegenKey,
+  hashFiles,
+  hashJson,
+  hashTree,
+  runCodegenStage,
+  type StageOutput,
+  type StageRun,
+  stableJson,
+} from './extract/codegen/stages.ts';
 export {
   checkFrames,
   type FrameCheckOptions,
