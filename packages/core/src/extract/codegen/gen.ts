@@ -323,8 +323,18 @@ export function genR3f(plan: SitePlan): Record<string, string> {
 // @numbers: glue — the bus’s constants (0.5 as the pointer’s centre, 1000 ms per second, the 0.8/0.1 bar a box is matched at) are DEA’s wiring, not the site’s numbers.
 // @size: glue — the one input bus every DEA kit ships byte for byte (scripts/build-kit-bus.mjs checks it), so it is one file by design.
 ${BUS_SOURCE}`;
-  // the module the kit generated already lives at `shaders/<Name>.js`: keep its own path, do not nest it under `shaders/` again
-  for (const p of plan.gl.passes) files[p.file] = p.code;
+  // the module the kit generated already lives at `shaders/<Name>.js`: keep its own path, do not nest it under `shaders/` again.
+  // It is copied byte for byte, but the copy is a module of the *site's* codebase, so it carries the two declarations every
+  // generated module carries: the evidence it was read from, and where its numbers come from. Without them the site's own GLSL
+  // (a shader is all literals) failed L4's provenance and numbers rules on the first real site it was measured against, while
+  // the module itself was honest — the kit's shader module is not L4-scored, the site's is.
+  for (const p of plan.gl.passes) {
+    const head = [
+      `// @evidence src: \`${p.file}\` is the site’s own GLSL for \`${p.name}\`, the shader program the page compiled; the kit’s shader module carries that reading and this file is that module, unchanged.`,
+      '// @numbers: src — a shader is its literals: they are the site’s own GLSL constants, carried unchanged from the shader source, not values DEA chose.',
+    ].join('\n');
+    files[p.file] = `${head}\n${p.code}`;
+  }
   const names = plan.gl.passes.map((p) => ({ ...p, component: passComponentName(p.file) }));
   for (const p of names) {
     files[`gl/passes/${p.component}.tsx`] = `'use client';
