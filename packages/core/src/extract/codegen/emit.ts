@@ -114,11 +114,33 @@ export function singletonLayerModule(layer: SingletonLayer): string {
   L.push(
     `// Net: ${layer.order.length} singleton${layer.order.length === 1 ? '' : 's'}${layer.order.length ? ` (${layer.order.join(', ')})` : ''}, ${layer.boot.length} init statement${layer.boot.length === 1 ? '' : 's'}.`,
   );
+  const libs = [
+    ...new Map(
+      [...layer.accepted.values()]
+        .flatMap((e) => [e.classDecl, ...e.decls])
+        .filter((d) => d.library)
+        .map((d) => [d.name, d.library as string]),
+    ),
+  ];
+  if (libs.length)
+    L.push(
+      `// Library declarations carried from the bundle’s own bytes: ${libs.map(([n, l]) => `${n} (${l})`).join(', ')} — the site shipped them, and the teardown’s spans mark where they came from.`,
+    );
   for (const g of layer.glue) L.push(`// @evidence glue: ${g.member} ← ${g.from} — the bundle’s own \`${g.code}\` (byte ${g.at}) is not run`);
   L.push("import * as THREE from 'three';");
-  const declared = new Set([...layer.order.map((n) => layer.accepted.get(n)?.singleton.name ?? n), ...layer.classes]);
+  const declared = new Set([...layer.order.map((n) => layer.accepted.get(n)?.singleton.name ?? n), ...layer.classes, ...layer.probes.keys()]);
   const threeNames = [...layer.three].filter((n) => !declared.has(n)).sort();
   if (threeNames.length) L.push(`const { ${threeNames.join(', ')} } = THREE; // @evidence decoded: three.js exports, imported at the kit’s own revision`);
+  // three.js's example modules: imported from three's own subpath at the kit's revision, never taken out of the core namespace
+  for (const [name, from] of [...layer.examples].sort((a, b) => a[0].localeCompare(b[0])))
+    L.push(`import { ${name} } from '${from}'; // @evidence glue: three.js's own example module, at the kit's revision`);
+  // the names the site's own code tests for and neither the bundle nor the browser has: `undefined`, with the test quoted
+  if (layer.probes.size) {
+    L.push('// @evidence glue: the names the site’s own code tests for before using them (`typeof setImmediate`, `window.jQuery`).');
+    L.push('// Neither the bundle nor the browser has them, so the layer binds `undefined` — the value an absent global has — and the');
+    L.push('// branch that would have used one throws the way it would on the site.');
+    for (const [name, evidence] of layer.probes) L.push(`const ${name} = undefined; // ${evidence}`);
+  }
   // the measured page singletons the layer's own code reads by name: bound by `init()` from the kit's host, so the site's own
   // class reads the pointer, the scroll and the viewport the bus measured (the same objects the hero modules read)
   const busNames = [...layer.bus].filter((n) => !declared.has(n)).sort();
@@ -255,6 +277,8 @@ export function heroPlanMd(plan: HeroPlan): string {
     if (m.adapters.length) L.push(`  - bus: ${m.adapters.map((a) => `\`${a.name}\` ← ${a.from}`).join('; ')}`);
     if (m.singletons.length)
       L.push(`  - layer: ${m.singletons.map((s) => `\`${s}\``).join(', ')} (the app's own instances, from \`public/rebuild/hero/singletons.js\`)`);
+    if (m.probes.length)
+      L.push(`  - bound to \`undefined\` (the site tests for them first): ${m.probes.map((p) => `\`${p.name}\` (\`${p.evidence}\`)`).join(', ')}`);
   }
   L.push('');
   if (plan.layer) {
@@ -277,6 +301,21 @@ export function heroPlanMd(plan: HeroPlan): string {
       L.push('Glued from the kit, in place of the bundle’s own value:');
       L.push('');
       for (const g of plan.layer.glue) L.push(`- \`${g.member}\` ← ${g.from} _the bundle’s own \`${g.code}\` at byte ${g.at} is not run_`);
+      L.push('');
+    }
+    if (plan.layer.libraries.length) {
+      L.push('Library declarations the layer carries from the bundle’s own bytes:');
+      L.push('');
+      for (const l of plan.layer.libraries)
+        L.push(
+          `- \`${l.name}\` — inside the teardown’s \`${l.library}\` span: the site shipped this code, so it is carried like any other decoded declaration, at the version the site shipped. _three.js is the exception: its names are imported at the kit’s revision, never copied._`,
+        );
+      L.push('');
+    }
+    if (plan.layer.probes.length) {
+      L.push('Names the site’s own code tests for before using them — absent from the bundle and from the browser, so bound to `undefined`:');
+      L.push('');
+      for (const p of plan.layer.probes) L.push(`- \`${p.name}\` — the site’s own test: \`${p.evidence}\``);
       L.push('');
     }
     if (plan.layer.boot.length) {

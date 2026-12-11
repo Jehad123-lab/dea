@@ -17,7 +17,17 @@ import { generate } from '@babel/generator';
 import { parse } from '@babel/parser';
 import { classMembers, declaredNames, freeNames } from './scope.ts';
 import type { SingletonDecl, SingletonLayer } from './singletons.ts';
-import { BUS_ADAPTERS, type BundleIndex, classNodeOf, type DecodedBundle, declCodeOf, declNodeOf, resolveName, shadersOfOwner } from './symbols.ts';
+import {
+  BUS_ADAPTERS,
+  type BundleIndex,
+  classNodeOf,
+  type DecodedBundle,
+  declCodeOf,
+  declNodeOf,
+  probeEvidence,
+  resolveName,
+  shadersOfOwner,
+} from './symbols.ts';
 import type { DecodedDecl, HeroGap, HeroModule } from './types.ts';
 
 export interface TranslateLimits {
@@ -83,12 +93,18 @@ function adapterReads(node: any, names: Set<string>): Set<string> {
   return out;
 }
 
+/** the evidence tag a decoded declaration carries: its file, its byte range, and the library span it came from */
+function declTag(decl: DecodedDecl): string {
+  const where = decl.library ? ` inside the teardown’s '${decl.library}' span — the site shipped this code` : '';
+  return `${decl.file} ${decl.kind} ${decl.name} [${decl.start}-${decl.end}]${where}`;
+}
+
 /** a class's members, re-printed from its decoded AST with a comment above every one of them */
 export function classCodeWithTags(decl: DecodedDecl): string {
   const ast = parse(decl.code, { sourceType: 'module', allowReturnOutsideFunction: true, errorRecovery: true });
   const cls = ast.program.body.find((s: any) => s.type === 'ClassDeclaration' && s.id?.name === decl.name) as any;
-  if (!cls) return `${tag(`decoded: ${decl.file} class ${decl.name} [${decl.start}-${decl.end}]`)}\n${decl.code}`;
-  const lines: string[] = [tag(`decoded: ${decl.file} class ${decl.name} [${decl.start}-${decl.end}] of the bundle`)];
+  if (!cls) return `${tag(`decoded: ${declTag(decl)}`)}\n${decl.code}`;
+  const lines: string[] = [tag(`decoded: ${declTag(decl)} of the bundle`)];
   const head = generate({ ...cls, body: { ...cls.body, body: [] } }).code.replace(/\{\s*\}$/, '{');
   lines.push(head);
   for (const member of cls.body.body) {
@@ -110,7 +126,7 @@ export function classCodeWithTags(decl: DecodedDecl): string {
 /** a declaration the module carries, as the module writes it: a class with a tag above every member, a statement as it is */
 export function decodedCodeWithTags(decl: DecodedDecl): string {
   if (decl.kind === 'class') return classCodeWithTags(decl);
-  const head = tag(`decoded: ${decl.file} ${decl.kind} ${decl.name} [${decl.start}-${decl.end}]`);
+  const head = tag(`decoded: ${declTag(decl)}`);
   return `${head}\n${declCodeOf(decl)}`;
 }
 
@@ -218,6 +234,7 @@ export function translateOwner(input: TranslateInput): TranslateResult {
     body.push('  decoded: [],');
     body.push('  adapters: [],');
     body.push(`  singletons: ${JSON.stringify([shared.name])},`);
+    body.push('  probes: [],');
     body.push('};');
     body.push('');
     body.push('/** The pass. The instance is the app’s own; its update runs with the frame’s own dt, from the bus. */');
@@ -247,6 +264,7 @@ export function translateOwner(input: TranslateInput): TranslateResult {
         decoded: [],
         adapters: [],
         singletons: [shared.name],
+        probes: [],
         lines: code.split('\n').length,
         shaders,
       },
@@ -273,6 +291,8 @@ export function translateOwner(input: TranslateInput): TranslateResult {
 
   // the class's free names, then the free names of every decoded declaration the module carries, depth-limited
   const unresolved: string[] = [];
+  const probes = new Map<string, string>();
+  const exampleUsed = new Map<string, string>();
   const carried: DecodedDecl[] = [];
   const seen = new Set<string>([owner]);
   const queue: Array<{ name: string; node: any; decl?: DecodedDecl }> = [{ name: owner, node: classNode, decl }];
@@ -288,6 +308,9 @@ export function translateOwner(input: TranslateInput): TranslateResult {
         case 'global':
         case 'adapter':
         case 'three':
+          break;
+        case 'three-example':
+          exampleUsed.set(res.name, res.from);
           break;
         case 'singleton': {
           // the app's own instance: one import, never a copy of its class
@@ -309,7 +332,12 @@ export function translateOwner(input: TranslateInput): TranslateResult {
           break;
         }
         default:
-          if (!unsupported.includes(name)) unresolved.push(name);
+          // a name nothing declares, which the site's own code tests for first: bound to `undefined` with that test as evidence
+          if (!probes.has(name)) {
+            const evidence = probeEvidence(item.node, name);
+            if (evidence) probes.set(name, evidence);
+          }
+          if (!probes.has(name) && !unsupported.includes(name) && !unresolved.includes(name)) unresolved.push(name);
       }
     }
     if (carried.length > maxDecls) break;
@@ -410,7 +438,7 @@ export function translateOwner(input: TranslateInput): TranslateResult {
   ordered.push(decl);
 
   // the layer's own classes and names are not three.js's and not this module's to declare
-  const declaredHere = new Set<string>([...ordered.map((d) => d.name), ...used]);
+  const declaredHere = new Set<string>([...ordered.map((d) => d.name), ...used, ...probes.keys()]);
 
   // three.js names in the closure become imports, never copies of the bundled library
   const threeUsed = new Set<string>();
@@ -438,9 +466,18 @@ export function translateOwner(input: TranslateInput): TranslateResult {
   body.push(tag(`decoded: ${decl.file} class ${owner} [${decl.start}-${decl.end}] of the bundle (re-printed from the decoded AST, not re-written)`));
   for (const d of ordered) if (d.name !== owner) body.push(tag(`decoded: ${d.file} ${d.kind} ${d.name} [${d.start}-${d.end}]`));
   for (const a of adapters) body.push(tag(`glue: ${a.name} ← ${a.from}`));
+  for (const [name, from] of exampleUsed) body.push(tag(`glue: ${name} ← ${from} (three.js's own example module)`));
+  for (const [name, evidence] of probes)
+    body.push(
+      tag(`glue: ${name} ← undefined — the site’s own code tests for it first (\`${evidence}\`), and a name the browser does not have is \`undefined\``),
+    );
   if (used.length) body.push(tag(`glue: ${used.join(', ')} ← the app's own singleton layer (rebuild/hero/singletons.js), one instance for the kit`));
   body.push(tag('glue: the module is created and updated by rebuild/rebuild.js; a throw leaves the pass on the recorded tape'));
   body.push(`import * as THREE from 'three';`);
+  for (const [name, from] of exampleUsed)
+    body.push(
+      `import { ${name} } from '${from}'; ${tag(`glue: ${name} ← three.js's own example module, at the kit's revision (the bundle left the name behind)`)}`,
+    );
   if (used.length) body.push(`import { ${used.join(', ')} } from './singletons.js';`);
   body.push('');
   body.push('export const meta = {');
@@ -454,6 +491,8 @@ export function translateOwner(input: TranslateInput): TranslateResult {
   body.push(`  decoded: ${JSON.stringify([decl.name, ...ordered.filter((d) => d.name !== decl.name).map((d) => d.name)])},`);
   body.push(`  adapters: ${JSON.stringify(adapters)},`);
   body.push(`  singletons: ${JSON.stringify(used)},`);
+  body.push(`  examples: ${JSON.stringify(Object.fromEntries(exampleUsed))},`);
+  body.push(`  probes: ${JSON.stringify([...probes].map(([name, evidence]) => ({ name, evidence })))},`);
   body.push('};');
   body.push('');
   body.push('/**');
@@ -472,6 +511,11 @@ export function translateOwner(input: TranslateInput): TranslateResult {
     body.push(ind(decodedCodeWithTags(d)));
   }
   body.push('');
+  if (probes.size) {
+    body.push('  // @evidence glue: the names the site’s own code tests for before using them — absent from the bundle and the browser');
+    for (const [name, evidence] of probes) body.push(`  const ${name} = undefined; // ${evidence}`);
+    body.push('');
+  }
   if (ctorParams > 0) {
     // the class's constructor takes arguments the kit has no evidence for: refuse rather than call it with invented ones
     return {
@@ -530,6 +574,7 @@ export function translateOwner(input: TranslateInput): TranslateResult {
       decoded: [decl.name, ...ordered.filter((d) => d.name !== decl.name).map((d) => d.name)],
       adapters,
       singletons: used,
+      probes: [...probes].map(([name, evidence]) => ({ name, evidence })),
       lines,
       shaders,
     },

@@ -55,6 +55,11 @@ export interface HeroModule {
   adapters: Array<{ name: string; from: string }>;
   /** the app's own singletons the module imports from the layer (Phase D) */
   singletons: string[];
+  /**
+   * the names the site's own code tests for and the bundle never declares (`typeof setImmediate`, `window.jQuery`), bound to
+   * `undefined` — the value an absent global has — with the site's own test as the evidence (Round 91)
+   */
+  probes: Array<{ name: string; evidence: string }>;
   /** the module's own lines of code (the class's own statements, not the header) */
   lines: number;
   /** the decoded GLSL files the pass's program runs (empty when the fingerprint matched none) */
@@ -114,6 +119,10 @@ export interface HeroLayerSummary {
   boot: Array<{ code: string; at: number; target: string }>;
   bootSkipped: Array<{ code: string; at: number; reason: string }>;
   glue: Array<{ member: string; code: string; at: number; from: string }>;
+  /** the presence-tested names the layer binds to `undefined`, with the site's own test as the evidence (Round 91) */
+  probes: Array<{ name: string; evidence: string }>;
+  /** the library declarations the layer carries from the bundle's own bytes (`SplitType` ← `splittype`), Round 91 */
+  libraries: Array<{ name: string; library: string }>;
   /** the emitted module's own line count, as a reader sees it when they open the file */
   lines: number;
   /** one line for extract.md and the console */
@@ -134,6 +143,12 @@ export interface DecodedDecl {
   kind: 'class' | 'function' | 'const' | 'let' | 'var';
   /** the class's own methods, when the declaration is a class */
   methods?: string[];
+  /**
+   * the library span the declaration sits in, when it is another library's code the bundle carries (`splittype`, `vimeo`, …).
+   * Round 91: such a declaration is carried from the bundle's own bytes like any other, and this field is how every tag, every
+   * report and every test says which library it came from instead of quietly calling it the site's own.
+   */
+  library?: string;
 }
 
 /** What a name resolved to. */
@@ -142,6 +157,8 @@ export type Resolution =
   | { kind: 'uniform'; name: string } // a uniform the class's own shaders declare
   | { kind: 'decoded'; decl: DecodedDecl }
   | { kind: 'three'; name: string }
+  /** a three.js example module (`SVGLoader`), imported from its own subpath at the kit's revision (Round 91) */
+  | { kind: 'three-example'; name: string; from: string }
   | { kind: 'global'; name: string }
   | { kind: 'adapter'; name: string; from: string } // a page singleton the kit's bus supplies
   | { kind: 'singleton'; name: string } // the app's own singleton, carried by the layer (Phase D)
