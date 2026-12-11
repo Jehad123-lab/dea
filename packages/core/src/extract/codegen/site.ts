@@ -10,7 +10,6 @@
 // This file is analysis: it reads the evidence and returns a plan. `gen.ts` writes the plan as files (gen-next and gen-r3f). No
 // line here changes behaviour: a name is a name, a boundary is a boundary, and a rule is the site's own bytes.
 
-import { transform } from 'lightningcss';
 import type { DomNode, DomOutline } from '../../design/dom.ts';
 import { selectorOf } from '../../design/dom.ts';
 import type { RouteContent, RouteDoc } from '../../design/routes.ts';
@@ -368,12 +367,31 @@ export function selectorsReadBy(code: string | null): string[] {
 }
 
 /**
+ * lightningcss is loaded when the stage runs, not when the CLI starts: a CLI whose install has no build of lightningcss for
+ * this platform still answers `dea --version`, and this stage then keeps every sheet as captured and says so.
+ */
+type LightningTransform = typeof import('lightningcss').transform;
+let lightning: { transform: LightningTransform } | null | undefined;
+
+async function loadLightningcss(): Promise<{ transform: LightningTransform } | null> {
+  if (lightning !== undefined) return lightning;
+  try {
+    const m = await import('lightningcss');
+    lightning = typeof m.transform === 'function' ? { transform: m.transform } : null;
+  } catch {
+    lightning = null;
+  }
+  return lightning;
+}
+
+/**
  * Re-emit the captured stylesheets with lightningcss. The output is the site's own rules — lightningcss parses and prints them,
  * lowering what a browser would have lowered and keeping every declaration; it does not add, drop or rename one silently. A
  * sheet it cannot parse is written exactly as captured, with the error in the plan, because a rebuild with the site's own bytes
  * is better than one with DEA's guess at them.
  */
-export function reemitStyles(sheets: SiteSheet[]): { sheets: SheetResult[]; files: Record<string, string> } {
+export async function reemitStyles(sheets: SiteSheet[]): Promise<{ sheets: SheetResult[]; files: Record<string, string> }> {
+  const lc = await loadLightningcss();
   const out: SheetResult[] = [];
   const files: Record<string, string> = {};
   const seen = new Map<string, number>();
@@ -399,7 +417,8 @@ export function reemitStyles(sheets: SiteSheet[]): { sheets: SheetResult[]; file
     let warnings: string[] = [];
     let error: string | null = null;
     try {
-      const r = transform({
+      if (!lc) throw new Error('lightningcss is not installed in this build, so the sheet is kept as captured');
+      const r = lc.transform({
         filename: base,
         code: Buffer.from(sh.text),
         minify: false,
@@ -654,7 +673,7 @@ export function wiringPlan(components: ComponentNode[], layerModule: string | nu
 
 /** The whole Phase 4 analysis, from the evidence the design run and the teardown left. */
 export async function buildSitePlan(input: SiteInput): Promise<SitePlan> {
-  const { sheets, files: styleFiles } = reemitStyles(input.sheets);
+  const { sheets, files: styleFiles } = await reemitStyles(input.sheets);
   const components = groupComponents(input.dom);
   const route = routePlan(input.routes);
   const font = await fontPlan({ fonts: input.fonts, swapFont: input.swapFont ?? null });

@@ -189,8 +189,8 @@ describe('Round 92: routes', () => {
 describe('Round 92: stylesheets', () => {
   const sheet = (text: string, url = 'https://example.test/app.css') => ({ url, inline: false, text });
 
-  it('re-emits the site’s rules with lightningcss and keeps every declaration', () => {
-    const { sheets, files } = reemitStyles([
+  it('re-emits the site’s rules with lightningcss and keeps every declaration', async () => {
+    const { sheets, files } = await reemitStyles([
       sheet('.hero{display:grid;grid-template-columns:repeat(2,1fr)}@media (min-width:768px){.hero{gap:24px}}:root{--ink:#111}'),
     ]);
     expect(sheets).toHaveLength(1);
@@ -205,9 +205,9 @@ describe('Round 92: stylesheets', () => {
     expect(files['styles/site.css']).toContain('@import "./sheets/000-app.css";');
   });
 
-  it('keeps a sheet lightningcss cannot parse byte for byte, and says so', () => {
+  it('keeps a sheet lightningcss cannot parse byte for byte, and says so', async () => {
     const broken = '.a{color:red;';
-    const { sheets, files } = reemitStyles([sheet(broken, 'https://example.test/broken.css')]);
+    const { sheets, files } = await reemitStyles([sheet(broken, 'https://example.test/broken.css')]);
     // lightningcss recovers from many broken sheets; when it cannot, the bytes are kept and the error is recorded
     if (sheets[0].reemitted) {
       expect(sheets[0].warnings.length).toBeGreaterThanOrEqual(0);
@@ -218,8 +218,8 @@ describe('Round 92: stylesheets', () => {
     expect(files['styles/sheets/000-broken.css']).toContain('@evidence measured:');
   });
 
-  it('numbers sheets that share a file name, so two `app.css` do not overwrite each other', () => {
-    const { sheets, files } = reemitStyles([
+  it('numbers sheets that share a file name, so two `app.css` do not overwrite each other', async () => {
+    const { sheets, files } = await reemitStyles([
       { url: 'https://a.test/app.css', inline: false, text: '.a{color:red}' },
       { url: 'https://b.test/app.css', inline: false, text: '.b{color:blue}' },
     ]);
