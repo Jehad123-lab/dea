@@ -1,0 +1,740 @@
+// Phase 4 (Round 92): the site's DOM, CSS, routes, content and fonts, as a plan a generator can write.
+//
+// v5 chapter 3.5 and phase 4 ask for four things, and each is read from the site's own evidence:
+//   1. the stylesheet *text* (not computed styles), parsed end re-emitted with lightningcss, so the rebuild's rules are the
+//      site's rules;
+//   2. the DOM grouped into components by structure — names and boundaries are `org:` choices, the structure is measured;
+//   3. the site's routes, and the content each rendered, into `content/`;
+//   4. each font's licence read from its own bits with fontTools, with a metric-matched free swap for one that may not travel.
+//
+// This file is analysis: it reads the evidence and returns a plan. `gen.ts` writes the plan as files (gen-next and gen-r3f). No
+// line here changes behaviour: a name is a name, a boundary is a boundary, and a rule is the site's own bytes.
+
+import { transform } from 'lightningcss';
+import type { DomNode, DomOutline } from '../../design/dom.ts';
+import { selectorOf } from '../../design/dom.ts';
+import type { RouteContent, RouteDoc } from '../../design/routes.ts';
+import type { HeroManifest } from './emit.ts';
+import {
+  type FontFile,
+  type FontMetrics,
+  fontFormat,
+  type LicenceReading,
+  type MetricMatch,
+  metricMatch,
+  readFontMetrics,
+  readLicence,
+  swapFaceCss,
+} from './fonts.ts';
+
+export interface SiteSheet {
+  url: string;
+  inline: boolean;
+  text: string;
+}
+
+export interface SiteHero {
+  /** `rebuild/hero.json`, when the run wrote one: which pass is a module, and which stayed on the tape */
+  manifest: HeroManifest | null;
+  /** the app's own singleton layer (`rebuild/hero/singletons.js`), whose DOM reads the rebuild must satisfy */
+  layerModule: string | null;
+}
+
+export interface SiteInput {
+  site: string;
+  sheets: SiteSheet[];
+  dom: DomOutline | null;
+  routes: RouteDoc | null;
+  /** the site's font files, as the run kept them */
+  fonts: FontFile[];
+  hero?: SiteHero | null;
+  /** a free font file the user supplied to stand in for a restricted one (`--swap-font`) */
+  swapFont?: FontFile | null;
+  /** the kit's own shader modules (file → code), for the R3F stage: the site's GLSL is what it draws with */
+  shaderModules?: Array<{ file: string; name: string; fullscreen: boolean; points: boolean; code: string }>;
+  target: 'next' | 'react' | 'vanilla' | 'framer';
+}
+
+/** One captured stylesheet, after lightningcss. A sheet it cannot parse is kept byte for byte and says so. */
+export interface SheetResult {
+  url: string;
+  inline: boolean;
+  bytes: number;
+  outBytes: number;
+  /** the file it was written as, under `styles/sheets/` */
+  file: string;
+  reemitted: boolean;
+  warnings: string[];
+  error: string | null;
+}
+
+export interface ComponentItem {
+  texts: string[];
+  links: Array<{ href: string; text: string }>;
+  images: Array<{ src: string; alt: string }>;
+}
+
+/** One component the DOM groups into: a measured element, its content, its repeated items and its own child components. */
+export interface ComponentNode {
+  name: string;
+  /** the name of the component this one sits inside, when it is a child component */
+  parent: string | null;
+  tag: string;
+  id: string;
+  classes: string[];
+  role: string;
+  label: string;
+  /** the selector the report names it by (`section#home-goal.hero`) */
+  selector: string;
+  rect: [number, number, number, number];
+  /** the outline index it was read from, so every written line can point at it */
+  index: number;
+  text: string;
+  headings: Array<{ level: number; text: string }>;
+  paragraphs: string[];
+  links: Array<{ href: string; text: string }>;
+  images: Array<{ src: string; alt: string }>;
+  /** repeated sibling structures inside this component (cards, list items), grouped into one list component */
+  list: { name: string; tag: string; signature: string; items: ComponentItem[] } | null;
+  children: ComponentNode[];
+}
+
+export interface SiteRoute {
+  path: string;
+  /** `app/works/page.tsx`, relative to the site folder */
+  file: string;
+  /** `content/works.json`, relative to the site folder */
+  contentFile: string;
+  name: string;
+  captured: boolean;
+  title: string;
+  /** the source the route was found by (link, framework, home) */
+  source: string;
+  textChars: number;
+  error: string | null;
+}
+
+export interface SiteFontRow {
+  family: string;
+  weight: string;
+  style: string;
+  /** `public/fonts/x.woff2` */
+  file: string;
+  metrics: FontMetrics;
+  licence: LicenceReading;
+  verdict: 'installable' | 'restricted' | 'unknown';
+  /** the free font that stands in, with the measured match, when the site's own font may not be shipped */
+  swap: { family: string; file: string; license: string; match: MetricMatch } | null;
+  /** the `@font-face` rule the rebuild gets */
+  css: string;
+}
+
+export interface SiteWiring {
+  /** the selector the site's own code reads (`#home-goal`) */
+  selector: string;
+  /** the component the rebuild gives that selector, or null when the page has no such element */
+  component: string | null;
+  /** the code that reads it, in words */
+  readBy: string;
+  matched: boolean;
+}
+
+export interface SitePlan {
+  site: string;
+  target: SiteInput['target'];
+  styles: SheetResult[];
+  components: ComponentNode[];
+  routes: SiteRoute[];
+  fonts: SiteFontRow[];
+  wiring: SiteWiring[];
+  dom: { elements: number; sections: number; links: number; images: number; components: number; truncated: boolean } | null;
+  routeList: { measured: number; written: number; captured: number; limits: string[] } | null;
+  gaps: string[];
+  /** the WebGL stage the R3F generator writes: the kit's shader modules (the site's GLSL), and the DOM quads the measured sections give it */
+  gl: {
+    passes: Array<{ file: string; name: string; fullscreen: boolean; points: boolean; code: string }>;
+    quads: Array<{ selector: string; rect: [number, number, number, number] }>;
+  };
+  /** everything this stage writes that is not a generator's own code: styles, content, fonts, provenance, gaps */
+  files: Record<string, string>;
+  line: string;
+}
+
+const LANDMARKS = new Set(['header', 'nav', 'main', 'footer', 'section', 'article', 'aside']);
+const HEADINGS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+const SKIP_TAGS = new Set(['script', 'style', 'br', 'template', 'noscript', 'link', 'meta']);
+
+const pascal = (s: string): string => {
+  const words = s
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  const out = words
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join('')
+    .replace(/[^\p{L}\p{N}]/gu, '');
+  if (!out) return 'Block';
+  return /^\d/.test(out) ? `N${out}` : out;
+};
+
+const slug = (path: string): string =>
+  path === '/'
+    ? 'home'
+    : path
+        .replace(/^\/+/, '')
+        .replace(/\/+/g, '-')
+        .replace(/[^\w.-]+/g, '-')
+        .toLowerCase();
+
+/** Is this element the page's own landmark, or a wrapper that only carries an id/role (which still groups a component)? */
+function isLandmark(n: DomNode): boolean {
+  return LANDMARKS.has(n.tag) || Boolean((n.id || n.role) && ['div', 'form', 'ul', 'ol'].includes(n.tag));
+}
+
+/**
+ * Group the measured DOM into components.
+ *
+ * The boundary of a component is a landmark — `header`, `nav`, `main`, `footer`, `section`, `article`, `aside`, or a wrapper
+ * that carries an id or a role — and a child component is the next landmark inside it. That is the page's own structure; the
+ * name is the one piece DEA chooses (`org:`), from the element's id, else its aria-label, else its first heading, else its tag
+ * and position. Repeated siblings with one tag and one class signature (three cards, five rows) become one list component with
+ * their content as data, because that is what the page repeated, not five components DEA invented.
+ */
+export function groupComponents(dom: DomOutline | null, opts: { maxComponents?: number; maxItems?: number } = {}): ComponentNode[] {
+  if (!dom) return [];
+  const max = opts.maxComponents ?? 40;
+  const maxItems = opts.maxItems ?? 24;
+  const els = dom.elements;
+  const byIndex = new Map(els.map((e) => [e.i, e]));
+  const nameTaken = new Map<string, number>();
+  const latin = (s: string, fallback: string) => (s ? s : fallback);
+
+  const landmarks = els.filter(isLandmark).slice(0, max * 3);
+  const inside = new Set(landmarks.map((l) => l.i));
+  const nearestLandmark = (n: DomNode): DomNode | null => {
+    let p = n.p;
+    while (p >= 0) {
+      const el = byIndex.get(p);
+      if (!el) return null;
+      if (inside.has(el.i)) return el;
+      p = el.p;
+    }
+    return null;
+  };
+  const children = new Map<number, DomNode[]>();
+  for (const l of landmarks) {
+    const parent = nearestLandmark(l);
+    const key = parent ? parent.i : -1;
+    const arr = children.get(key) ?? [];
+    arr.push(l);
+    children.set(key, arr);
+  }
+
+  const descendants = (root: DomNode): DomNode[] => {
+    const out: DomNode[] = [];
+    const walk = (i: number, depth: number) => {
+      if (depth > 6) return;
+      for (const e of els) {
+        if (e.p !== i) continue;
+        // a nested landmark belongs to its own component, not to this one's content
+        if (inside.has(e.i) && e.i !== root.i) continue;
+        out.push(e);
+        walk(e.i, depth + 1);
+      }
+    };
+    walk(root.i, 0);
+    return out;
+  };
+
+  const signatureOf = (n: DomNode) => `${n.tag}.${[...n.cls].sort().join('.')}`;
+
+  const build = (n: DomNode, depth: number): ComponentNode => {
+    const seed = n.id || n.label || '';
+    const heads0 = descendants(n).filter((e) => HEADINGS.has(e.tag) && e.text);
+    const base = seed ? pascal(seed) : heads0[0]?.text ? pascal(heads0[0].text.split(/\s+/).slice(0, 4).join(' ')) : pascal(n.tag);
+    const count = (nameTaken.get(base) ?? 0) + 1;
+    nameTaken.set(base, count);
+    const name = count === 1 ? base : `${base}${count}`;
+    const insideEls = descendants(n);
+    // repeated sibling structure: the same tag and class signature, three or more times, directly inside this landmark. Read
+    // before the content, because an item's own text belongs to the list's data and not again to the section's copy.
+    const direct = els.filter((e) => e.p === n.i);
+    const buckets = new Map<string, DomNode[]>();
+    for (const e of direct) {
+      if (SKIP_TAGS.has(e.tag) || inside.has(e.i)) continue;
+      const k = signatureOf(e);
+      const arr = buckets.get(k) ?? [];
+      arr.push(e);
+      buckets.set(k, arr);
+    }
+    const repeated = [...buckets.entries()].filter(([, v]) => v.length >= 3).sort((a, b) => b[1].length - a[1].length)[0];
+    const inList = new Set<number>();
+    if (repeated) {
+      for (const item of repeated[1]) {
+        inList.add(item.i);
+        for (const e of descendants(item)) inList.add(e.i);
+      }
+    }
+    const contentEls = insideEls.filter((e) => !inList.has(e.i));
+    const heads = contentEls.filter((e) => HEADINGS.has(e.tag) && e.text);
+    const paragraphs = contentEls
+      .filter((e) => (e.tag === 'p' || e.tag === 'blockquote' || e.tag === 'figcaption') && e.text.length > 1)
+      .map((e) => e.text)
+      .slice(0, 12);
+    const links = contentEls
+      .filter((e) => e.tag === 'a' && e.href && e.text)
+      .map((e) => ({ href: e.href, text: e.text }))
+      .slice(0, 16);
+    const images = contentEls
+      .filter((e) => e.tag === 'img' && e.src)
+      .map((e) => ({ src: e.src, alt: e.alt }))
+      .slice(0, 12);
+    let list: ComponentNode['list'] = null;
+    if (repeated) {
+      const [signature, elsOf] = repeated;
+      const items: ComponentItem[] = elsOf.slice(0, maxItems).map((item) => {
+        const all = [item, ...descendants(item)];
+        return {
+          texts: all
+            .filter((e) => (e.tag === 'p' || e.tag === 'li' || HEADINGS.has(e.tag) || e.tag === 'span' || e.tag === 'figcaption') && e.text)
+            .map((e) => e.text)
+            .slice(0, 6),
+          links: all.filter((e) => e.tag === 'a' && e.href).map((e) => ({ href: e.href, text: e.text })),
+          images: all.filter((e) => e.tag === 'img' && e.src).map((e) => ({ src: e.src, alt: e.alt })),
+        };
+      });
+      const itemTag = elsOf[0].tag;
+      list = {
+        name: `${name}${pascal(itemTag === 'li' ? 'item' : itemTag)}s`,
+        tag: itemTag,
+        signature,
+        items,
+      };
+    }
+    const kids = depth < 4 ? (children.get(n.i) ?? []).map((c) => build(c, depth + 1)) : [];
+    for (const k of kids) k.parent = name;
+    return {
+      name,
+      parent: null,
+      tag: n.tag,
+      id: n.id,
+      classes: n.cls,
+      role: n.role,
+      label: n.label,
+      selector: selectorOf(n),
+      rect: n.rect,
+      index: n.i,
+      text: latin(n.text, ''),
+      headings: heads.map((h) => ({ level: Number(h.tag.slice(1)), text: h.text })),
+      paragraphs,
+      links,
+      images,
+      list,
+      children: kids,
+    };
+  };
+
+  const roots = (children.get(-1) ?? []).map((n) => build(n, 0));
+  // the page's landmarks can hang off `html`/`body` (kept, but not components): those roots are the page's own children
+  const flat: ComponentNode[] = [];
+  const flatten = (n: ComponentNode) => {
+    flat.push(n);
+    for (const c of n.children) flatten(c);
+  };
+  for (const r of roots) flatten(r);
+  return flat.slice(0, max);
+}
+
+/** The component whose measured rectangle/id holds a selector, for the wiring table. */
+export function componentForSelector(components: ComponentNode[], selector: string): ComponentNode | null {
+  const id = /^#([\w-]+)$/.exec(selector)?.[1];
+  const cls = /^\.([\w-]+)$/.exec(selector)?.[1];
+  for (const c of components) {
+    if (id && c.id === id) return c;
+    if (cls && c.classes.includes(cls)) return c;
+    if (selector.startsWith('[') && selector.slice(1, -1).split('=')[0] && c.role === selector.replace(/[[\]"'\s=]/g, '').replace('role', '')) return c;
+  }
+  return null;
+}
+
+/** The DOM selectors the site's own decoded code reads — the layer's `querySelector('#home-goal')` and `getElementById`. */
+export function selectorsReadBy(code: string | null): string[] {
+  if (!code) return [];
+  const out = new Set<string>();
+  for (const m of code.matchAll(/querySelector(?:All)?\(\s*['"`]([^'"`]+)['"`]/g)) out.add(m[1].trim());
+  for (const m of code.matchAll(/getElementById\(\s*['"`]([^'"`]+)['"`]/g)) out.add(`#${m[1].trim()}`);
+  return [...out].filter((s) => /^[#.[]/.test(s)).slice(0, 40);
+}
+
+/**
+ * Re-emit the captured stylesheets with lightningcss. The output is the site's own rules — lightningcss parses and prints them,
+ * lowering what a browser would have lowered and keeping every declaration; it does not add, drop or rename one silently. A
+ * sheet it cannot parse is written exactly as captured, with the error in the plan, because a rebuild with the site's own bytes
+ * is better than one with DEA's guess at them.
+ */
+export function reemitStyles(sheets: SiteSheet[]): { sheets: SheetResult[]; files: Record<string, string> } {
+  const out: SheetResult[] = [];
+  const files: Record<string, string> = {};
+  const seen = new Map<string, number>();
+  for (const [i, sh] of sheets.entries()) {
+    const base = sh.inline
+      ? 'inline'
+      : (() => {
+          try {
+            return new URL(sh.url).pathname.split('/').filter(Boolean).pop() ?? 'sheet';
+          } catch {
+            return 'sheet';
+          }
+        })();
+    const stem = `${String(i).padStart(3, '0')}-${(base || 'sheet')
+      .replace(/\.css$/i, '')
+      .replace(/[^\w.-]+/g, '_')
+      .slice(0, 48)}`;
+    const n = (seen.get(stem) ?? 0) + 1;
+    seen.set(stem, n);
+    const file = `styles/sheets/${n === 1 ? stem : `${stem}-${n}`}.css`;
+    let code = sh.text;
+    let reemitted = false;
+    let warnings: string[] = [];
+    let error: string | null = null;
+    try {
+      const r = transform({
+        filename: base,
+        code: Buffer.from(sh.text),
+        minify: false,
+        errorRecovery: true,
+        // no `targets`: the rebuild is read by a current browser, and lowering to an old one is a choice the site did not make
+      });
+      code = r.code.toString();
+      reemitted = true;
+      warnings = (r.warnings ?? []).map((w) => {
+        const loc = w.loc ? ` (line ${w.loc.line}:${w.loc.column})` : '';
+        return `${w.message}${loc}`;
+      });
+    } catch (e) {
+      error = String((e as Error)?.message ?? e)
+        .split('\n')[0]
+        .slice(0, 300);
+    }
+    files[file] =
+      `/* @evidence measured: ${sh.url} — ${sh.text.length} bytes captured from ${sh.inline ? 'an inline <style>' : 'the page’s own stylesheet'}${reemitted ? ', re-emitted with lightningcss' : ' (kept as captured: lightningcss could not parse it)'} */\n${code}\n`;
+    out.push({ url: sh.url, inline: sh.inline, bytes: sh.text.length, outBytes: code.length, file, reemitted, warnings, error });
+  }
+  const index = out.map((r) => `@import "./sheets/${r.file.split('/').pop()}";`).join('\n');
+  files['styles/site.css'] =
+    `/* @evidence measured: every stylesheet the page carried, in the order it declared them, re-emitted with lightningcss (MPL-2.0). A sheet lightningcss could not parse is kept byte for byte and named in report/site.md. */\n${index}\n`;
+  files['styles/index.json'] = `${JSON.stringify({ schema: 'dea.styles/1', sheets: out }, null, 2)}\n`;
+  return { sheets: out, files };
+}
+
+/** The site's routes as files: `app/<path>/page.tsx` and `content/<slug>.json`, with the content that was captured. */
+export function routePlan(routes: RouteDoc | null): { routes: SiteRoute[]; files: Record<string, string>; gaps: string[] } {
+  const out: SiteRoute[] = [];
+  const files: Record<string, string> = {};
+  const gaps: string[] = [];
+  if (!routes) return { routes: out, files, gaps };
+  const taken = new Set<string>();
+  for (const r of routes.routes) {
+    const path = r.path === '/' ? '/' : r.path;
+    const segs = path.split('/').filter(Boolean);
+    const bad = segs.find((s) => !/^[\w.~%+-]+$/.test(s));
+    if (bad) {
+      gaps.push(`route ${path} was not written: its segment "${bad}" is not a path a file can hold verbatim`);
+      continue;
+    }
+    const base = path === '/' ? 'home' : slug(path);
+    const contentFile = `content/${base}.json`;
+    if (taken.has(base)) {
+      gaps.push(`route ${path} was not written: its content file (${contentFile}) is taken by another route`);
+      continue;
+    }
+    taken.add(base);
+    const content: RouteContent | null = r.content;
+    files[contentFile] = `${JSON.stringify(
+      {
+        schema: 'dea.content/1',
+        path,
+        url: r.url,
+        source: r.source,
+        linkText: r.text,
+        captured: Boolean(content?.captured),
+        status: content?.status ?? 0,
+        title: content?.title ?? '',
+        description: content?.description ?? '',
+        lang: content?.lang ?? '',
+        headings: content?.headings ?? [],
+        paragraphs: content?.paragraphs ?? [],
+        images: content?.images ?? [],
+        links: content?.links ?? [],
+        framework: content?.framework ?? null,
+        ...(content?.error ? { error: content.error } : {}),
+      },
+      null,
+      2,
+    )}\n`;
+    const textChars = content ? content.paragraphs.reduce((n, p) => n + p.length, 0) : 0;
+    out.push({
+      path,
+      file: path === '/' ? 'app/page.tsx' : `app/${segs.join('/')}/page.tsx`,
+      contentFile,
+      name: path === '/' ? 'Home' : pascal(segs.join(' ')),
+      captured: Boolean(content?.captured),
+      title: content?.title ?? '',
+      source: r.source,
+      textChars,
+      error: content?.error ?? null,
+    });
+    if (!content) gaps.push(`route ${path} was found but not visited (route capture limit); its URL is written and its content is a gap`);
+    else if (!content.captured)
+      gaps.push(`route ${path} did not answer for its content read (${content.error ?? 'no answer'}); its page is written empty and the gap is named`);
+    else if (textChars === 0 && content.headings.length === 0)
+      gaps.push(`route ${path} answered, but the read found neither headings nor paragraphs in it (a canvas-only page, or a page behind a shell)`);
+  }
+  files['content/routes.json'] = `${JSON.stringify(
+    {
+      schema: 'dea.routes/1',
+      site: routes.url,
+      home: routes.home,
+      measured: routes.routes.length,
+      captured: routes.captured,
+      links: routes.links,
+      limits: routes.limits,
+      routes: out.map((r) => ({ path: r.path, file: r.file, content: r.contentFile, source: r.source, captured: r.captured })),
+    },
+    null,
+    2,
+  )}\n`;
+  return { routes: out, files, gaps };
+}
+
+/**
+ * The fonts: read each file's own bits, decide whether it may travel, and for one that may not, measure a free stand-in and
+ * emit the `@font-face` that keeps the site's own family name with the swap's metrics.
+ */
+export async function fontPlan(input: {
+  fonts: FontFile[];
+  swapFont?: FontFile | null;
+  metrics?: FontMetrics[] | null;
+}): Promise<{ fonts: SiteFontRow[]; files: Record<string, string>; gaps: string[] }> {
+  const gaps: string[] = [];
+  const all = input.swapFont ? [...input.fonts, input.swapFont] : input.fonts;
+  const metrics = input.metrics ?? (all.length ? await readFontMetrics(all) : []);
+  const byFile = new Map(metrics.map((m) => [m.file, m]));
+  const rows: SiteFontRow[] = [];
+  const css: string[] = [
+    '/* @evidence measured: the site’s @font-face rules and each font file’s own OS/2 + name tables, read with fontTools (MIT).',
+    '   A font whose own bits allow installation is served as itself; one that does not is served by a free font under the same',
+    '   family name, with the measured size-adjust/override so the text sets at the same width and the same line box. */',
+  ];
+  const swapMetrics = input.swapFont ? byFile.get(input.swapFont.file) : undefined;
+  for (const f of input.fonts) {
+    const m = byFile.get(f.file);
+    if (!m || m.error) {
+      const reason = m?.error ?? 'the font file was not among the run’s font files';
+      rows.push({
+        family: f.family,
+        weight: f.weight,
+        style: f.style,
+        file: f.file,
+        metrics: m ?? emptyMetrics(f),
+        licence: { verdict: 'unknown', reason },
+        verdict: 'unknown',
+        swap: null,
+        css: '',
+      });
+      gaps.push(`font ${f.family} ${f.weight} (${f.file}): its licence could not be read — ${reason}`);
+      continue;
+    }
+    const licence = readLicence({ fsType: m.fsType, licence: m.name.licence, licenceUrl: m.name.licenceUrl });
+    if (licence.verdict === 'installable') {
+      const rule = `/* @evidence measured: ${f.family} ${f.weight} ${f.style}, fsType ${m.fsType}, licence: "${m.name.licence.slice(0, 120) || 'none stated'}" */
+@font-face {
+  font-family: "${f.family}";
+  src: url("/${f.file.replace(/^public\//, '')}") format("${fontFormat(f.file)}");
+  font-weight: ${f.weight};
+  font-style: ${f.style};
+  font-display: swap;
+}`;
+      css.push(rule);
+      rows.push({ family: f.family, weight: f.weight, style: f.style, file: f.file, metrics: m, licence, verdict: 'installable', swap: null, css: rule });
+      continue;
+    }
+    // restricted: the file is not shipped, and a free one stands in under the same family name
+    const candidate = input.swapFont && swapMetrics && !swapMetrics.error ? { file: input.swapFont.file, m: swapMetrics, family: input.swapFont.family } : null;
+    if (!candidate) {
+      rows.push({
+        family: f.family,
+        weight: f.weight,
+        style: f.style,
+        file: f.file,
+        metrics: m,
+        licence,
+        verdict: licence.verdict === 'unknown' ? 'unknown' : 'restricted',
+        swap: null,
+        css: '',
+      });
+      gaps.push(
+        `font ${f.family} (${f.file}): ${licence.reason} — no free stand-in was measured, so the page keeps a fallback stack and its line breaks will differ (pass --swap-font <a free .ttf/.otf/.woff2>)`,
+      );
+      continue;
+    }
+    const match = metricMatch(m, candidate.m);
+    const rule = swapFaceCss({
+      family: f.family,
+      weight: f.weight,
+      style: f.style,
+      url: `/${candidate.file.replace(/^public\//, '')}`,
+      format: fontFormat(candidate.file),
+      match,
+      licence: candidate.m.name.licence ? candidate.m.name.licence.slice(0, 80) : candidate.m.name.fullName || 'free font',
+    });
+    css.push(rule);
+    rows.push({
+      family: f.family,
+      weight: f.weight,
+      style: f.style,
+      file: f.file,
+      metrics: m,
+      licence,
+      verdict: licence.verdict === 'unknown' ? 'unknown' : 'restricted',
+      swap: { family: candidate.family, file: candidate.file, license: candidate.m.name.licence.slice(0, 160), match },
+      css: rule,
+    });
+    if (Math.abs(match.widthDelta) > 0.005)
+      gaps.push(
+        `font ${f.family}: the free stand-in ${candidate.family} sets the sample ${(match.widthDelta * 100).toFixed(1)}% ${match.widthDelta > 0 ? 'wider' : 'narrower'} before size-adjust; size-adjust ${match.sizeAdjust}% corrects the average, but individual line breaks may still move`,
+      );
+  }
+  if (!input.fonts.length) gaps.push('no font file was captured, so the rebuild ships no @font-face rule and the report says so');
+  return { fonts: rows, files: { 'styles/fonts.css': `${css.join('\n\n')}\n` }, gaps };
+}
+
+function emptyMetrics(f: FontFile): FontMetrics {
+  return {
+    family: f.family,
+    weight: f.weight,
+    style: f.style,
+    file: f.file,
+    name: { family: '', subfamily: '', fullName: '', version: '', trademark: '', licence: '', licenceUrl: '' },
+    fsType: 0,
+    unitsPerEm: 0,
+    typoAscender: 0,
+    typoDescender: 0,
+    typoLineGap: 0,
+    hheaAscender: 0,
+    hheaDescender: 0,
+    capHeight: null,
+    xAvgCharWidth: 0,
+    avgAdvance: 0,
+    sampleCovered: 0,
+    glyphs: 0,
+    error: 'not read',
+  };
+}
+
+/**
+ * The DOM wiring: the selectors the site's own code reads, and the component the rebuild gives each one. This is the link
+ * Phase D's layer needed: the translated classes measure `#home-goal`, so the rebuilt page has to have a `#home-goal` that is
+ * the same section — and when it does not, that is a gap the report names instead of a runtime `null`.
+ */
+export function wiringPlan(components: ComponentNode[], layerModule: string | null, manifest: HeroManifest | null): SiteWiring[] {
+  const selectors = selectorsReadBy(layerModule);
+  const rows: SiteWiring[] = selectors.map((selector) => {
+    const c = componentForSelector(components, selector);
+    return {
+      selector,
+      component: c?.name ?? null,
+      readBy: manifest ? 'the app’s own singleton layer (Phase D), translated from the bundle' : 'the site’s own code (no translated layer in this run)',
+      matched: Boolean(c),
+    };
+  });
+  return rows;
+}
+
+/** The whole Phase 4 analysis, from the evidence the design run and the teardown left. */
+export async function buildSitePlan(input: SiteInput): Promise<SitePlan> {
+  const { sheets, files: styleFiles } = reemitStyles(input.sheets);
+  const components = groupComponents(input.dom);
+  const route = routePlan(input.routes);
+  const font = await fontPlan({ fonts: input.fonts, swapFont: input.swapFont ?? null });
+  const wiring = wiringPlan(components, input.hero?.layerModule ?? null, input.hero?.manifest ?? null);
+  const gaps = [...route.gaps, ...font.gaps];
+  for (const s of sheets) {
+    if (s.error) gaps.push(`stylesheet ${s.url} was kept exactly as captured: lightningcss could not parse it (${s.error})`);
+    for (const w of s.warnings.slice(0, 4)) gaps.push(`stylesheet ${s.url}: lightningcss warning — ${w}`);
+  }
+  if (input.dom?.truncated) gaps.push(`the DOM outline stopped at ${input.dom.counts.elements} elements, so components past that point are not in the plan`);
+  if (!input.dom) gaps.push('no DOM outline was captured, so no component could be grouped');
+  if (!input.routes) gaps.push('no route list was captured, so the rebuild has the home page only');
+  for (const w of wiring)
+    if (!w.matched) gaps.push(`the site’s own code reads ${w.selector}, but no measured element carries it: the translated layer would read null there`);
+  const stylesLine = sheets.length
+    ? `${sheets.length} stylesheet${sheets.length === 1 ? '' : 's'} re-emitted (${sheets.reduce((n, s) => n + s.bytes, 0)} → ${sheets.reduce((n, s) => n + s.outBytes, 0)} bytes${sheets.some((s) => s.error) ? `, ${sheets.filter((s) => s.error).length} kept as captured` : ''})`
+    : 'no stylesheet was captured';
+  const line = `site: ${components.length} component${components.length === 1 ? '' : 's'}, ${stylesLine}, ${route.routes.length} route${route.routes.length === 1 ? '' : 's'} (${route.routes.filter((r) => r.captured).length} with content), ${font.fonts.length} font${font.fonts.length === 1 ? '' : 's'} (${font.fonts.filter((f) => f.verdict === 'installable').length} installable, ${font.fonts.filter((f) => f.verdict === 'restricted').length} restricted), ${wiring.filter((w) => w.matched).length}/${wiring.length} DOM selectors wired`;
+  const plan: SitePlan = {
+    site: input.site,
+    target: input.target,
+    styles: sheets,
+    components,
+    routes: route.routes,
+    fonts: font.fonts,
+    wiring,
+    dom: input.dom
+      ? {
+          elements: input.dom.counts.elements,
+          sections: input.dom.counts.sections,
+          links: input.dom.counts.links,
+          images: input.dom.counts.images,
+          components: components.length,
+          truncated: input.dom.truncated,
+        }
+      : null,
+    routeList: input.routes
+      ? {
+          measured: input.routes.routes.length,
+          written: route.routes.length,
+          captured: route.routes.filter((r) => r.captured).length,
+          limits: input.routes.limits,
+        }
+      : null,
+    gaps,
+    gl: {
+      passes: (input.shaderModules ?? []).map((m) => ({ file: m.file, name: m.name, fullscreen: m.fullscreen, points: m.points, code: m.code })),
+      quads: wiring
+        .filter((w) => w.matched)
+        .map((w) => {
+          const c = components.find((x) => x.name === w.component);
+          return c ? { selector: w.selector, rect: c.rect } : null;
+        })
+        .filter((q): q is { selector: string; rect: [number, number, number, number] } => q !== null),
+    },
+    files: {},
+    line,
+  };
+  plan.files = { ...styleFiles, ...route.files, ...font.files, ...provenance(plan) };
+  return plan;
+}
+
+/** `dea/provenance.json` and `dea/gaps.md`: the sources behind the plan and the gaps it names. */
+function provenance(plan: SitePlan): Record<string, string> {
+  return {
+    'dea/provenance.json': `${JSON.stringify(
+      {
+        schema: 'dea.provenance/1',
+        site: plan.site,
+        lines: 'every file names the evidence it was written from in its own header; this index lists the sources by kind',
+        sources: {
+          styles: plan.styles.map((s) => ({ file: s.file, from: s.url, bytes: s.bytes, reemitted: s.reemitted })),
+          dom: plan.dom ? 'design/dom.json (the page’s own elements, ids, classes and rectangles)' : null,
+          routes: plan.routes.map((r) => ({ path: r.path, file: r.file, content: r.contentFile, from: r.source })),
+          fonts: plan.fonts.map((f) => ({ family: f.family, file: f.file, verdict: f.verdict, reason: f.licence.reason })),
+        },
+      },
+      null,
+      2,
+    )}\n`,
+    'dea/gaps.md': `# Gaps (Phase 4)\n\n${plan.gaps.length ? plan.gaps.map((g) => `- ${g}`).join('\n') : 'None: every measured stylesheet, component, route and font was written.'}\n`,
+  };
+}

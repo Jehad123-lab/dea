@@ -78,7 +78,8 @@ import {
   researchArchitecture,
   type TeardownHint,
 } from './architecture.ts';
-import { heroCodegen } from './codegen/index.ts';
+import type { FontFile } from './codegen/fonts.ts';
+import { heroCodegen, siteCodegen } from './codegen/index.ts';
 import { checkFrames, type FrameCheckReport, frameStats, MODULE_PREVIEW, type RebuildDecision, renderFrameCheckMd, shouldRebuild } from './framecheck.ts';
 import { type FullPageResult, type PageStopsResult, pageStopsMd, readFullPage, scorePageStops, stopsSheet } from './fullpage.ts';
 import {
@@ -725,6 +726,17 @@ export interface ExtractOptions extends InspectOptions {
    * either way, and the modules only when asked (the plan lists the hero before its code exists).
    */
   heroCode?: boolean;
+  /**
+   * Phase 4 (Round 92): write the site's own codebase under `site/` — the captured stylesheets re-emitted with lightningcss,
+   * components grouped from the measured DOM, the site's routes with their captured content, the fonts' licence audit, and the
+   * gen-next / gen-r3f files. Off by default: `report/site.md` and the plan are written either way.
+   */
+  siteCode?: boolean;
+  /**
+   * Phase 4: a free font file to stand in for a font whose own licence does not allow the rebuild to serve it. It is measured
+   * with fontTools like the site's own fonts, and served under the site's family name with the measured size-adjust/overrides.
+   */
+  swapFont?: string | null;
   /**
    * P1: run the input probe in a --quick run too (a full run always takes it). The probe moves the pointer and turns the
    * wheel while every float uniform is sampled beside it, so report/inputs.md has measured |r| values for the pointer and the
@@ -1390,7 +1402,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
     limit(() =>
       stage('design', opts.from?.design, async () => {
         say('decoding the design (tokens, fonts, first screen)');
-        return (await decodeDesign(url, quick ? { ...child, scrollSteps: 2, scrollBudgetMs: 20_000 } : child)).dir;
+        return (await decodeDesign(url, quick ? { ...child, scrollSteps: 2, scrollBudgetMs: 20_000, routes: 2 } : child)).dir;
       }),
     ),
     quick && !opts.from?.motion
@@ -1505,6 +1517,13 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
     }
   }
   const fontFiles = (manifest?.network ?? []).filter((a) => a.kind === 'font' && a.file);
+  // Phase 4 (Round 92): the font files the site's own @font-face rules name, with where the run kept them, so the phase can read
+  // each file's own licence bits (fontTools) and decide whether the rebuild may serve it.
+  const siteFontFiles: FontFile[] = [];
+  const addSiteFont = (family: string, weight: string, style: string, file: string, source: string) => {
+    if (siteFontFiles.some((f) => f.family === family && f.weight === weight && f.style === style && f.file === file)) return;
+    siteFontFiles.push({ family, weight: weight || '400', style: style || 'normal', file, source });
+  };
   const faces: string[] = [];
   // the site's own @font-face rules, one by one: weight, style and unicode-range as the site declared them (a font split into
   // latin / latin-ext / cyrillic files needs the ranges, or the last file declared wins for every glyph)
@@ -1527,6 +1546,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
     }
     if (!files.includes(`public/fonts/${name}`)) files.push(`public/fonts/${name}`);
     ruled.add(r.family.toLowerCase());
+    addSiteFont(r.family, r.weight || '400', r.style || 'normal', `public/fonts/${name}`, join(assetsDir, f.file as string));
     faces.push(
       `@font-face {\n  font-family: "${r.family}";\n  src: url("/fonts/${name}") format("${fmt}");\n  font-weight: ${r.weight || '400'};\n  font-style: ${r.style || 'normal'};\n${r.unicodeRange ? `  unicode-range: ${r.unicodeRange};\n` : ''}  font-display: swap;\n}`,
     );
@@ -1558,6 +1578,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
         await copyFile(join(assetsDir, f.file as string), join(out, dir, name)).catch(() => {});
       }
       files.push(`public/fonts/${name}`);
+      addSiteFont(fam.family, String(weight), 'normal', `public/fonts/${name}`, join(assetsDir, f.file as string));
       faces.push(
         `@font-face {\n  font-family: "${fam.family}";\n  src: url("/fonts/${name}") format("${fmt}");\n  font-weight: ${weight};\n${/italic|oblique/i.test(name) ? '  font-style: italic;\n' : ''}  font-display: swap;\n}`,
       );
@@ -3468,6 +3489,42 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
       scroll: scrollProbe ?? null,
     });
     await runHero(cheap.postChain).catch(() => {});
+  }
+
+  // Phase 4 (Round 92): the site's DOM, CSS, routes, content and fonts as a real codebase (`site/`), from what the design run
+  // measured and the fonts the assets stage kept. The report is written either way; the files only with --site-code, which is
+  // how the other code stages are asked for.
+  {
+    const heroJson = await readJson<{ schema?: string }>(join(out, 'public/rebuild/hero.json')).catch(() => null);
+    const layerCode = await readFile(join(out, 'public/rebuild/hero/singletons.js'), 'utf8').catch(() => null);
+    const swapPath = opts.swapFont ?? null;
+    const swapFont: FontFile | null = swapPath
+      ? { family: basename(swapPath).replace(/\.[^.]+$/, ''), weight: '400', style: 'normal', file: `public/fonts/${basename(swapPath)}`, source: swapPath }
+      : null;
+    const site = await siteCodegen({
+      site: url,
+      designDir,
+      fonts: siteFontFiles,
+      swapFont,
+      hero: { manifest: heroJson as never, layerModule: layerCode },
+      shaderModules: mods.map((m) => ({ file: m.file, name: m.name, fullscreen: m.fullscreen, points: m.points, code: m.code })),
+      target,
+    }).catch((e) => {
+      say(
+        `site: skipped (${String((e as Error)?.message ?? e)
+          .split('\n')[0]
+          .slice(0, 120)})`,
+      );
+      return null;
+    });
+    if (site) {
+      await put('report/site.md', site.report);
+      if (opts.siteCode) {
+        for (const [f, code] of Object.entries(site.files)) await put(f, code);
+        say(`site code: ${Object.keys(site.files).length} file(s) under site/ — ${site.line}`);
+      } else say(site.line);
+      for (const g of site.plan.gaps.slice(0, 4)) say(`  site gap: ${g}`);
+    }
   }
 
   // 5. techniques behind it, researched in free sources (cited; values and pointers only, no code copied)
