@@ -17,6 +17,8 @@ import type { TranslateLimits } from './translate.ts';
 import type { HeroPlan } from './types.ts';
 
 export { heroFiles, heroManifest, heroPlanMd } from './emit.ts';
+export type { EngineIR, EngineMatch, EnginePlugin, EngineSignal } from './engine/index.ts';
+export { detectEngine, ENGINE_PLUGINS, engineCodegen } from './engine/index.ts';
 export { readFontMetrics, readLicence } from './fonts.ts';
 export { siteFiles, sitePlanMd } from './gen.ts';
 export { buildHeroPlan, heroLine, heroPasses } from './hero.ts';
