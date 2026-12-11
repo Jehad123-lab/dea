@@ -46,7 +46,7 @@
     "failed": 0,
     "stuck": 2,
     "blank": 0,
-    "ms": 1
+    "ms": 0
   },
   "decision": {
     "rebuild": false,

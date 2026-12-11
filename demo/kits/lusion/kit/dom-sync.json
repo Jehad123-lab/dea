@@ -1,11 +1,11 @@
 {
   "site": "https://lusion.co",
-  "at": "2026-12-03T13:51:19.659Z",
+  "at": "2026-12-03T15:04:02.169Z",
   "quads": 1,
-  "boxes": 0,
+  "boxes": 1,
   "matched": [
     {
-      "program": 193,
+      "program": 155,
       "xy": "u_domXY",
       "wh": "u_domWH",
       "selector": "#home-hero-visual-container",
@@ -17,17 +17,17 @@
       "classes": [],
       "rect": [
         72,
-        198.15,
+        198.78,
         1296,
         651.22
       ],
       "matched": [
         72,
-        198.59,
+        198.78,
         1296,
         651.22
       ],
-      "iou": 0.999
+      "iou": 1
     }
   ],
   "unmatched": 0

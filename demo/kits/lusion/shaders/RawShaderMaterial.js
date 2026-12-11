@@ -60,7 +60,7 @@ export function createMaterial(overrides = {}) {
     transparent: true,
     uniforms: {
       u_viewportResolution: { value: new THREE.Vector2(1440, 900) }, // vec2: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:4186:2229 (assigns .value); uploaded by hoisted.CUO_IjfL.js:3531:9579 (SingleUniform.setValueV2f [as setValue])
-      u_domXY: { value: new THREE.Vector2(72, 198.7813) }, // vec2: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:3531:9579 (SingleUniform.setValueV2f [as setValue])
+      u_domXY: { value: new THREE.Vector2(72, -401.2187) }, // vec2: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:3531:9579 (SingleUniform.setValueV2f [as setValue])
       u_domWH: { value: new THREE.Vector2(1296, 651.2188) }, // vec2: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:3531:9579 (SingleUniform.setValueV2f [as setValue])
       u_bgColor: { value: new THREE.Vector3(0.9412, 0.9451, 0.9804) }, // vec3: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:4186:2324 (assigns .value); uploaded by hoisted.CUO_IjfL.js:3531:9926 (SingleUniform.setValueV3f [as setValue])
       u_aspect: { value: new THREE.Vector2(0, 0) }, // vec2: not seen: a guess

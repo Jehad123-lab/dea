@@ -16,6 +16,8 @@ export const VOLATILE_KEYS = [
   'at',
   'ms',
   'elapsedMs',
+  // when a reference frame was taken, ms after the load: the same picture on a busier machine is found later
+  'referenceAtMs',
   'startedAt',
   'finishedAt',
   'machine',
@@ -186,6 +188,13 @@ export function readAnswer(r: {
 /** An evidence-ledger answer (the output of queryLedger): the findings are the result; run id, machine and file hashes are meta. */
 export function ledgerAnswer(q: Record<string, unknown>): { result: Stringy; meta: Stringy } {
   const { stable, meta } = splitMeta(q);
+  // a finding's `data` carries numbers an agent can use directly; when all of them were timings (moved to meta) nothing is left,
+  // and an empty object would claim otherwise
+  const findings = Array.isArray(stable.findings) ? (stable.findings as Array<Record<string, unknown>>) : [];
+  for (const f of findings) {
+    const d = f.data;
+    if (d && typeof d === 'object' && !Array.isArray(d) && !Object.keys(d).length) delete f.data;
+  }
   return { result: stable as Stringy, meta };
 }
 

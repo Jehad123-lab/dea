@@ -157,11 +157,11 @@ export function createMaterial(overrides = {}) {
       u_scale: { value: new THREE.Vector3(0, 0, 0) }, // vec3: not seen: a guess
       u_domXYFrom: { value: new THREE.Vector2(0, 0) }, // vec2: not seen: a guess
       u_domWHFrom: { value: new THREE.Vector2(0, 0) }, // vec2: not seen: a guess
-      u_domXY: { value: new THREE.Vector2(72, 198.7813) }, // vec2: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:3531:9579 (SingleUniform.setValueV2f [as setValue])
+      u_domXY: { value: new THREE.Vector2(0, 0) }, // vec2: not seen: a guess
       u_domWH: { value: new THREE.Vector2(1296, 651.2188) }, // vec2: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:3531:9579 (SingleUniform.setValueV2f [as setValue])
       u_domPivot: { value: new THREE.Vector2(0, 0) }, // vec2: not seen: a guess
       u_domPadding: { value: new THREE.Vector4(0, 0, 0, 1) }, // vec4: not seen: a guess
-      u_showRatio: { value: 1 }, // float: not seen: a guess
+      u_showRatio: { value: 0.0053 }, // float: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:3713:3311 (assigns .value); uploaded by hoisted.CUO_IjfL.js:3531:9458 (SingleUniform.setValueV1f [as setValue])
       u_screenPaintTexture: { value: null }, // no texture was bound when DEA watched
       u_resolution: { value: new THREE.Vector2(innerWidth, innerHeight) }, // vec2: set on resize
       u_color: { value: new THREE.Vector3(0.9333, 0.9333, 0.9333) }, // vec3: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:3531:9926 (SingleUniform.setValueV3f [as setValue])
@@ -173,7 +173,7 @@ export function createMaterial(overrides = {}) {
       u_aspectScale: { value: 1 }, // float: not seen: a guess
       u_blueNoiseTexture: { value: null }, // no texture was bound when DEA watched
       u_blueNoiseTexelSize: { value: new THREE.Vector2(0.0078, 0.0078) }, // vec2: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:3683:1030 (assigns .value); uploaded by hoisted.CUO_IjfL.js:3531:9579 (SingleUniform.setValueV2f [as setValue])
-      u_blueNoiseCoordOffset: { value: new THREE.Vector2(0.9723, 0.024) }, // vec2: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:3531:9579 (SingleUniform.setValueV2f [as setValue])
+      u_blueNoiseCoordOffset: { value: new THREE.Vector2(0.558, 0.292) }, // vec2: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:3531:9579 (SingleUniform.setValueV2f [as setValue])
       ...overrides,
     },
   });

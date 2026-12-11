@@ -194,11 +194,11 @@ export function createMaterial(overrides = {}) {
     transparent: true,
     uniforms: {
       u_lightPosition: { value: new THREE.Vector3(10, 10, 5) }, // vec3: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:3531:9803 (SingleUniform.setValueV3f [as setValue])
-      u_selfPositionRadius: { value: new THREE.Vector4(3.054, 1.2003, 0.9691, 1) }, // vec4: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:3531:10175 (SingleUniform.setValueV4f [as setValue])
-      u_selfRotation: { value: new THREE.Vector4(-0.0128, 0.8912, -0.3955, 0.2219) }, // vec4: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:3531:10175 (SingleUniform.setValueV4f [as setValue])
+      u_selfPositionRadius: { value: new THREE.Vector4(1.6478, 0.1453, 1.5919, 1) }, // vec4: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:3531:10175 (SingleUniform.setValueV4f [as setValue])
+      u_selfRotation: { value: new THREE.Vector4(0.5195, 0.5755, -0.0297, 0.6309) }, // vec4: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:3531:10175 (SingleUniform.setValueV4f [as setValue])
       u_time: { value: 0 }, // float: not seen: a guess
-      u_nearPositionRadiusList: { value: new THREE.Vector4(3.2935, -0.0675, -0.9221, 1) }, // vec4: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:3531:14419 (PureArrayUniform.setValueV4fArray [as setValue])
-      u_nearRotationList: { value: new THREE.Vector4(0.0439, 0.2772, 0.5587, 0.7805) }, // vec4: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:3531:14419 (PureArrayUniform.setValueV4fArray [as setValue])
+      u_nearPositionRadiusList: { value: new THREE.Vector4(-0.4201, 0.363, 1.8149, 1) }, // vec4: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:3531:14419 (PureArrayUniform.setValueV4fArray [as setValue])
+      u_nearRotationList: { value: new THREE.Vector4(-0.1191, -0.9645, 0.1989, 0.1263) }, // vec4: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:3531:14419 (PureArrayUniform.setValueV4fArray [as setValue])
       u_nearColorList: { value: new THREE.Vector3(0.0667, 0.0667, 0.0667) }, // vec3: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:3531:14331 (PureArrayUniform.setValueV3fArray [as setValue])
       u_nearTransparencyLumaList: { value: new THREE.Vector2(0, 0.0667) }, // vec2: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:3531:14243 (PureArrayUniform.setValueV2fArray [as setValue])
       u_roughness: { value: 0.8 }, // float: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:3531:9458 (SingleUniform.setValueV1f [as setValue])
@@ -207,7 +207,7 @@ export function createMaterial(overrides = {}) {
       u_matcap: { value: tex(textures.u_matcap) }, // placeholder 512×512: put your own image here
       u_blueNoiseTexture: { value: tex(textures.u_blueNoiseTexture) }, // placeholder 128×128: put your own image here
       u_blueNoiseTexelSize: { value: new THREE.Vector2(0.0078, 0.0078) }, // vec2: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:3683:1030 (assigns .value); uploaded by hoisted.CUO_IjfL.js:3531:9579 (SingleUniform.setValueV2f [as setValue])
-      u_blueNoiseCoordOffset: { value: new THREE.Vector2(0.9723, 0.024) }, // vec2: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:3531:9579 (SingleUniform.setValueV2f [as setValue])
+      u_blueNoiseCoordOffset: { value: new THREE.Vector2(0.558, 0.292) }, // vec2: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:3531:9579 (SingleUniform.setValueV2f [as setValue])
       u_sceneTexture: { value: null }, // no texture was bound when DEA watched
       u_blurredTextures: { value: null }, // drawn by another pass on the site (render target): wire your own WebGLRenderTarget here
       u_blurredTextureSizes: { value: new THREE.Vector2(720, 450) }, // vec2: ✔ last value seen on the site (live trace), set by hoisted.CUO_IjfL.js:3531:14243 (PureArrayUniform.setValueV2fArray [as setValue])

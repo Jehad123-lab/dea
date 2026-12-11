@@ -191,6 +191,9 @@ export function buildFindings(i: LedgerInput): Finding[] {
 
   // ---- the reference itself: a score against a loader frame says nothing
   if (i.diff) {
+    // when the reference was taken (ms after the load) is a timing of this run, so it rides in `data` under a key the answer
+    // moves to `meta` (determinism.ts): two runs agree on what was seen, not on how long the machine took to see it
+    const at = i.diff.referenceAtMs != null ? { referenceAtMs: i.diff.referenceAtMs } : undefined;
     if (i.diff.referenceFlat && !i.diff.referenceLoader) {
       // no loader element, but the frame is near-uniform: a loader without a counter or a canvas not drawn yet (igloo.inc)
       add({
@@ -198,10 +201,11 @@ export function buildFindings(i: LedgerInput): Finding[] {
         area: 'run',
         claim: 'The reference looks like a loading screen: the kept frame is near-uniform, so the scores below are against that flat frame, not the site.',
         label: 'Unknown',
-        measurement: `the reference frame has almost no detail (low luminance variance and edge density)${i.diff.referenceAtMs != null ? ` at ${Math.round(i.diff.referenceAtMs / 1000)} s` : ''}`,
+        measurement: 'the reference frame has almost no detail (low luminance variance and edge density)',
         coverage: 'partial',
         limitations: ['every score that uses this reference inherits the doubt', 'a replay that matches a flat frame proves little'],
         nextProbe: 'dea extract <url> --reference-ms 120000',
+        data: at,
       });
     } else if (i.diff.referenceLoader) {
       add({
@@ -209,10 +213,11 @@ export function buildFindings(i: LedgerInput): Finding[] {
         area: 'run',
         claim: 'The reference screenshot may show a loading screen, so the scores below are against the loader, not the site.',
         label: 'Unknown',
-        measurement: `a loader was still visible when the reference was taken${i.diff.referenceAtMs != null ? ` (${Math.round(i.diff.referenceAtMs / 1000)} s)` : ''}`,
+        measurement: 'a loader was still visible when the reference was taken',
         coverage: 'partial',
         limitations: ['every score that uses this reference inherits the doubt'],
         nextProbe: 'dea extract <url> --reference-ms 120000',
+        data: at,
       });
     } else {
       add({
@@ -220,9 +225,10 @@ export function buildFindings(i: LedgerInput): Finding[] {
         area: 'run',
         claim: 'The reference screenshot is the settled site (no loader visible).',
         label: 'Verified',
-        measurement: `no loader element was visible at the reference${i.diff.referenceAtMs != null ? ` (${Math.round(i.diff.referenceAtMs / 1000)} s after load)` : ''}`,
+        measurement: 'no loader element was visible at the reference',
         coverage: 'complete',
         limitations: ['a loader that does not use a recognisable element would not be seen'],
+        data: at,
       });
     }
   }
@@ -608,6 +614,8 @@ export function renderLedgerMd(l: EvidenceLedger): string {
   ];
   for (const f of l.findings) {
     out.push(`### ${f.id} · ${MARK[f.label]} · coverage: ${f.coverage}`, '', f.claim, '', `- measured: ${f.measurement}`);
+    // the timing a finding carries rides in `data` (the answer moves it to `meta`): here it is written out for the person
+    if (typeof f.data?.referenceAtMs === 'number') out.push(`- the reference was taken ${Math.round(f.data.referenceAtMs / 1000)} s after the load`);
     for (const x of f.limitations) out.push(`- limit: ${x}`);
     if (f.nextProbe) out.push(`- next probe: \`${f.nextProbe}\``);
     out.push('');
