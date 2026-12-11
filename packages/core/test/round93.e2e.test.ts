@@ -30,10 +30,11 @@ const prog = (vs, fs) => { const p = gl.createProgram(); gl.attachShader(p, sh(g
 const VS = '#version 300 es\\nin vec2 aPosition; out vec2 vUv; void main(){ vUv = aPosition * 0.5 + 0.5; gl_Position = vec4(aPosition, 0.0, 1.0); }';
 const ADVECT = prog(VS, '#version 300 es\\nprecision highp float; uniform sampler2D uVelocity; uniform float uDt; uniform vec2 uTexelSize; in vec2 vUv; out vec4 o; void main(){ vec2 c = vUv - texture(uVelocity, vUv).xy * uDt * uTexelSize; o = texture(uVelocity, c) * 0.985; }');
 const PRESSURE = prog(VS, '#version 300 es\\nprecision highp float; uniform sampler2D uPressure; uniform vec2 uTexelSize; in vec2 vUv; out vec4 o; void main(){ float l = texture(uPressure, vUv - vec2(uTexelSize.x, 0.0)).x; float r = texture(uPressure, vUv + vec2(uTexelSize.x, 0.0)).x; o = vec4((l + r) * 0.5, 0.0, 0.0, 1.0); }');
+const DYE = prog(VS, '#version 300 es\\nprecision highp float; uniform sampler2D uPrev; uniform vec2 uPointer; uniform float uTime; in vec2 vUv; out vec4 o; void main(){ vec3 d = texture(uPrev, vUv).rgb * 0.96; float g = smoothstep(0.2, 0.0, distance(vUv, uPointer)); o = vec4(d + g * vec3(0.2, 0.4, 0.6) + 0.01 * sin(uTime), 1.0); }');
 const DISPLAY = prog(VS, '#version 300 es\\nprecision highp float; uniform sampler2D uDye; uniform vec2 uResolution; uniform float uTime; uniform vec2 uPointer; in vec2 vUv; out vec4 o; void main(){ vec3 d = texture(uDye, vUv).rgb; float g = smoothstep(0.35, 0.0, distance(vUv, uPointer)); o = vec4(d + g * 0.4 + 0.02 * sin(uTime), 1.0); }');
 const pos = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, pos); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
 const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
-for (const p of [ADVECT, PRESSURE, DISPLAY]) gl.bindAttribLocation(p, 0, 'aPosition');
+for (const p of [ADVECT, PRESSURE, DYE, DISPLAY]) gl.bindAttribLocation(p, 0, 'aPosition');
 gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 const target = (w, h, ifmt, fmt, type) => {
   const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
@@ -64,9 +65,15 @@ const tick = (ts) => {
   gl.bindFramebuffer(gl.FRAMEBUFFER, pressure.f); gl.useProgram(PRESSURE);
   gl.bindTexture(gl.TEXTURE_2D, vel[b].t); gl.uniform1i(u(PRESSURE, 'uPressure'), 0); gl.uniform2f(u(PRESSURE, 'uTexelSize'), 1 / 64, 1 / 64);
   for (let k = 0; k < 4; k++) gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  // the dye ping-pong: the page's own ink, read then written every frame
+  gl.bindFramebuffer(gl.FRAMEBUFFER, dye[b].f); gl.viewport(0, 0, 128, 128);
+  gl.useProgram(DYE); gl.bindTexture(gl.TEXTURE_2D, dye[a].t);
+  gl.uniform1i(u(DYE, 'uPrev'), 0); gl.uniform1f(u(DYE, 'uTime'), ts / 1000);
+  gl.uniform2f(u(DYE, 'uPointer'), 0.5 + 0.2 * Math.sin(ts / 700), 0.5);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   // the composite into the page
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, 256, 256);
-  gl.useProgram(DISPLAY); gl.bindTexture(gl.TEXTURE_2D, dye[a].t);
+  gl.useProgram(DISPLAY); gl.bindTexture(gl.TEXTURE_2D, dye[b].t);
   gl.uniform1i(u(DISPLAY, 'uDye'), 0); gl.uniform2f(u(DISPLAY, 'uResolution'), 256, 256);
   gl.uniform1f(u(DISPLAY, 'uTime'), ts / 1000); gl.uniform2f(u(DISPLAY, 'uPointer'), 0.5 + 0.2 * Math.sin(ts / 700), 0.5);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
