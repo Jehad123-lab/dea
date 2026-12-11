@@ -91,9 +91,9 @@ const HOME = page(
     <section id="home-goal">
       <h1>Build what people remember</h1>
       <p>A studio for the web that moves.</p>
-      <div class="card"><p>First card</p><a href="/works/one">Open</a></div>
-      <div class="card"><p>Second card</p><a href="/works/two">Open</a></div>
-      <div class="card"><p>Third card</p><a href="/works/three">Open</a></div>
+      <div class="card"><p>First card</p><a href="/works#one">Open</a></div>
+      <div class="card"><p>Second card</p><a href="/works#two">Open</a></div>
+      <div class="card"><p>Third card</p><a href="/works#three">Open</a></div>
     </section>
   </main>
   <footer><p>© Example Studio</p></footer>`,
