@@ -113,6 +113,21 @@ export function summarizeScrollProbe(raw: RawScrollProbe, opts: { ratioTolerance
   };
 }
 
+/**
+ * Round 88 (Phase B of the v5 handover): a site's own scroll mechanism as measured, for the mode comparison's verdict. The
+ * scroll probe's verdict when it ran (a --quick run, or a run with no page layer); otherwise the whole-page read's own wheel
+ * test (a full run reads every stop and says which one answered). Neither is a guess: with neither, the mechanism is null and
+ * the verdict falls back to what the mode itself measured.
+ */
+export function siteScrollMechanism(
+  probe: ScrollProbe | null | undefined,
+  page?: { mechanism: 'native' | 'wheel'; wheelRatio: number | null } | null,
+): { mechanism: 'native' | 'wheel' | 'unknown' | null; wheelRatio: number | null } {
+  if (probe) return { mechanism: probe.mechanism, wheelRatio: probe.wheelRatio };
+  if (page) return { mechanism: page.mechanism, wheelRatio: page.wheelRatio };
+  return { mechanism: null, wheelRatio: null };
+}
+
 /** the elements the probe watches: every element with a transform or a fixed position, plus the page's own containers */
 const SNAP = `(() => {
   const all = [...document.querySelectorAll('body *')].slice(0, 5000);

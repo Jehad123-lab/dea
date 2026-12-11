@@ -19,7 +19,7 @@ import { decodeMotion, type GsapNode, gsapModule, type MotionDoc } from '../moti
 import { pool } from '../pool.ts';
 import { REPLAY_CAPTURE_SCRIPT } from '../replay/capture.ts';
 import { motionChannels, renderMotionChannelsMd } from '../replay/channels.ts';
-import { clockLine } from '../replay/clock.ts';
+import { clockLine, cssMotionChannels, unmeasuredLine } from '../replay/clock.ts';
 import { attachDomBoxes, type DomBoxMatch, domQuadsFromMaterials, domSyncLine, keepDomMatches, type RawDomMatch } from '../replay/domsync.ts';
 import {
   animateEntries,
@@ -142,7 +142,7 @@ import {
   type Technique,
 } from './research.ts';
 import { type CanvasScore, canvasLine, compareCanvas } from './score.ts';
-import { probeScroll, type ScrollProbe, summarizeScrollProbe } from './scrollprobe.ts';
+import { probeScroll, type ScrollProbe, siteScrollMechanism, summarizeScrollProbe } from './scrollprobe.ts';
 
 /**
  * Round 35: without a recording there is no (a) or (b), but the canvas still gets a score: DEA's own start (the shader
@@ -699,9 +699,16 @@ export interface ExtractOptions extends InspectOptions {
    * P1: the kit's scroll pane moves its content itself (a wheel step, a touch drag, the keys) instead of the page scrolling.
    * Off by default: the kit's page scrolls natively, so the keyboard, anchors, find-in-page, the scrollbar and the browser's own
    * momentum work. A site that scrolls its content rather than its window is *measured* as such (scroll-probe.json, report/stack)
-   * and its kit still gets a native page unless this is set.
+   * and its kit still gets a native page unless this is set. Round 88: with it off, the scroll mode of the motion comparison is
+   * marked not comparable for such a site instead of scored (the wheel cannot move a native page the site never scrolls).
    */
   virtualScroll?: boolean;
+  /**
+   * Round 88 (Phase B): write the name-based guesses of Round 60 for uniforms nothing measured — a driver read off the uniform's
+   * name (`uTime` → a clock, `uResolution` → the viewport) and a starting value read off it. Off by default: such a uniform is
+   * reported as a gap instead, and starts at its GL default. Naming only, no behaviour change to what a trace measured.
+   */
+  guessDrivers?: boolean;
   /**
    * P1: run the input probe in a --quick run too (a full run always takes it). The probe moves the pointer and turns the
    * wheel while every float uniform is sampled beside it, so report/inputs.md has measured |r| values for the pointer and the
@@ -1567,7 +1574,15 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
     return texNames.get(file) as string;
   };
   const mods = picked.map((p) =>
-    shaderModule(p, { last: motion?.recording?.lastValues ?? {}, textureDir: '/textures', ownAssets: Boolean(opts.ownAssets), textureName, observed }),
+    shaderModule(p, {
+      last: motion?.recording?.lastValues ?? {},
+      textureDir: '/textures',
+      ownAssets: Boolean(opts.ownAssets),
+      textureName,
+      observed,
+      // Round 88: off unless --guess-drivers: a uniform nothing measured is a gap, not a value read off its name
+      guess: Boolean(opts.guessDrivers),
+    }),
   );
   // unique module names
   const used = new Set<string>();
@@ -3284,6 +3299,15 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                 program,
                 viewport: vp,
                 settleMs: quick ? 2000 : 3000,
+                // Round 88 (Phase B): the site's CSS motion (named as unmeasured) and its measured scroll mechanism, so the
+                // scroll mode is scored only when both sides were given the same scroll
+                cssMotion: motion?.css ?? null,
+                scroll: {
+                  // Round 88: the site's own mechanism, measured twice: the scroll probe (a quick run, or a run with no page
+                  // layer) and the whole-page read's wheel test (a full run). Neither is a guess about the page.
+                  ...siteScrollMechanism(scrollProbe, layout?.page ?? null),
+                  kitVirtual: Boolean(opts.virtualScroll),
+                },
                 onProgress: say,
               });
               await put('motion-modes.json', `${JSON.stringify(motionModes, null, 2)}\n`);
@@ -3542,6 +3566,10 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
                     clock: motionModes.clock,
                     kit: motionModes.kit,
                     modes: modeScores(motionModes),
+                    // Round 88: a mode that was not a comparison is named here, so a missing mode is never read as a zero
+                    ...(motionModes.modes.some((m) => m.scored === false)
+                      ? { notComparable: motionModes.modes.filter((m) => m.scored === false).map((m) => ({ mode: m.mode, reason: m.notComparable ?? null })) }
+                      : {}),
                     consoleErrors: { site: motionModes.console.site.length, kit: motionModes.console.kit.length },
                   },
                 }
@@ -3684,7 +3712,8 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
   // What the kit moves and what it holds. Every value the live pin freezes is named with where it is and where it came from, so
   // a kit that scores well and sits still says which of its channels are still (the P2 ask: "nothing pinned is hidden").
   if (replayPipeline) {
-    const channels = motionChannels(replayPipeline, { site: url, target });
+    // Round 88 (Phase B): the design run's CSS motion goes in as the channels the fixed clock cannot step
+    const channels = motionChannels(replayPipeline, { site: url, target, css: motion?.css ?? null });
     await put(
       'kit/motion.json',
       `${JSON.stringify(
@@ -3701,6 +3730,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
           perDraw: channels.perDraw,
           feedback: channels.feedback,
           inputs: channels.inputs,
+          unmeasured: channels.unmeasured,
         },
         null,
         2,
@@ -3710,7 +3740,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
     await put('report/motion.md', renderMotionChannelsMd(channels));
     files.push('report/motion.md');
     say(
-      `motion: ${channels.counts.held} held value(s), ${channels.counts.clocks} clock(s), ${channels.counts.ramps} ramp(s) (${channels.counts.loops} looping), ${channels.counts.matrices} matrix channel(s), ${channels.counts.feedback} live feedback pass(es) (report/motion.md)`,
+      `motion: ${channels.counts.held} held value(s), ${channels.counts.clocks} clock(s), ${channels.counts.ramps} ramp(s) (${channels.counts.loops} looping), ${channels.counts.matrices} matrix channel(s), ${channels.counts.feedback} live feedback pass(es), ${channels.unmeasured.length} CSS channel(s) the clock cannot step (report/motion.md)`,
     );
   }
 
@@ -3741,6 +3771,16 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
     ...(replay?.rebuild?.perDraw ? [perDrawText(replay.rebuild.perDraw)] : []),
     `tokens: tokens.css, tailwind.preset.js, tokens.json · motion: ${mdoc?.gsap?.tree.length ?? 0} GSAP timelines/tweens, ${mdoc?.gsap?.scrollTriggers.length ?? 0} ScrollTriggers, ${motion?.css?.keyframes.length ?? 0} keyframes · shaders: ${mods.map((m) => m.name).join(', ') || 'none'}`,
     ...(driven.length ? [`uniform drivers from the live trace: ${driven.slice(0, 6).join('; ')}`] : []),
+    // Round 88 (Phase B): the channels of the site's motion the fixed clock cannot step are named, never silently dropped
+    unmeasuredLine(cssMotionChannels(motion?.css ?? null, { max: 60 })),
+    ...(mods.flatMap((m) => m.gaps).length
+      ? [
+          `uniform gaps: ${mods.flatMap((m) => m.gaps).length} uniform(s) nothing measured, left at their GL default (${mods
+            .flatMap((m) => m.gaps)
+            .slice(0, 6)
+            .join(', ')}${mods.flatMap((m) => m.gaps).length > 6 ? ' …' : ''})`,
+        ]
+      : []),
     ...(techniques.length ? [`techniques: ${techniques.map((t) => t.id).join(', ')}`] : []),
     build
       ? `build: ${build.skipped ? build.skipped : build.ok ? `npm run build passed (${Math.round(build.ms / 1000)} s)` : `failed at ${build.step}`}`
@@ -3947,6 +3987,25 @@ export function extractGaps(o: {
         { why: 'pause where one is set and read the caller variables', command: `dea trace ${site} --break uniform:${guessed[0].split('.').pop()}` },
       ],
     });
+  // Round 88 (Phase B): the default — a uniform nothing measured is named here, not filled in from its name
+  const unmeasured = o.mods.flatMap((m) => m.gaps.map((g) => `${m.file}: ${g}`));
+  if (unmeasured.length)
+    gaps.push({
+      area: 'extract',
+      topic: `${unmeasured.length} uniform(s) nothing measured`,
+      known: [
+        `✔ ${o.mods.reduce((n, m) => n + m.uniforms.filter((u) => u.note?.startsWith('✔')).length, 0)} uniform values were read from the live trace.`,
+        `≈ Left at their GL default (0 / a zero vector / the identity) and listed in each module's \`gaps\`: ${unmeasured.slice(0, 10).join(', ')}${unmeasured.length > 10 ? ' …' : ''}`,
+      ],
+      missing: o.trace
+        ? 'The trace never saw these uniforms set, so DEA does not know their value or what drives them. It could have guessed from their names (`dea extract --guess-drivers`); it did not, because a name is not a measurement.'
+        : 'No live trace was run, so no uniform value was measured. Guessing from the names is off by default (`--guess-drivers` turns it on).',
+      next: [
+        { why: 'watch the site draw and read every uniform it sets', command: `dea trace ${site} --ms 30000` },
+        { why: 'scroll the whole page so every program draws at least once', command: `dea extract ${site} --trace-ms 60000` },
+        { why: 'take the old guesses after all, knowing they are guesses', command: `dea extract ${site} --guess-drivers` },
+      ],
+    });
   const rts = o.mods.flatMap((m) => m.textures.filter((t) => t.note?.includes('render target')).map((t) => `${m.name}.${t.sampler}`));
   if (rts.length && !o.replay?.kept)
     gaps.push({
@@ -4051,7 +4110,7 @@ function renderExtractMd(o: {
       .map((u) => `${u.driverFrom === 'trace' ? '≈' : '≈ guess:'} ${u.name} ← ${driverText(u.driver as Driver)}`)
       .slice(0, 6);
     L.push(
-      `- ✔ \`${m.file}\`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (${m.fullscreen ? 'full-screen quad' : m.points ? 'points' : '≈ plane stand-in geometry'}).${guesses.length ? ` ≈ Starting values guessed for ${guesses.slice(0, 6).join(', ')}.` : ''}${rts.length ? ` ≈ ${rts.join(', ')} come from another render pass on the site: wire your own render target.` : ''}${seen ? ` ✔ ${seen} value(s) from the live trace.` : ''}${drv.length ? ` Drivers: ${drv.join('; ')}.` : ''}`,
+      `- ✔ \`${m.file}\`: the exact GLSL the site compiled, as a three.js RawShaderMaterial (${m.fullscreen ? 'full-screen quad' : m.points ? 'points' : '≈ plane stand-in geometry'}).${guesses.length ? ` ≈ Starting values guessed for ${guesses.slice(0, 6).join(', ')}.` : ''}${m.gaps.length ? ` ✖ ${m.gaps.length} uniform(s) not measured, left at their GL default and listed in the module's \`gaps\`: ${m.gaps.slice(0, 6).join(', ')}.` : ''}${rts.length ? ` ≈ ${rts.join(', ')} come from another render pass on the site: wire your own render target.` : ''}${seen ? ` ✔ ${seen} value(s) from the live trace.` : ''}${drv.length ? ` Drivers: ${drv.join('; ')}.` : ''}`,
     );
   }
   if (!o.mods.length) L.push('- No custom shader program was found on the site, so no shader modules were written.');
@@ -4183,10 +4242,24 @@ function renderExtractMd(o: {
     );
     for (const mode of m.modes)
       L.push(
-        `| ${mode.mode} | ${mode.frames} | ${(mode.grid.cellSsim * 100).toFixed(1)}% | ${mode.grid.motionRatio != null ? `${(mode.grid.motionRatio * 100).toFixed(0)}%` : 'n/a'} | ${mode.grid.held} | ${mode.grid.moved} |`,
+        mode.scored === false
+          ? `| ${mode.mode} | ${mode.frames} | not comparable | n/a | ${mode.grid.held} | ${mode.grid.moved} |`
+          : `| ${mode.mode} | ${mode.frames} | ${(mode.grid.cellSsim * 100).toFixed(1)}% | ${mode.grid.motionRatio != null ? `${(mode.grid.motionRatio * 100).toFixed(0)}%` : 'n/a'} | ${mode.grid.held} | ${mode.grid.moved} |`,
       );
+    for (const mode of m.modes.filter((x) => x.scored === false)) L.push('', `- ✖ ${mode.mode}: **not comparable, not scored** — ${mode.notComparable ?? ''}`);
     L.push('', `- ${clockLine(m.kitClock, { site: m.siteClock })}`);
-    for (const n of m.notes.slice(0, 3)) L.push(`- ${n}`);
+    for (const n of m.notes.slice(0, 5)) L.push(`- ${n}`);
+    if (m.unmeasured)
+      L.push(
+        `- ✖ unmeasured: ${
+          m.unmeasured.css.length
+            ? m.unmeasured.css
+                .slice(0, 6)
+                .map((c) => `\`${c.name}\` (${c.kind}, ${c.timing})`)
+                .join(' · ')
+            : 'no CSS transition or animation was recorded'
+        }`,
+      );
     L.push(`- ✔ \`motion-modes.json\` + \`motion-modes.md\`: every frame's grid, the held cells and the script each side was given.`);
     L.push('');
   }

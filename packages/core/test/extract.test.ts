@@ -61,7 +61,15 @@ describe('extract: files you can use', () => {
     expect(m.code).toContain('new THREE.RawShaderMaterial');
     expect(m.code).toContain("uNoise: { file: '/textures/noise.png', wrap: 'RepeatWrapping', minFilter: 'NearestFilter', magFilter: 'NearestFilter' }");
     expect(m.code).toContain('uTime: { value: 12.5 }, // float: last value seen on the site');
-    expect(m.code).toContain('uResolution: { value: new THREE.Vector2(innerWidth, innerHeight) }');
+    // Round 88: a uniform nothing measured is a gap, at its GL default — not a value read off its name
+    expect(m.code).toContain('uResolution: { value: new THREE.Vector2(0, 0) }, // vec2: not measured');
+    expect(m.gaps).toContain('uResolution (vec2)');
+    expect(m.code).toContain('export const gaps = [\n  "uResolution (vec2)"');
+    expect(m.code).not.toContain('not seen: a guess');
+    // the name-based guess of Round 60 is still there, behind --guess-drivers
+    const guessed = shaderModule(prog, { last: {}, textureDir: '/textures', ownAssets: false, textureName: () => 'noise.png', guess: true });
+    expect(guessed.code).toContain('uResolution: { value: new THREE.Vector2(innerWidth, innerHeight) }');
+    expect(guessed.gaps).toEqual([]);
     expect(m.code).toContain('render target');
     expect(m.code).not.toContain('modelViewMatrix: {');
     const own = shaderModule(prog, { last: {}, textureDir: '/textures', ownAssets: true, textureName: () => 'noise.png' });

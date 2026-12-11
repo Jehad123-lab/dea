@@ -347,6 +347,10 @@ common(
     .option('--tape-mb <mb>', 'what the scroll tape may add to the recording (default 64): its stops are spread over the whole page within it')
     .option('--virtual-scroll', "the kit's scroll pane moves its content itself; off by default, so the page scrolls natively")
     .option(
+      '--guess-drivers',
+      'write the old name-based guesses for uniforms nothing measured (uTime → a clock, uResolution → the viewport); off by default, so such a uniform is reported as a gap and left at its GL default',
+    )
+    .option(
       '--input-probe',
       'run the input probe in a --quick run too, so report/inputs.md has measured |r| for pointer and scroll (it sweeps inside the page, one step per frame, on the page that just recorded)',
     )
@@ -423,6 +427,7 @@ common(
       overlap?: boolean;
       budget?: string;
       virtualScroll?: boolean;
+      guessDrivers?: boolean;
       inputProbe?: boolean;
       probeMs?: string;
       hoverMeasure?: boolean;
@@ -483,6 +488,7 @@ common(
                 ...options(flags),
                 to: to as 'react' | 'next' | 'vanilla' | 'framer' | 'auto',
                 virtualScroll: Boolean(flags.virtualScroll),
+                guessDrivers: Boolean(flags.guessDrivers),
                 inputProbe: Boolean(flags.inputProbe),
                 probeMs: flags.probeMs != null ? Number(flags.probeMs) : undefined,
                 hoverMeasure: Boolean(flags.hoverMeasure),

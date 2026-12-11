@@ -16,6 +16,12 @@
 //
 // The clock is deliberately honest about what it cannot step: CSS transitions and animations run on the compositor, not
 // on the page's clock, so they keep moving in real time and are not part of the fixed step. A report says so.
+//
+// Round 88 (Phase B of the v5 handover): saying so is not enough — the score must name which ones. This module reads the CSS
+// motion the design run recorded (its animations, its transitions and its @keyframes, each with the timing the page ran
+// them at) and turns them into *unmeasured channels*: real movement of the site that no step of the fixed clock could
+// produce, and therefore movement the idle/pointer/scroll score excludes. Nothing here measures a value: the timing is the
+// design run's own reading, and every entry says what it is.
 
 import type { Page } from 'playwright';
 
@@ -74,7 +80,137 @@ export class FixedStepClock {
 }
 
 /**
- * The installer, as a string both pages get through `addInitScript` (before any of their own scripts). Written as plain
+ * The CSS motion a design run recorded, structurally: `MotionDoc['css']` (motion/index.ts) without importing it, so this
+ * module stays a clock and a report, not a decoder.
+ */
+export interface CssMotionSource {
+  animations?: Array<{
+    type?: string;
+    name?: string;
+    target: string;
+    duration?: number | string;
+    delay?: number;
+    easing?: string;
+    iterations?: number;
+    playState?: string;
+    timeline?: string;
+    /**
+     * the animation's keyframes as the design run read them. Chromium answers a CSS animation's own `getTiming().easing`
+     * with the effect's easing ('linear'), and puts the page's easing on each keyframe — so the keyframes are where the
+     * measured `ease-out` really is.
+     */
+    keyframes?: Array<Record<string, unknown>>;
+  }>;
+  keyframes?: Array<{ name: string; css: string }>;
+  transitions?: Array<{ property: string; duration: string; easing: string; delay?: string; count?: number; example: string }>;
+}
+
+/** One channel of the site's motion the fixed clock does not step, named with the timing the design run read. */
+export interface CssMotionChannel {
+  kind: 'animation' | 'transition' | 'keyframes';
+  /** the animation's name, the transitioned property, or the @keyframes name */
+  name: string;
+  /** what it runs on (the element the design run described; '?' when it could not) */
+  target: string;
+  /** the timing the design run recorded, in words */
+  timing: string;
+  /** why it is not in the score */
+  why: string;
+}
+
+/** How many keyframe stops a rule declares (its own 0%, 50%, … lines), read from the rule's CSS text. */
+export function keyframeStops(css: string): number {
+  const body = /\{([\s\S]*)\}\s*$/.exec(css.trim());
+  if (!body) return 0;
+  return (body[1].match(/(?:^|\})\s*(?:from|to|\d+(?:\.\d+)?%)\s*\{/g) ?? []).length;
+}
+
+const ms = (d: number | string | undefined): string => {
+  if (typeof d === 'number' && Number.isFinite(d)) return `${Math.round(d)} ms`;
+  if (typeof d === 'string' && d.trim()) return d.trim();
+  return 'no duration read';
+};
+
+/**
+ * The easing a CSS animation really ran with. The effect's own easing is 'linear' for a CSS animation in Chromium: the page's
+ * `ease-out` sits on each keyframe (`getKeyframes()[i].easing`). One easing over every keyframe is the animation's; several are
+ * named as such, never averaged into one.
+ */
+export function animationEasing(a: { easing?: string; keyframes?: Array<Record<string, unknown>> }): string | null {
+  const own = a.easing && a.easing !== 'linear' ? a.easing : null;
+  const perKey = [
+    ...new Set((a.keyframes ?? []).map((k) => (typeof k.easing === 'string' ? k.easing : null)).filter((x): x is string => Boolean(x) && x !== 'linear')),
+  ];
+  if (perKey.length === 0) return own ?? a.easing ?? null;
+  if (perKey.length === 1) return own && own !== perKey[0] ? `${own} (keyframes ${perKey[0]})` : perKey[0];
+  return `${perKey.join(' / ')} per keyframe`;
+}
+
+/**
+ * The CSS motion of a design run as unmeasured channels of the score. A channel is the site's own movement that runs on the
+ * compositor: the fixed clock cannot step it, so both sides keep moving in real time and the pair of frames carries a
+ * difference the score would wrongly call the kit's. `max` caps the list (the report names the rest by count).
+ */
+export function cssMotionChannels(css: CssMotionSource | null | undefined, opts: { max?: number } = {}): CssMotionChannel[] {
+  const max = opts.max ?? 40;
+  const out: CssMotionChannel[] = [];
+  const why = 'runs on the compositor: the fixed clock does not step it, so it is not measured in the idle/pointer/scroll score';
+  for (const a of css?.animations ?? []) {
+    if (out.length >= max) break;
+    const parts = [ms(a.duration)];
+    if (a.delay) parts.push(`${a.delay} ms delay`);
+    const easing = animationEasing(a);
+    if (easing) parts.push(easing);
+    if (a.iterations != null) parts.push(Number.isFinite(a.iterations) ? `${a.iterations}×` : 'infinite');
+    if (a.playState) parts.push(a.playState);
+    if (a.timeline && a.timeline !== 'DocumentTimeline') parts.push(`on a ${a.timeline}`);
+    out.push({
+      kind: 'animation',
+      name: a.name ?? a.type ?? 'animation',
+      target: a.target || '?',
+      timing: parts.join(', '),
+      why,
+    });
+  }
+  for (const t of css?.transitions ?? []) {
+    if (out.length >= max) break;
+    const parts = [`${t.duration}`.trim() || 'no duration read'];
+    if (t.delay && !/^0s(,\s*0s)*$/.test(t.delay.trim())) parts.push(`${t.delay} delay`);
+    if (t.easing) parts.push(t.easing);
+    if (t.count) parts.push(`${t.count} element(s)`);
+    out.push({
+      kind: 'transition',
+      name: t.property.split(',')[0]?.trim() || 'transition',
+      target: t.example || '?',
+      timing: parts.join(', '),
+      why,
+    });
+  }
+  for (const k of css?.keyframes ?? []) {
+    if (out.length >= max) break;
+    const stops = keyframeStops(k.css);
+    out.push({
+      kind: 'keyframes',
+      name: k.name,
+      target: '@keyframes in the stylesheets',
+      timing: `${stops || 'no'} stop(s); a duration comes from whichever animation uses it`,
+      why,
+    });
+  }
+  return out;
+}
+
+/** The one line a report prints about the channels the clock cannot step. Never a score, never silent. */
+export function unmeasuredLine(channels: CssMotionChannel[]): string {
+  if (!channels.length) return 'unmeasured: no CSS transition or animation was recorded, so the clock had nothing it could not step';
+  const kinds = (['animation', 'transition', 'keyframes'] as const)
+    .map((k) => [k, channels.filter((c) => c.kind === k).length] as const)
+    .filter(([, n]) => n > 0)
+    .map(([k, n]) => `${n} ${k}${n === 1 ? '' : 's'}`);
+  return `unmeasured: ${channels.length} CSS channel(s) the fixed clock does not step (${kinds.join(', ')}) — named one by one in report/motion.md and motion-modes.md, and not counted in the score`;
+}
+
+/** The installer, as a string both pages get through `addInitScript` (before any of their own scripts). Written as plain
  * ES5 inside an IIFE: it has to run in a page DEA does not build, and it must not need a module loader.
  */
 export function clockScript(opts: ClockOptions = {}): string {

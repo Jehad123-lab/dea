@@ -50,6 +50,33 @@ export interface ScriptOptions {
   viewport?: { width: number; height: number };
   /** the size the pointer mode resizes to (both sides are driven to it at the same step) */
   resizeTo?: { width: number; height: number };
+  /**
+   * Round 88 (Phase B): how the scroll is driven on each side, so the script says what the wheel reaches — the site's own
+   * wheel handling (a native document, or a virtual scroll whose content moves), and the kit's pane. Naming only: the step
+   * the script sends is the same either way, because the wheel is the one input every scroll mechanism answers.
+   */
+  scroll?: ScrollDrive;
+}
+
+/** The two sides' scroll, in the terms a report uses: measured mechanism and ratio, and the kit's own pane. */
+export interface ScrollDrive {
+  mechanism: 'native' | 'wheel' | 'unknown' | null;
+  /** page px per px of wheel, measured (null when the read was too little to make a ratio) */
+  wheelRatio?: number | null;
+  /** the kit's pane answers the wheel itself (`--virtual-scroll`) */
+  kitVirtual?: boolean;
+}
+
+/** What one wheel step reaches on each side, in a few words. */
+export function scrollDriveText(s: ScrollDrive | undefined): string {
+  if (!s) return 'the page’s own wheel handling on both sides';
+  const ratio = s.wheelRatio != null ? `${s.wheelRatio} px of page per px of wheel (measured)` : 'a ratio too small to read';
+  if (s.mechanism === 'wheel')
+    return s.kitVirtual
+      ? `the site’s own wheel handling — a virtual scroll, ${ratio} — and the kit’s pane, which moves its content on the wheel too`
+      : `the site’s own wheel handling — a virtual scroll, ${ratio} — while the kit’s page scrolls natively (its window is what the wheel moves)`;
+  if (s.mechanism === 'native') return 'the site’s own wheel handling — a native document scroll — and the kit’s page, which scrolls natively';
+  return `the page’s own wheel handling (the probe read no scroll mechanism on the site${s.kitVirtual ? '; the kit’s pane moves its content on the wheel' : ''})`;
 }
 
 const DEFAULTS = { stepMs: 250, ticksPerShot: 4, shots: 10, viewport: { width: 1440, height: 900 }, resizeTo: { width: 1280, height: 800 } };
@@ -80,7 +107,7 @@ export function modePlan(mode: InputMode, opts: ScriptOptions = {}): ModePlan {
         ? `${(o.shots * o.stepMs * o.ticksPerShot) / 1000}s of nothing but time: the pointer parked at the centre, no scroll`
         : mode === 'pointer'
           ? `a pointer sweep across the viewport${o.shots >= 8 ? `, and a resize to ${o.resizeTo.width}x${o.resizeTo.height}` : ''}`
-          : `a fixed 160 px wheel step on each of the first ${Math.max(1, o.shots - 2)} steps, then two steps at rest`,
+          : `a fixed 160 px wheel step on each of the first ${Math.max(1, o.shots - 2)} steps, then two steps at rest — ${scrollDriveText(opts.scroll)}`,
   };
 }
 

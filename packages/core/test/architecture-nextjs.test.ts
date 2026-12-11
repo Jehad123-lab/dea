@@ -26,6 +26,7 @@ describe('architecture analysis', () => {
           points: false,
           uniforms: [{ name: 'uMouse', type: 'vec2', value: '[0, 0]', driver: { kind: 'pointer', axis: 'x', scale: 1, offset: 0, r: 1 } }],
           textures: [{ sampler: 'tUfx', file: null, placeholder: true }],
+          gaps: [],
           code: '',
           vertex: '',
           fragment: '',
