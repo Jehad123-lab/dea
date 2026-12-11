@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { cpus, platform, totalmem } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import type { Browser } from 'playwright';
 import { decodeAssets } from '../assets/index.ts';
 import { inspectAndRecoverAssets, type RecoveryReport, recoveryLine, recoveryNeedsRebuild, renderRecoveryMd } from '../assets/recover.ts';
@@ -81,6 +81,9 @@ import {
 } from './architecture.ts';
 import type { FontFile } from './codegen/fonts.ts';
 import { engineCodegen, heroCodegen, siteCodegen } from './codegen/index.ts';
+import { checkL4, l4Line, renderL4Md } from './codegen/l4.ts';
+import { engineFingerprint, siteFingerprint, writeCodegenInputs } from './codegen/regen.ts';
+import { runCodegenStage } from './codegen/stages.ts';
 import { checkFrames, type FrameCheckReport, frameStats, MODULE_PREVIEW, type RebuildDecision, renderFrameCheckMd, shouldRebuild } from './framecheck.ts';
 import { type FullPageResult, type PageStopsResult, pageStopsMd, readFullPage, scorePageStops, stopsSheet } from './fullpage.ts';
 import {
@@ -739,6 +742,10 @@ export interface ExtractOptions extends InspectOptions {
    * modules are written with --site-code.
    */
   engine?: string | null;
+  /**
+   * Phase 6 (Round 94): the L4 line limit (v5 2.3's 400; a caller may tighten it, never loosen it silently).
+   */
+  l4MaxLines?: number;
   /**
    * Phase 4: a free font file to stand in for a font whose own licence does not allow the rebuild to serve it. It is measured
    * with fontTools like the site's own fonts, and served under the site's family name with the measured size-adjust/overrides.
@@ -3501,66 +3508,116 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
   // Phase 4 (Round 92): the site's DOM, CSS, routes, content and fonts as a real codebase (`site/`), from what the design run
   // measured and the fonts the assets stage kept. The report is written either way; the files only with --site-code, which is
   // how the other code stages are asked for.
+  //
+  // Round 94: the stage's exact inputs are saved (`kit/codegen-inputs.json`) and the stage runs through the content-hash cache,
+  // so the same evidence under the same generator is served from the cache instead of being emitted again — and `dea generate`
+  // can write this codebase later from the run folder alone, with no browser and no capture.
+  const codegenFiles: Record<string, string> = {};
   {
-    const heroJson = await readJson<{ schema?: string }>(join(out, 'public/rebuild/hero.json')).catch(() => null);
+    const heroJsonText = await readFile(join(out, 'public/rebuild/hero.json'), 'utf8').catch(() => null);
+    const heroJson = heroJsonText ? (JSON.parse(heroJsonText) as { schema?: string }) : null;
     const layerCode = await readFile(join(out, 'public/rebuild/hero/singletons.js'), 'utf8').catch(() => null);
     const swapPath = opts.swapFont ?? null;
     const swapFont: FontFile | null = swapPath
       ? { family: basename(swapPath).replace(/\.[^.]+$/, ''), weight: '400', style: 'normal', file: `public/fonts/${basename(swapPath)}`, source: swapPath }
       : null;
-    const site = await siteCodegen({
+    const inputs = {
       site: url,
-      designDir,
+      target,
+      design: relative(out, designDir),
+      rebuild: 'public/rebuild',
+      stack: 'kit/stack.json',
       fonts: siteFontFiles,
       swapFont,
-      hero: { manifest: heroJson as never, layerModule: layerCode },
       shaderModules: mods.map((m) => ({ file: m.file, name: m.name, fullscreen: m.fullscreen, points: m.points, code: m.code })),
-      target,
-    }).catch((e) => {
-      say(
-        `site: skipped (${String((e as Error)?.message ?? e)
-          .split('\n')[0]
-          .slice(0, 120)})`,
-      );
-      return null;
+      hero: { manifest: heroJson ? 'public/rebuild/hero.json' : null, layer: layerCode ? 'public/rebuild/hero/singletons.js' : null },
+    };
+    await writeCodegenInputs(out, inputs).catch(() => {});
+    const site = await runCodegenStage({
+      stage: 'site',
+      fingerprint: await siteFingerprint({ ...inputs, schema: 'dea.codegen-inputs/1' }, designDir, { manifest: heroJsonText, layer: layerCode }),
+      cache,
+      produce: async () => {
+        const s = await siteCodegen({
+          site: url,
+          designDir,
+          fonts: siteFontFiles,
+          swapFont,
+          hero: { manifest: heroJson as never, layerModule: layerCode },
+          shaderModules: inputs.shaderModules,
+          target,
+        }).catch((e) => {
+          say(
+            `site: skipped (${String((e as Error)?.message ?? e)
+              .split('\n')[0]
+              .slice(0, 120)})`,
+          );
+          return null;
+        });
+        return s ? { files: s.files, report: s.report, line: s.line } : null;
+      },
     });
     if (site) {
+      Object.assign(codegenFiles, site.files);
       await put('report/site.md', site.report);
       if (opts.siteCode) {
         for (const [f, code] of Object.entries(site.files)) await put(f, code);
-        say(`site code: ${Object.keys(site.files).length} file(s) under site/ — ${site.line}`);
+        say(`site code: ${Object.keys(site.files).length} file(s) under site/ — ${site.line}${site.reused ? ' (from the codegen cache)' : ''}`);
       } else say(site.line);
-      for (const g of site.plan.gaps.slice(0, 4)) say(`  site gap: ${g}`);
+      const gaps = (site as { plan?: { gaps?: string[] } }).plan?.gaps ?? [];
+      for (const g of gaps.slice(0, 4)) say(`  site gap: ${g}`);
     }
   }
 
   // Phase 5 (Round 93): the custom-engine plugin. A site that renders with its own WebGL2 engine (Buttermax) is ported to
   // three.js — the site's own shaders, render targets, pass graph, repeats and ping-pong loops — because the engine is not on
   // npm and v5 3.7 asks for the closest honest equivalent, labelled port:. The report is written every run; the modules are
-  // written with --site-code, like the other code stages.
+  // written with --site-code, like the other code stages. Round 94 runs it through the same content-hash cache.
   {
-    const stackDoc = await readJson<StackDoc>(join(out, 'kit/stack.json')).catch(() => null);
-    const engine = await engineCodegen({
-      site: url,
-      rebuildDir: join(out, 'public/rebuild'),
-      stack: stackDoc,
-      only: opts.engine ?? null,
-    }).catch((e) => {
-      say(
-        `engine: skipped (${String((e as Error)?.message ?? e)
-          .split('\n')[0]
-          .slice(0, 120)})`,
-      );
-      return null;
+    const stackText = await readFile(join(out, 'kit/stack.json'), 'utf8').catch(() => null);
+    const stackDoc = stackText ? (JSON.parse(stackText) as StackDoc) : null;
+    const rebuildDir = join(out, 'public/rebuild');
+    const engine = await runCodegenStage({
+      stage: 'engine',
+      fingerprint: await engineFingerprint(rebuildDir, stackText, opts.engine ?? null),
+      cache,
+      produce: async () => {
+        const e = await engineCodegen({
+          site: url,
+          rebuildDir,
+          stack: stackDoc,
+          only: opts.engine ?? null,
+        }).catch((err) => {
+          say(
+            `engine: skipped (${String((err as Error)?.message ?? err)
+              .split('\n')[0]
+              .slice(0, 120)})`,
+          );
+          return null;
+        });
+        return e ? { files: e.files, report: e.report, line: e.line } : null;
+      },
     });
     if (engine) {
+      Object.assign(codegenFiles, engine.files);
       await put('report/engine.md', engine.report);
-      if (engine.plan && opts.siteCode) {
+      if (Object.keys(engine.files).length && opts.siteCode) {
         for (const [f, code] of Object.entries(engine.files)) await put(f, code);
-        say(`engine code: ${Object.keys(engine.files).length} file(s) under site/ — ${engine.line}`);
+        say(`engine code: ${Object.keys(engine.files).length} file(s) under site/ — ${engine.line}${engine.reused ? ' (from the codegen cache)' : ''}`);
       } else say(engine.line);
-      for (const g of engine.plan?.gaps.slice(0, 3) ?? []) say(`  engine gap: ${g.what}`);
     }
+  }
+
+  // Phase 6 (Round 94): L4 — v5 2.3's quality checks over the codebase the two stages just wrote. The gate is measured, not
+  // promised: a rule with a finding fails the level, and the two rules that are commands read `skipped` here because this
+  // process does not run them (CI's `pnpm typecheck` / `pnpm lint` do, and `dea verify --tools` runs them over the folder).
+  if (Object.keys(codegenFiles).length) {
+    const l4 = checkL4(codegenFiles, { maxLines: opts.l4MaxLines });
+    await put('report/l4.md', renderL4Md(l4));
+    await put('l4.json', `${JSON.stringify(l4, null, 2)}\n`);
+    say(l4Line(l4));
+    for (const r of l4.rules.filter((x) => x.status === 'fail').slice(0, 3))
+      for (const f of r.findings.slice(0, 3)) say(`  l4 ${r.rule}: ${f.file}${f.line ? `:${f.line}` : ''} — ${f.message}`);
   }
 
   // 5. techniques behind it, researched in free sources (cited; values and pointers only, no code copied)

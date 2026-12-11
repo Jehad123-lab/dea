@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import {
@@ -21,12 +22,14 @@ import {
   forgetProfile,
   type InspectOptions,
   type InspectResult,
+  importRun,
   inspectSite,
   installBrowserCleanup,
   investigateInBackground,
   investigationStatus,
   judgeSite,
   kitDir,
+  l4Line,
   libraryAdd,
   libraryHome,
   libraryList,
@@ -47,12 +50,16 @@ import {
   readRunScores,
   readUrl,
   recordReference,
+  regenerate,
+  renderL4Md,
   renderReport,
   renderTimings,
   researchAnswer,
   researchWeb,
   resolveRun,
   runInvestigation,
+  runL4Tools,
+  runsDir,
   type ScoreboardRow,
   type StepKind,
   scoreboardMd,
@@ -63,6 +70,7 @@ import {
   startBudget,
   Timings,
   traceWebGL,
+  verifySiteFolder,
   webSearch,
   withCache,
   withSharedBrowser,
@@ -295,6 +303,79 @@ program
       process.stdout.write(
         `page ${p(r.page.similarity)} (colour ${p(r.page.colour)}, light layout ${p(r.page.layout)}, edges ${p(r.page.edges)})\n${canvasLine(r.canvas)}\n`,
       );
+    }),
+  );
+
+program
+  .command('generate')
+  .alias('regen')
+  .description(
+    'Phase 6: write a run’s codebase (site/) again from the run folder alone — no browser, no capture. Both codegen stages run through the content-hash cache, so the same evidence under the same generator is served from the cache',
+  )
+  .argument('<run>', 'a run id, or a run folder (an unpacked GitHub Actions artifact works)')
+  .option('--out <dir>', 'where to write (default: the run folder itself)')
+  .option('--engine <name>', 'auto (default), buttermax, or off', 'auto')
+  .option('--no-cache', 'read and write nothing in DEA’s cache')
+  .option('--max-lines <n>', 'the L4 line limit (default 400, v5 2.3)')
+  .option('--json', 'print the result as JSON')
+  .action((ref: string, flags: { out?: string; engine: string; cache: boolean; maxLines?: string; json?: boolean }) =>
+    run(async () => {
+      const dir = ref.includes('/') || ref.includes(String.fromCharCode(92)) || existsSync(ref) ? ref : await resolveRun(ref, runsDir());
+      const cache = flags.cache ? new ContentCache() : null;
+      const r = await regenerate({
+        runDir: dir,
+        outDir: flags.out,
+        cache,
+        engine: flags.engine === 'auto' ? null : flags.engine === 'off' ? 'off' : 'buttermax',
+        maxLines: flags.maxLines ? Number(flags.maxLines) : undefined,
+      });
+      if (flags.json)
+        return void process.stdout.write(
+          `${JSON.stringify({ runId: r.runId, outDir: r.outDir, stages: r.stages, l4: r.l4 ? { pass: r.l4.pass, rules: r.l4.rules.map((x) => ({ rule: x.rule, status: x.status, findings: x.findings.length })) } : null, gaps: r.gaps }, null, 2)}\n`,
+        );
+      process.stdout.write(
+        `\n${r.line}\n\nCode: ${relative(process.cwd(), r.outDir)}/site/   ${r.outDir}/report/l4.md   ${r.outDir}/generate.json\n${r.l4 ? `${l4Line(r.l4)}\n` : ''}`,
+      );
+      if (r.l4 && !r.l4.pass) process.exitCode = 1;
+    }),
+  );
+
+program
+  .command('verify')
+  .description(
+    "Phase 6: run v5's L4 checks over a generated codebase (no tapes, provenance, file size, numbers, one place; with --tools also typecheck and lint)",
+  )
+  .argument('<run>', 'a run id, a run folder, or a site/ folder')
+  .option('--tools', 'also run tsc --noEmit and biome lint over the codebase, and count their results')
+  .option('--max-lines <n>', 'the line limit (default 400, v5 2.3)')
+  .option('--json', 'print the report as JSON')
+  .action((ref: string, flags: { tools?: boolean; maxLines?: string; json?: boolean }) =>
+    run(async () => {
+      const dir = ref.includes('/') || ref.includes(String.fromCharCode(92)) || existsSync(ref) ? ref : await resolveRun(ref, runsDir());
+      const maxLines = flags.maxLines ? Number(flags.maxLines) : undefined;
+      const tools = flags.tools ? await runL4Tools({ dir: existsSync(join(dir, 'site')) ? join(dir, 'site') : dir }) : {};
+      const { siteDir, l4 } = await verifySiteFolder(dir, { maxLines, ...tools });
+      if (flags.json) return void process.stdout.write(`${JSON.stringify(l4, null, 2)}\n`);
+      process.stdout.write(`\n${l4Line(l4)}\n\n${renderL4Md(l4)}`);
+      if (!l4.pass) process.exitCode = 1;
+      else process.stderr.write(`checked ${relative(process.cwd(), siteDir)}\n`);
+    }),
+  );
+
+program
+  .command('import')
+  .description('take a run folder made elsewhere (a GitHub Actions artifact, another machine) into the runs folder, and re-point the stage folders it names')
+  .argument('<folder>', 'the run folder to import')
+  .option('--id <run id>', 'the id to file it under (default: the id in its run.json)')
+  .option('--json', 'print the result as JSON')
+  .action((folder: string, flags: { id?: string; json?: boolean }) =>
+    run(async () => {
+      const r = await importRun(folder, { id: flags.id });
+      if (flags.json) return void process.stdout.write(`${JSON.stringify(r, null, 2)}\n`);
+      process.stdout.write(`\nrun ${r.id} imported → ${relative(process.cwd(), r.dir)}\n`);
+      for (const [k, v] of Object.entries(r.sources)) process.stdout.write(`  ${k} → ${relative(process.cwd(), v)}\n`);
+      for (const n of r.notes) process.stdout.write(`  ${n}\n`);
+      process.stdout.write(`\nRead it: dea report ${r.id}\nWrite its codebase: dea generate ${r.id}\nVerify it at L4: dea verify ${r.id} --tools\n`);
     }),
   );
 

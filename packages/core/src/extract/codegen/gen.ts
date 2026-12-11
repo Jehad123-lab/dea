@@ -62,16 +62,17 @@ function componentJsx(node: ComponentNode): { body: string; imports: string[] } 
   if (node.list) {
     const { tag, classes } = signatureParts(node.list.signature);
     lines.push(`      {/* @evidence measured: ${node.list.items.length} repeated ${node.list.signature} sibling(s) inside \`${node.selector}\` */}`);
-    lines.push('      {items.map((item, i) => (');
-    lines.push(`        <${tag} key={i}${classes ? ` className={${q(classes)}}` : ''}>`);
-    lines.push('          {item.texts.map((t, j) => (');
-    lines.push('            <p key={j}>{t}</p>');
+    lines.push('      {items.map((item) => (');
+    lines.push(`        <${tag} key={item.texts[0] ?? item.links[0]?.href ?? item.images[0]?.src ?? 'item'}${classes ? ` className={${q(classes)}}` : ''}>`);
+    lines.push('          {item.texts.map((t) => (');
+    lines.push('            <p key={t}>{t}</p>');
     lines.push('          ))}');
-    lines.push('          {item.links.map((l, j) => (');
-    lines.push('            <a key={j} href={l.href}>{l.text}</a>');
+    lines.push('          {item.links.map((l) => (');
+    lines.push('            <a key={l.href} href={l.href}>{l.text}</a>');
     lines.push('          ))}');
-    lines.push('          {item.images.map((img, j) => (');
-    lines.push('            <img key={j} src={img.src} alt={img.alt} />');
+    lines.push('          {item.images.map((img) => (');
+    lines.push('            // biome-ignore lint/performance/noImgElement: the capture measured the element and its text, not the file’s intrinsic size');
+    lines.push('            <img key={img.src} src={img.src} alt={img.alt} />');
     lines.push('          ))}');
     lines.push(`        </${tag}>`);
     lines.push('      ))}');
@@ -132,16 +133,24 @@ function routePage(route: SitePlan['routes'][number]): string {
   L.push('');
   L.push(`export default function ${route.name}Page() {`);
   L.push('  return (');
+  L.push('  // @evidence choice: a captured heading at level 3 or deeper renders as <h3>, so the page’s own outline keeps its levels.');
   L.push('    <main>');
-  L.push('      {content.headings.map((h, i) => (h.level >= 3 ? <h3 key={i}>{h.text}</h3> : <h2 key={i}>{h.text}</h2>))}');
-  L.push('      {content.paragraphs.map((p, i) => (');
-  L.push('        <p key={i}>{p}</p>');
+  // a key is the content's own value, never the array index: the page's heading, sentence, image or link is what a
+  // re-render must follow (and `react/noArrayIndexKey` is a lint error in the generated project's own config)
+  L.push(
+    `      {content.headings.map((h) => (h.level >= 3 ? <h3 key={\`\${h.level}-\${h.text}\`}>{h.text}</h3> : <h2 key={\`\${h.level}-\${h.text}\`}>{h.text}</h2>))}`,
+  );
+  L.push('      {content.paragraphs.map((p) => (');
+  L.push('        <p key={p}>{p}</p>');
   L.push('      ))}');
-  L.push('      {content.images.map((img, i) => (');
-  L.push('        <img key={i} src={img.src} alt={img.alt} />');
+  L.push('      {content.images.map((img) => (');
+  L.push(
+    '        // biome-ignore lint/performance/noImgElement: the capture measured the element and its text, not the file’s intrinsic size, so next/image’s required width and height would be invented numbers',
+  );
+  L.push('        <img key={img.src} src={img.src} alt={img.alt} />');
   L.push('      ))}');
-  L.push('      {content.links.map((l, i) => (');
-  L.push('        <a key={i} href={l.href}>{l.text}</a>');
+  L.push('      {content.links.map((l) => (');
+  L.push('        <a key={l.href} href={l.href}>{l.text}</a>');
   L.push('      ))}');
   L.push('    </main>');
   L.push('  );');
@@ -195,9 +204,15 @@ ${roots.length ? '' : '// no landmark was measured on the home page: the page ha
     {
       name: 'dea-site',
       private: true,
-      scripts: { dev: 'next dev', build: 'next build', start: 'next start' },
+      scripts: {
+        dev: 'next dev',
+        build: 'next build',
+        start: 'next start',
+        typecheck: 'tsc --noEmit',
+        lint: 'biome check .',
+      },
       dependencies: { next: '^15.0.0', react: '^19.0.0', 'react-dom': '^19.0.0', three: '^0.170.0', '@react-three/fiber': '^9.0.0' },
-      devDependencies: { typescript: '^5.6.0', '@types/react': '^19.0.0', '@types/node': '^22.0.0' },
+      devDependencies: { typescript: '^5.6.0', '@types/react': '^19.0.0', '@types/node': '^22.0.0', '@biomejs/biome': '^2.6.4' },
     },
     null,
     2,
@@ -239,18 +254,23 @@ ${roots.length ? '' : '// no landmark was measured on the home page: the page ha
  */
 export function genR3f(plan: SitePlan): Record<string, string> {
   const files: Record<string, string> = {};
-  files['runtime/bus.ts'] = BUS_SOURCE;
-  for (const p of plan.gl.passes) files[`shaders/${p.file}`] = p.code;
+  files['runtime/bus.ts'] =
+    `// @evidence glue: DEA’s input bus — the page’s own inputs (scrollY, innerWidth, the pointer, getBoundingClientRect) read by the browser; the scheduling and the shapes are DEA’s.
+// @numbers: glue — the bus’s constants (0.5 as the pointer’s centre, 1000 ms per second, the 0.8/0.1 bar a box is matched at) are DEA’s wiring, not the site’s numbers.
+// @size: glue — the one input bus every DEA kit ships byte for byte (scripts/build-kit-bus.mjs checks it), so it is one file by design.
+${BUS_SOURCE}`;
+  // the module the kit generated already lives at `shaders/<Name>.js`: keep its own path, do not nest it under `shaders/` again
+  for (const p of plan.gl.passes) files[p.file] = p.code;
   const names = plan.gl.passes.map((p) => ({ ...p, component: passComponentName(p.file) }));
   for (const p of names) {
     files[`gl/passes/${p.component}.tsx`] = `'use client';
-// @evidence measured: \`shaders/${p.file}\` is the site’s own GLSL and the uniform values the run measured for \`${p.name}\`.
+// @evidence measured: \`${p.file}\` is the site’s own GLSL and the uniform values the run measured for \`${p.name}\`.
 // @evidence glue: the clock, pointer, scroll and viewport come from the page’s one input bus (runtime/bus.ts), and this
 // component’s boundary is DEA’s.
 import { useFrame } from '@react-three/fiber';
 import { useMemo } from 'react';
 import { getBus } from '../../runtime/bus';
-import { createMaterial, update } from '../../shaders/${p.file}';
+import { createMaterial, update } from '../../${p.file}';
 
 export default function ${p.component}() {
   const material = useMemo(() => createMaterial(), []);
@@ -258,6 +278,8 @@ export default function ${p.component}() {
     const s = getBus().read();
     update(material, { time: s.time, scrollY: s.scroll.y, pointer: s.pointer, width: s.viewport.w, height: s.viewport.h });
   });
+  // @evidence port: a 2×2 plane in three.js’s units covers the same clip space the site’s own quad does; 127 segments are the
+  // kit’s point-cloud density for a points pass, not a measured count.
   return ${
     p.points
       ? '<points material={material}>\n      <planeGeometry args={[2, 2, 127, 127]} />\n    </points>'
@@ -289,12 +311,13 @@ import { Canvas } from '@react-three/fiber';
 import DomQuad from './DomQuad';
 ${names.map((p) => `import ${p.component} from './passes/${p.component}';`).join('\n')}
 
-const QUADS = [
+const QUADS: Array<{ selector: string; rect: [number, number, number, number] }> = [
 ${quadRows || '  // no measured section selector is read by the site’s own code'}
 ];
 
 export default function Stage() {
   return (
+    // @evidence choice: the R3F camera — a clip-space quad needs no perspective, and three’s Canvas needs a camera: it sits at z=3 with a 45° field, which the emitted quad ignores.
     <Canvas camera={{ position: [0, 0, 3], fov: 45 }} style={{ position: 'fixed', inset: 0, zIndex: 0, pointerEvents: 'none' }}>
 ${names.map((p) => `      <${p.component} key={${q(p.file)}} />`).join('\n') || '      {/* no shader module was generated for this site */}'}
       {QUADS.map((qq) => (
