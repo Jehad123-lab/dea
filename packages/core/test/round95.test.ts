@@ -91,16 +91,21 @@ async function planFiles(): Promise<Record<string, string>> {
 }
 
 describe('Round 95: an item list measured empty is typed, not `never[]`', () => {
-  it('writes the repeated sibling’s shape as a named interface and annotates the list with it', async () => {
+  // Round 96 moved the repeated siblings out of the component and into the measured tree (content/dom.json), where each one is
+  // the element, its own class and its own href — a shape with no `items` const and no `never[]` to read off. The round-95
+  // concern is unchanged and still checked here: an item the capture measured empty is kept as itself, and the generated folder
+  // typechecks (the real `tsc --noEmit` below) whether a list held 0 items or 40.
+  it('keeps the repeated sibling the capture measured empty — no text, no link, no image — as itself', async () => {
     const files = await planFiles();
-    const header = files['site/components/HeaderRight.tsx'];
-    expect(header).toContain('interface HeaderRightItem {');
-    expect(header).toContain('href: string;');
-    expect(header).toContain('const items: HeaderRightItem[] = [');
-    // the item really is the empty one lusion.co measured: no text, no link, no image
-    expect(header).toMatch(/"texts": \[\],\n {4}"links": \[\],\n {4}"images": \[\]/);
-    // the shape is written once, in the file that uses it
-    expect(header).not.toContain('const items = [');
+    const tree = JSON.parse(files['site/content/dom.json']).trees.HeaderRight as Array<Record<string, unknown>>;
+    // the three empty buttons lusion.co really measured: an element with its class and nothing inside it
+    expect(tree).toHaveLength(3);
+    for (const node of tree) {
+      expect(node.tag).toBe('button');
+      expect(node.text).toBeUndefined();
+      expect(node.children).toBeUndefined();
+    }
+    expect(tree[0].i).toBe(4);
   });
 
   it('reads a route’s JSON content through its own interface, so an empty page typechecks', async () => {
@@ -170,27 +175,21 @@ describe('Round 95: an item list measured empty is typed, not `never[]`', () => 
 });
 
 describe('Round 95: a generated control says what it is', () => {
-  it('gives a repeated `<button>` an explicit type', async () => {
+  // Round 96 writes a control from the measured data (one `createElement` per element), so the two a11y findings of round 95
+  // cannot be produced by construction: a `<button>` is created as a button element with the page's own attributes, and an `<a>`
+  // gets `href` only when the capture measured one on that very element — a dead anchor is written as the element it is, with no
+  // href invented for it. The real `biome lint` below is the proof that the rules do not fire over the generated folder.
+  it('gives an anchor only the href the capture measured, and leaves a dead one without a link', async () => {
     const files = await planFiles();
-    const header = files['site/components/HeaderRight.tsx'];
-    expect(header).toContain('<button key={item.texts[0] ?? item.links[0]?.href ?? item.images[0]?.src ?? item.href} type="button">');
-    expect(header).not.toMatch(/<button (?![^>]*type="button")/);
-  });
-
-  it('gives a repeated `<a>` its own measured href, and does not write that link a second time inside it', async () => {
-    const files = await planFiles();
-    const menu = files['site/components/HeaderMenuLinks.tsx'];
-    expect(menu).toContain('href={item.href}');
-    expect(menu).toContain('{item.links.filter((l) => l.href !== item.href).map((l) => (');
-    expect(menu).not.toMatch(/<a (?![^>]*href=)/);
-  });
-
-  it('renders a repeated anchor the capture measured with no href as a span, and says why', async () => {
-    const files = await planFiles();
-    const dead = files['site/components/HeaderDeadLinks.tsx'];
-    expect(dead).toContain('<span key={');
-    expect(dead).toContain('@evidence choice: the repeated sibling is an <a>');
-    expect(dead).not.toMatch(/<a (?![^>]*href=)/);
+    const tree = JSON.parse(files['site/content/dom.json']).trees as Record<string, Array<{ tag: string; href?: string; children?: unknown }>>;
+    const menu = tree.HeaderMenuLinks;
+    // three repeated anchors, each with its own measured href
+    expect(menu.map((n) => n.href)).toEqual(['https://example.test/', 'https://example.test/about', 'https://example.test/projects']);
+    const dead = tree.HeaderDeadLinks;
+    expect(dead).toHaveLength(3);
+    for (const node of dead) expect(node.href).toBeUndefined();
+    // the renderer writes an attribute when the measurement has it, and writes nothing when it has not
+    expect(files['site/components/Tree.tsx']).toContain('if (node.href) props.href = node.href;');
   });
 
   const biome = findBin('biome', process.cwd());

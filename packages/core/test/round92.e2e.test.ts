@@ -183,7 +183,8 @@ describe.skipIf(!process.env.DEA_E2E)('Round 92: stylesheets, DOM, routes and fo
       }
       const out = siteFiles(plan);
       expect(out.files['site/styles/site.css']).toContain('@import');
-      expect(out.files['site/components/Main.tsx']).toContain('<HomeGoal />');
+      // Round 96: the landmark's measured subtree is rendered by ./Tree, and its child landmarks are the components it passes in
+      expect(out.files['site/components/Main.tsx']).toContain('parts={{ HomeGoal');
       expect(out.files['site/app/works/page.tsx']).toContain('content/works.json');
 
       // the re-emitted CSS, served, draws the fixture's own DOM the same way

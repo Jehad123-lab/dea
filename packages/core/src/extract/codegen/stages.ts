@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { type ContentCache, cacheKey } from '../../cache.ts';
+import type { ContentCache } from '../../cache.ts';
+import { cacheKey } from '../../cache.ts';
+import type { SiteAsset } from './site.ts';
 
 // Phase 6 (Round 94): the stage cache the v5 roadmap asks for — "so regenerating doesn't recapture".
 //
@@ -19,7 +21,7 @@ import { type ContentCache, cacheKey } from '../../cache.ts';
 /** The generator's own version: bump it whenever an emitted file may change, and only that stage's entries go stale. */
 export const CODEGEN_VERSIONS = {
   // /4 (Round 95): the item interface, the button/anchor attributes, the route page's PageContent, the stylesheet split
-  site: 'dea.site/4',
+  site: 'dea.site/5',
   // /4 (Round 95): the summary line names the library the stack reader found instead of "none in the recording"
   engine: 'dea.engine/4',
 } as const;
@@ -30,6 +32,8 @@ export interface StageOutput {
   files: Record<string, string>;
   report: string;
   line: string;
+  /** files the stage hands the writer as bytes rather than text (a font the licence check passed), copied unchanged */
+  assets?: SiteAsset[];
 }
 
 export interface StageRun extends StageOutput {
@@ -121,7 +125,7 @@ export async function runCodegenStage(input: {
         try {
           const doc = JSON.parse(raw) as StageOutput & { made?: string };
           cache.stats.reused.push({ what: `codegen ${input.stage}`, at: doc.made ?? '' });
-          return { stage: input.stage, key, reused: true, made: doc.made, files: doc.files, report: doc.report, line: doc.line };
+          return { stage: input.stage, key, reused: true, made: doc.made, files: doc.files, report: doc.report, line: doc.line, assets: doc.assets ?? [] };
         } catch {
           /* a corrupt entry is a miss, not an error */
         }
@@ -140,5 +144,5 @@ export async function runCodegenStage(input: {
         { 'out.json': JSON.stringify({ ...out, made }) },
       )
       .catch(() => {});
-  return { stage: input.stage, key, reused: false, made, files: out.files, report: out.report, line: out.line };
+  return { stage: input.stage, key, reused: false, made, files: out.files, report: out.report, line: out.line, assets: out.assets ?? [] };
 }

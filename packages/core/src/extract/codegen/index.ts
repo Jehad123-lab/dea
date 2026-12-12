@@ -11,7 +11,7 @@ import { heroFiles, heroPlanMd } from './emit.ts';
 import type { FontFile } from './fonts.ts';
 import { siteFiles, sitePlanMd } from './gen.ts';
 import { buildHeroPlan, heroLine } from './hero.ts';
-import { buildSitePlan, type SiteInput, type SitePlan } from './site.ts';
+import { buildSitePlan, type SiteAsset, type SiteInput, type SitePlan } from './site.ts';
 import type { DecodedBundle } from './symbols.ts';
 import type { TranslateLimits } from './translate.ts';
 import type { HeroPlan } from './types.ts';
@@ -159,7 +159,7 @@ export async function siteCodegen(input: {
   hero?: SiteInput['hero'];
   shaderModules?: SiteInput['shaderModules'];
   target: SiteInput['target'];
-}): Promise<{ plan: SitePlan; files: Record<string, string>; report: string; line: string } | null> {
+}): Promise<{ plan: SitePlan; files: Record<string, string>; report: string; line: string; assets: SiteAsset[] } | null> {
   const dir = input.designDir ?? null;
   const read = async (rel: string): Promise<string | null> => (dir ? readFile(join(dir, rel), 'utf8').catch(() => null) : null);
   const sheets: SiteInput['sheets'] = [];
@@ -211,7 +211,8 @@ export async function siteCodegen(input: {
     target: input.target,
   });
   const out = siteFiles(plan);
-  return { plan, files: out.files, report: out.report ?? sitePlanMd(plan), line: plan.line };
+  // the bytes a font rule points at travel with the plan: a string map cannot hold them, so the writer copies each one
+  return { plan, files: out.files, report: out.report ?? sitePlanMd(plan), line: plan.line, assets: plan.fontAssets };
 }
 /**
  * The whole Phase C step: hero passes from the pass map, a module for every pass whose owner translates, and the files and

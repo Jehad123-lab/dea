@@ -1,12 +1,12 @@
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import type { ContentCache } from '../../cache.ts';
 import { engineCodegen } from './engine/index.ts';
 import type { FontFile } from './fonts.ts';
 import { siteCodegen } from './index.ts';
 import { checkL4, L4_MAX_LINES, type L4Report, type L4ToolResult, renderL4Md } from './l4.ts';
-import type { SiteInput } from './site.ts';
+import type { SiteAsset, SiteInput } from './site.ts';
 import { hashFiles, hashJson, hashTree, runCodegenStage } from './stages.ts';
 
 // Phase 6 (Round 94): regenerating a run's codebase without capturing anything.
@@ -173,6 +173,13 @@ export async function regenerate(opts: RegenOptions): Promise<RegenResult> {
   const heroManifest = inputs.hero.manifest ? await readFile(resolveIn(runDir, inputs.hero.manifest) ?? '', 'utf8').catch(() => null) : null;
   const heroLayer = inputs.hero.layer ? await readFile(resolveIn(runDir, inputs.hero.layer) ?? '', 'utf8').catch(() => null) : null;
   const hero: HeroEvidence = { manifest: heroManifest, layer: heroLayer };
+  // Round 96: a font's `source` is where the run that captured it kept the bytes, and a run that moved (or was unpacked as an
+  // artifact) records a path on another machine. The same font is in the run itself, at the `file` the rebuild serves — so the
+  // file is resolved here, where the run is, and the stage reads (and the writer copies) that one.
+  const fonts = inputs.fonts.map((f) => ({ ...f, source: resolveIn(runDir, f.source) ?? resolveIn(runDir, f.file) ?? f.source }));
+  const swapFont = inputs.swapFont
+    ? { ...inputs.swapFont, source: resolveIn(runDir, inputs.swapFont.source) ?? resolveIn(runDir, inputs.swapFont.file) ?? inputs.swapFont.source }
+    : null;
   const outDir = opts.outDir ?? runDir;
   const write = opts.write !== false;
   const site = url || inputs.site;
@@ -189,13 +196,13 @@ export async function regenerate(opts: RegenOptions): Promise<RegenResult> {
       const s = await siteCodegen({
         site,
         designDir,
-        fonts: inputs.fonts,
-        swapFont: inputs.swapFont,
+        fonts,
+        swapFont,
         hero: { manifest: parseJson(heroManifest) as never, layerModule: heroLayer },
         shaderModules: inputs.shaderModules,
         target: inputs.target,
       });
-      return s ? { files: s.files, report: s.report, line: s.line } : null;
+      return s ? { files: s.files, report: s.report, line: s.line, assets: s.assets } : null;
     },
   });
   if (siteStage) {
@@ -208,7 +215,11 @@ export async function regenerate(opts: RegenOptions): Promise<RegenResult> {
       made: siteStage.made,
       line: siteStage.line,
     });
-    if (write) await writeFiles(outDir, siteStage.files, ['report/site.md', siteStage.report]);
+    if (write) {
+      await writeFiles(outDir, siteStage.files, ['report/site.md', siteStage.report]);
+      const carried = await copySiteAssets(join(outDir, 'site'), siteStage.assets ?? [], runDir);
+      for (const path of carried.missing) gaps.push(`font file ${path} was not in the run, so the codebase’s @font-face rule for it 404s`);
+    }
   } else gaps.push('site: the run holds no design evidence (sheets, DOM or routes), so no codebase is written');
 
   const stackText = stackPath ? await readFile(stackPath, 'utf8').catch(() => null) : null;
@@ -249,6 +260,42 @@ export async function regenerate(opts: RegenOptions): Promise<RegenResult> {
   return { runId, url: site, outDir, stages, files, l4, report, line, gaps };
 }
 
+/**
+ * Copy the bytes a stage's `@font-face` rules point at into the codebase it wrote.
+ *
+ * A font is not text, so it is not in the stage's file map: `styles/fonts.css` says `url("/fonts/x.woff2")` and the file itself
+ * has to exist under `site/public/fonts/`, or a served build answers 404 and sets the site's text in a fallback face. The copy is
+ * byte for byte — the run already proved the font's licence (`fontTools`, `fsType`), and `copyFile` re-encodes nothing. A source
+ * the run no longer holds is named, never invented.
+ */
+export async function copySiteAssets(siteDir: string, assets: SiteAsset[], runDir?: string): Promise<{ copied: string[]; missing: string[] }> {
+  const copied: string[] = [];
+  const missing: string[] = [];
+  for (const a of assets) {
+    const to = join(siteDir, a.path);
+    // the run's own copy of the file is the fallback: a recorded source path can name a folder this machine does not have
+    const from = [a.source, runDir ? join(runDir, a.path) : null].filter((p): p is string => Boolean(p));
+    try {
+      await mkdir(dirname(to), { recursive: true });
+      let done = false;
+      for (const source of from) {
+        try {
+          await copyFile(source, to);
+          done = true;
+          break;
+        } catch {
+          /* the next candidate */
+        }
+      }
+      if (done) copied.push(a.path);
+      else missing.push(a.path);
+    } catch {
+      missing.push(a.path);
+    }
+  }
+  return { copied, missing };
+}
+
 async function writeFiles(base: string, files: Record<string, string>, extra: [string, string] | null = null): Promise<void> {
   for (const [name, body] of Object.entries(files)) {
     // the codegen stages key their files from the run folder (`site/app/page.tsx`), which is where they land
@@ -281,6 +328,12 @@ export async function readTree(dir: string): Promise<Record<string, string>> {
   return out;
 }
 
+/**
+ * A file that is not text: a font the codebase carries, an image, a model. It is served, not read, so it is not code the gate can
+ * measure — and reading a WOFF2 as UTF-8 would hand the 400-line rule a line count made of the file's own random bytes.
+ */
+const BINARY_FILE = /\.(woff2?|ttf|otf|eot|png|jpe?g|webp|avif|gif|ico|svgz|glb|gltf|ktx2?|hdr|exr|mp4|webm|mp3|ogg|wav|bin|zip|pdf)$/i;
+
 /** The L4 gate over a folder's `site/`: what `dea verify` reads, and what CI gates a run's codebase on. */
 export async function verifySiteFolder(
   dir: string,
@@ -288,10 +341,11 @@ export async function verifySiteFolder(
 ): Promise<{ siteDir: string; files: Record<string, string>; l4: L4Report }> {
   const siteDir = existsSync(join(dir, 'site')) ? join(dir, 'site') : dir;
   const all = await readTree(siteDir);
-  // the gate's own declaration file (dea verify --tools writes it) is not the site's code
+  // the gate's own declaration file (dea verify --tools writes it) is not the site's code, and neither is a byte asset it serves
   const files: Record<string, string> = {};
   for (const [name, body] of Object.entries(all)) {
     if (name.startsWith('.l4/') || name.startsWith('node_modules/')) continue;
+    if (BINARY_FILE.test(name)) continue;
     files[name] = body;
   }
   return { siteDir, files, l4: checkL4(files, { maxLines: opts.maxLines ?? L4_MAX_LINES, typecheck: opts.typecheck, lint: opts.lint }) };

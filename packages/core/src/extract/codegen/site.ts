@@ -78,6 +78,39 @@ export interface ComponentItem {
   images: Array<{ src: string; alt: string }>;
 }
 
+/**
+ * One measured element of a component's own subtree — the wrappers the site's own stylesheet selects by.
+ *
+ * Round 96. The flat content (`headings`, `paragraphs`, `links`, `images`, `list`) says *what* a landmark holds; this says *where*
+ * it sits: every element the design run kept, with its own tag, id, classes, role, aria-label, its own text, its href/src/alt and
+ * the parent it hangs from. That nesting is what the site's re-emitted CSS is written against — `.framer-dj5mgm > .framer-1womkwn`
+ * matches nothing when the wrappers are dropped — so the rebuild writes the measured tree instead of a content array per landmark.
+ * A nested landmark is not copied into its parent's tree: the node carries `comp`, the component that renders that element, so the
+ * page keeps one component per measured landmark and one DOM element per measured element.
+ */
+export interface TreeNode {
+  /** the element's own index in `design/dom.json` — the row this node was read from, and the rebuild's React key */
+  i: number;
+  tag: string;
+  /** the measured id, omitted when the element carries none */
+  id?: string;
+  /** the measured classes joined by one space: the class attribute's own shape */
+  cls?: string;
+  role?: string;
+  label?: string;
+  /** the element's own `style` attribute, verbatim: what the page sets in place (a `display:contents` root, a fixed layer) */
+  style?: string;
+  /** the element's own direct text (not its children's) */
+  text?: string;
+  /** href for an anchor, src/alt for an image or video */
+  href?: string;
+  src?: string;
+  alt?: string;
+  /** a nested landmark: the name of the component that renders this element here */
+  comp?: string;
+  children?: TreeNode[];
+}
+
 /** One component the DOM groups into: a measured element, its content, its repeated items and its own child components. */
 export interface ComponentNode {
   name: string;
@@ -102,6 +135,8 @@ export interface ComponentNode {
   images: Array<{ src: string; alt: string }>;
   /** repeated sibling structures inside this component (cards, list items), grouped into one list component */
   list: { name: string; tag: string; signature: string; items: ComponentItem[] } | null;
+  /** the measured wrappers below this element, nested as the page has them (a nested landmark is a `comp` node) */
+  tree: TreeNode[];
   children: ComponentNode[];
 }
 
@@ -135,6 +170,24 @@ export interface SiteFontRow {
   css: string;
 }
 
+/**
+ * A file the codebase serves but the generator cannot write as text: a font the licence check passed.
+ *
+ * The bytes stay bytes — `site/public/fonts/x.woff2` is the same file the run kept, copied, not re-encoded — so a stage hands the
+ * writer a source path instead of a string, and `styles/fonts.css` (written by this stage) points at `/fonts/x.woff2`.
+ */
+export interface SiteAsset {
+  /** where it goes inside the codebase (`public/fonts/x.woff2`, which Next.js serves at `/fonts/x.woff2`) */
+  path: string;
+  /** where the run kept the bytes */
+  source: string;
+  family: string;
+  weight: string;
+  style: string;
+  /** why this file may travel: the font's own licence reading */
+  reason: string;
+}
+
 export interface SiteWiring {
   /** the selector the site's own code reads (`#home-goal`) */
   selector: string;
@@ -152,6 +205,8 @@ export interface SitePlan {
   components: ComponentNode[];
   routes: SiteRoute[];
   fonts: SiteFontRow[];
+  /** the font files the codebase has to carry for its `@font-face` rules not to 404 */
+  fontAssets: SiteAsset[];
   wiring: SiteWiring[];
   dom: { elements: number; sections: number; links: number; images: number; components: number; truncated: boolean } | null;
   routeList: { measured: number; written: number; captured: number; limits: string[] } | null;
@@ -261,6 +316,40 @@ export function groupComponents(dom: DomOutline | null, opts: { maxComponents?: 
 
   const signatureOf = (n: DomNode) => `${n.tag}.${[...n.cls].sort().join('.')}`;
 
+  // every element's measured children, by parent index: the tree below a landmark is read from here, so the rebuild keeps the
+  // wrappers the page had instead of a flat list of its content
+  const kidsOf = new Map<number, DomNode[]>();
+  for (const e of els) {
+    const arr = kidsOf.get(e.p) ?? [];
+    arr.push(e);
+    kidsOf.set(e.p, arr);
+  }
+
+  /**
+   * The measured subtree below one element, nested as the page has it. A nested landmark is a `comp` node (the component that
+   * renders it) and is not walked into, so no element is written twice: the child component writes its own subtree.
+   */
+  const subtree = (root: DomNode, compAt: Map<number, string>): TreeNode[] => {
+    const rows = kidsOf.get(root.i) ?? [];
+    return rows.map((e) => {
+      const comp = compAt.get(e.i);
+      if (comp) return { i: e.i, tag: e.tag, comp };
+      const node: TreeNode = { i: e.i, tag: e.tag };
+      if (e.id) node.id = e.id;
+      if (e.cls.length) node.cls = e.cls.join(' ');
+      if (e.role) node.role = e.role;
+      if (e.label) node.label = e.label;
+      if (e.style) node.style = e.style;
+      if (e.text) node.text = e.text;
+      if (e.href) node.href = e.href;
+      if (e.src) node.src = e.src;
+      if (e.alt) node.alt = e.alt;
+      const kids = subtree(e, compAt);
+      if (kids.length) node.children = kids;
+      return node;
+    });
+  };
+
   const build = (n: DomNode, depth: number): ComponentNode => {
     const seed = n.id || n.label || '';
     const heads0 = descendants(n).filter((e) => HEADINGS.has(e.tag) && e.text);
@@ -327,6 +416,9 @@ export function groupComponents(dom: DomOutline | null, opts: { maxComponents?: 
     }
     const kids = depth < 4 ? (children.get(n.i) ?? []).map((c) => build(c, depth + 1)) : [];
     for (const k of kids) k.parent = name;
+    // the nested landmarks the tree renders through their own components — built first, because a tree node names the component
+    const compAt = new Map<number, string>();
+    for (const [k, c] of (children.get(n.i) ?? []).entries()) if (kids[k]) compAt.set(c.i, kids[k].name);
     return {
       name,
       parent: null,
@@ -345,6 +437,7 @@ export function groupComponents(dom: DomOutline | null, opts: { maxComponents?: 
       links,
       images,
       list,
+      tree: subtree(n, compAt),
       children: kids,
     };
   };
@@ -357,7 +450,20 @@ export function groupComponents(dom: DomOutline | null, opts: { maxComponents?: 
     for (const c of n.children) flatten(c);
   };
   for (const r of roots) flatten(r);
-  return flat.slice(0, max);
+  const kept = flat.slice(0, max);
+  // a nested landmark the component cap left out is a `comp` node with no component to render it: it is dropped rather than
+  // written as an import of a file that does not exist (and `report/site.md` says the list was capped)
+  const names = new Set(kept.map((c) => c.name));
+  const prune = (nodes: TreeNode[]): TreeNode[] => {
+    const out: TreeNode[] = [];
+    for (const node of nodes) {
+      if (node.comp && !names.has(node.comp)) continue;
+      out.push(node.children ? { ...node, children: prune(node.children) } : node);
+    }
+    return out;
+  };
+  for (const c of kept) c.tree = prune(c.tree);
+  return kept;
 }
 
 /** The component whose measured rectangle/id holds a selector, for the wiring table. */
@@ -688,8 +794,9 @@ export async function fontPlan(input: {
   fonts: FontFile[];
   swapFont?: FontFile | null;
   metrics?: FontMetrics[] | null;
-}): Promise<{ fonts: SiteFontRow[]; files: Record<string, string>; gaps: string[] }> {
+}): Promise<{ fonts: SiteFontRow[]; files: Record<string, string>; gaps: string[]; assets: SiteAsset[] }> {
   const gaps: string[] = [];
+  const assets: SiteAsset[] = [];
   const all = input.swapFont ? [...input.fonts, input.swapFont] : input.fonts;
   const metrics = input.metrics ?? (all.length ? await readFontMetrics(all) : []);
   const byFile = new Map(metrics.map((m) => [m.file, m]));
@@ -730,6 +837,9 @@ export async function fontPlan(input: {
 }`;
       css.push(rule);
       rows.push({ family: f.family, weight: f.weight, style: f.style, file: f.file, metrics: m, licence, verdict: 'installable', swap: null, css: rule });
+      // the file the rule points at has to be in the codebase, or the rebuild sets its text in a fallback face and the browser’s
+      // 404 is the only trace of it: the bytes are copied, unchanged, to `site/public/fonts/` (Next serves `public/` at `/`)
+      assets.push({ path: f.file, source: f.source, family: f.family, weight: f.weight, style: f.style, reason: licence.reason });
       continue;
     }
     // restricted: the file is not shipped, and a free one stands in under the same family name
@@ -773,13 +883,22 @@ export async function fontPlan(input: {
       swap: { family: candidate.family, file: candidate.file, license: candidate.m.name.licence.slice(0, 160), match },
       css: rule,
     });
+    // the stand-in is served under the restricted font’s family name, so its own file has to be in the codebase too
+    assets.push({
+      path: candidate.file,
+      source: input.swapFont?.source ?? candidate.file,
+      family: candidate.family,
+      weight: f.weight,
+      style: f.style,
+      reason: candidate.m.name.licence ? candidate.m.name.licence.slice(0, 200) : 'a free font, supplied with --swap-font',
+    });
     if (Math.abs(match.widthDelta) > 0.005)
       gaps.push(
         `font ${f.family}: the free stand-in ${candidate.family} sets the sample ${(match.widthDelta * 100).toFixed(1)}% ${match.widthDelta > 0 ? 'wider' : 'narrower'} before size-adjust; size-adjust ${match.sizeAdjust}% corrects the average, but individual line breaks may still move`,
       );
   }
   if (!input.fonts.length) gaps.push('no font file was captured, so the rebuild ships no @font-face rule and the report says so');
-  return { fonts: rows, files: { 'styles/fonts.css': `${css.join('\n\n')}\n` }, gaps };
+  return { fonts: rows, files: { 'styles/fonts.css': `${css.join('\n\n')}\n` }, gaps, assets };
 }
 
 function emptyMetrics(f: FontFile): FontMetrics {
@@ -837,15 +956,20 @@ export async function buildSitePlan(input: SiteInput): Promise<SitePlan> {
     for (const w of s.warnings.slice(0, 4)) gaps.push(`stylesheet ${s.url}: lightningcss warning — ${w}`);
   }
   if (input.dom?.truncated) gaps.push(`the DOM outline stopped at ${input.dom.counts.elements} elements, so components past that point are not in the plan`);
+  if (components.length >= 40)
+    gaps.push(
+      'the component list stops at 40 landmarks: a nested landmark past that point is not written as a component, and its element is left out of the tree it sits in',
+    );
   if (!input.dom) gaps.push('no DOM outline was captured, so no component could be grouped');
   if (!input.routes) gaps.push('no route list was captured, so the rebuild has the home page only');
   for (const w of wiring)
     if (!w.matched) gaps.push(`the site’s own code reads ${w.selector}, but no measured element carries it: the translated layer would read null there`);
   const split = sheets.reduce((n, s) => n + s.files.length, 0);
+  const wrappers = components.reduce((n, c) => n + countTree(c.tree), 0);
   const stylesLine = sheets.length
     ? `${sheets.length} stylesheet${sheets.length === 1 ? '' : 's'} re-emitted (${sheets.reduce((n, s) => n + s.bytes, 0)} → ${sheets.reduce((n, s) => n + s.outBytes, 0)} bytes${split > sheets.length ? `, split into ${split} files` : ''}${sheets.some((s) => s.error) ? `, ${sheets.filter((s) => s.error).length} kept as captured` : ''})`
     : 'no stylesheet was captured';
-  const line = `site: ${components.length} component${components.length === 1 ? '' : 's'}, ${stylesLine}, ${route.routes.length} route${route.routes.length === 1 ? '' : 's'} (${route.routes.filter((r) => r.captured).length} with content), ${font.fonts.length} font${font.fonts.length === 1 ? '' : 's'} (${font.fonts.filter((f) => f.verdict === 'installable').length} installable, ${font.fonts.filter((f) => f.verdict === 'restricted').length} restricted), ${wiring.filter((w) => w.matched).length}/${wiring.length} DOM selectors wired`;
+  const line = `site: ${components.length} component${components.length === 1 ? '' : 's'}, ${wrappers} measured wrapper element${wrappers === 1 ? '' : 's'}, ${stylesLine}, ${route.routes.length} route${route.routes.length === 1 ? '' : 's'} (${route.routes.filter((r) => r.captured).length} with content), ${font.fonts.length} font${font.fonts.length === 1 ? '' : 's'} (${font.fonts.filter((f) => f.verdict === 'installable').length} installable, ${font.fonts.filter((f) => f.verdict === 'restricted').length} restricted, ${font.assets.length} file${font.assets.length === 1 ? '' : 's'} copied), ${wiring.filter((w) => w.matched).length}/${wiring.length} DOM selectors wired`;
   const plan: SitePlan = {
     site: input.site,
     target: input.target,
@@ -853,6 +977,7 @@ export async function buildSitePlan(input: SiteInput): Promise<SitePlan> {
     components,
     routes: route.routes,
     fonts: font.fonts,
+    fontAssets: font.assets,
     wiring,
     dom: input.dom
       ? {
@@ -890,6 +1015,13 @@ export async function buildSitePlan(input: SiteInput): Promise<SitePlan> {
   return plan;
 }
 
+/** How many measured elements a component's tree writes below it (a `comp` node counts as the one element it renders). */
+export function countTree(nodes: TreeNode[]): number {
+  let n = 0;
+  for (const node of nodes) n += 1 + countTree(node.children ?? []);
+  return n;
+}
+
 /** `dea/provenance.json` and `dea/gaps.md`: the sources behind the plan and the gaps it names. */
 function provenance(plan: SitePlan): Record<string, string> {
   return {
@@ -900,9 +1032,18 @@ function provenance(plan: SitePlan): Record<string, string> {
         lines: 'every file names the evidence it was written from in its own header; this index lists the sources by kind',
         sources: {
           styles: plan.styles.map((s) => ({ file: s.file, files: s.files, from: s.url, bytes: s.bytes, outBytes: s.outBytes, reemitted: s.reemitted })),
-          dom: plan.dom ? 'design/dom.json (the page’s own elements, ids, classes and rectangles)' : null,
+          dom: plan.dom
+            ? 'design/dom.json (the page’s own elements, ids, classes and rectangles): kept as the measured tree in content/dom.json, nested as the page has it'
+            : null,
           routes: plan.routes.map((r) => ({ path: r.path, file: r.file, content: r.contentFile, from: r.source })),
           fonts: plan.fonts.map((f) => ({ family: f.family, file: f.file, verdict: f.verdict, reason: f.licence.reason })),
+          fontFiles: plan.fontAssets.map((a) => ({
+            file: `${a.path} (copied unchanged from ${a.source})`,
+            family: a.family,
+            weight: a.weight,
+            style: a.style,
+            reason: a.reason,
+          })),
         },
       },
       null,
