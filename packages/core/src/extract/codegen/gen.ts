@@ -52,14 +52,16 @@ export const passComponentName = (file: string): string => {
  * a class attribute or a sentence the page repeats (eighteen cards with the same class) is written once too — the `one-place` rule
  * is about the code, and the measured data is not repeated into it.
  */
-const TREE_MODULE = `// @evidence measured: content/dom.json — every element the design run kept in design/dom.json, with its own tag, id, classes,
+const TREE_MODULE = (
+  hasStage: boolean,
+) => `// @evidence measured: content/dom.json — every element the design run kept in design/dom.json, with its own tag, id, classes,
 // role, aria-label, its own text, its href/src/alt and the element it hangs from. The nesting is the page's, not DEA's: the site's
 // re-emitted stylesheets select these wrappers (\`.framer-dj5mgm > .framer-1womkwn\` and the like), and a rebuild that drops them
 // has the site's CSS with nothing to attach it to.
 // @evidence choice: the renderer is DEA's — one recursion over that data — and so is \`parts\`: the map from a nested landmark to
 // the component that renders it, which each component passes its own children in.
 import { createElement, type ReactNode } from 'react';
-import dom from '../content/dom.json';
+import dom from '../content/dom.json';${hasStage ? "\nimport Stage from '../gl/Stage';" : ''}
 
 /** One measured element, as \`content/dom.json\` writes it. */
 export interface TreeNode {
@@ -139,12 +141,56 @@ function renderNode(node: TreeNode, parts: Parts): ReactNode {
   if (node.href) props.href = node.href;
   if (node.src) props.src = node.src;
   if (node.alt) props.alt = node.alt;
-  const children: ReactNode[] = [];
+  // @evidence measured: this element is the page's own <canvas> — the node the site's renderer appends to (its id, classes and
+  // inline size are the page's). @evidence choice: the stage mounts in its place, inside the measured wrappers, so the rebuild's
+  // canvas paints exactly where the site's did; the measured attributes sit on the mount element, not on the canvas three makes.
+${hasStage ? "  if (node.tag === 'canvas') return createElement('div', props, createElement(Stage));\n" : ''}  const children: ReactNode[] = [];
   if (node.text) children.push(node.text);
   for (const kid of node.children ?? []) children.push(renderNode(kid, parts));
   return children.length ? createElement(node.tag, props, ...children) : createElement(node.tag, props);
 }
 `;
+
+/**
+ * Round 97: a kit shader module written before the version-line fix, repaired where the site's codebase is written.
+ *
+ * A run keeps the shader modules the kit generated at extract time (`kit/codegen-inputs.json`), so a run captured before the kit
+ * learned to move `#version 300 es` onto the material still holds the broken module — and `dea generate` from that folder would
+ * write a canvas whose every program fails to compile. The repair is the kit's own: the version line leaves the source, the
+ * material declares `glslVersion: THREE.GLSL3`, and the GLSL itself is untouched. A module that already declares it, or one that
+ * has no version line, is written as it is.
+ *
+ * @evidence measured: the module's own text — the two `export const …Shader` lines and the material's option block.
+ */
+export function liftVersionLine(code: string): string {
+  if (code.includes('glslVersion')) return code;
+  // the module's own two source lines, as the kit writes them (`export const …Shader = /* glsl */ ` + a template literal)
+  const source = new RegExp('(\\/\\* glsl \\*\\/ `)#version 300 es\\r?\\n', 'g');
+  if (!source.test(code)) return code;
+  const lifted = code.replace(source, '$1').replace(/#define\s+SHADER_(?:TYPE|NAME)\b[^\n]*\n?/g, '');
+  const options = new RegExp(`^(\\s*)fragmentShader,\\n`, 'm');
+  const declaration = [
+    '$1fragmentShader,',
+    '$1// @evidence measured: the site’s GLSL is GLSL ES 3.00, so the material declares it and three writes the version line first.',
+    '$1glslVersion: THREE.GLSL3,',
+    '',
+  ].join('\n');
+  return lifted.replace(options, declaration);
+}
+
+/** The inline style attribute read into the object React takes (`min-height:100vh;display:contents` → `{ minHeight, display }`). */
+function reactStyle(css: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const part of css.split(';')) {
+    const at = part.indexOf(':');
+    if (at < 1) continue;
+    const name = part.slice(0, at).trim();
+    const value = part.slice(at + 1).trim();
+    if (!name || !value) continue;
+    out[name.startsWith('--') ? name : name.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase())] = value;
+  }
+  return out;
+}
 
 /** One JSX element for a measured node: its own tag, id, classes, role and aria-label kept, its own text inside. */
 function componentJsx(node: ComponentNode): { body: string; imports: string[] } {
@@ -153,6 +199,8 @@ function componentJsx(node: ComponentNode): { body: string; imports: string[] } 
   if (node.classes.length) attrs.push(`className={${q(node.classes.join(' '))}}`);
   if (node.role) attrs.push(`role={${q(node.role)}}`);
   if (node.label) attrs.push(`aria-label={${q(node.label)}}`);
+  // @evidence measured: the element's own inline style, verbatim — the page sets part of its layout nowhere else
+  if (node.style) attrs.push(`style={${JSON.stringify(reactStyle(node.style))}}`);
   // a generated control is never a form’s submit button: `type="button"` is written by construction (Biome useButtonType)
   let tag = node.tag;
   if (tag === 'button') attrs.push('type={"button"}');
@@ -208,7 +256,7 @@ ${body}
 export function componentsFiles(plan: SitePlan): Record<string, string> {
   const files: Record<string, string> = {};
   if (!plan.components.length) return files;
-  files['components/Tree.tsx'] = TREE_MODULE;
+  files['components/Tree.tsx'] = TREE_MODULE(plan.gl.mount === 'dom');
   files['content/dom.json'] = domFile(plan);
   for (const node of plan.components) {
     const { body, imports } = componentJsx(node);
@@ -287,7 +335,10 @@ export function genNext(plan: SitePlan): Record<string, string> {
   const roots = plan.components.filter((c) => !c.parent);
   const home = plan.routes.find((r) => r.path === '/');
   const imports = roots.map((r) => `import ${r.name} from '../components/${r.name}';`).join('\n');
-  const hasStage = plan.gl.passes.length > 0;
+  // Round 97: the stage mounts in the page's own measured <canvas> when it has one (see Tree), and at the top of the page only
+  // when it does not — two canvases for one drawing would be one too many.
+  const hasStage = plan.gl.mount === 'page';
+  const inDom = plan.gl.mount === 'dom';
   files['app/layout.tsx'] = `// @evidence measured: design/dom.json (the page’s own lang and title), the captured stylesheets, each font file’s own licence.
 // @evidence choice: the Next.js App Router layout as the shell — the site’s own stack is what decides it (v5 chapter 3: same stack).
 import type { ReactNode } from 'react';
@@ -308,11 +359,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
 `;
   files['app/page.tsx'] = `// @evidence measured: design/dom.json (the home page’s own sections), content/home.json (its rendered content).
 ${hasStage ? "import Stage from '../gl/Stage';\n" : ''}${imports}
-${roots.length ? '' : '// no landmark was measured on the home page: the page has no grouped section to render\n'}export default function HomePage() {
+${roots.length ? '' : '// no landmark was measured on the home page: the page has no grouped section to render\n'}${
+  inDom ? '// @evidence measured: the page has its own WebGL canvas, so the stage is mounted in that element’s place (components/Tree).\n' : ''
+}export default function HomePage() {
   return (
     <>
-      ${hasStage ? '<Stage />' : ''}
-      ${roots.map((r) => `<${r.name} />`).join('\n      ') || '<main />'}
+${hasStage ? "      <div style={{ position: 'fixed', inset: 0, zIndex: 0, pointerEvents: 'none' }}>\n        <Stage />\n      </div>\n" : ''}      ${roots.map((r) => `<${r.name} />`).join('\n      ') || '<main />'}
     </>
   );
 }
@@ -391,7 +443,7 @@ ${BUS_SOURCE}`;
       `// @evidence src: \`${p.file}\` is the site’s own GLSL for \`${p.name}\`, the shader program the page compiled; the kit’s shader module carries that reading and this file is that module, unchanged.`,
       '// @numbers: src — a shader is its literals: they are the site’s own GLSL constants, carried unchanged from the shader source, not values DEA chose.',
     ].join('\n');
-    files[p.file] = `${head}\n${p.code}`;
+    files[p.file] = `${head}\n${liftVersionLine(p.code)}`;
   }
   const names = plan.gl.passes.map((p) => ({ ...p, component: passComponentName(p.file) }));
   for (const p of names) {
@@ -399,23 +451,27 @@ ${BUS_SOURCE}`;
 // @evidence measured: \`${p.file}\` is the site’s own GLSL and the uniform values the run measured for \`${p.name}\`.
 // @evidence glue: the clock, pointer, scroll and viewport come from the page’s one input bus (runtime/bus.ts), and this
 // component’s boundary is DEA’s.
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useMemo } from 'react';
 import { getBus } from '../../runtime/bus';
 import { createMaterial, update } from '../../${p.file}';
 
 export default function ${p.component}() {
   const material = useMemo(() => createMaterial(), []);
+  // @evidence glue: the stage’s camera is orthographic and reports the viewport in world units, so a 2×2 plane scaled by half of
+  // it covers the canvas exactly — the clip space the site’s own full-screen quad covered. Round 97: before this, the quad was
+  // 2×2 under a perspective camera and drew at 80% of the viewport’s height.
+  const viewport = useThree((s: { viewport: { width: number; height: number } }) => s.viewport);
   useFrame(() => {
     const s = getBus().read();
     update(material, { time: s.time, scrollY: s.scroll.y, pointer: s.pointer, width: s.viewport.w, height: s.viewport.h });
   });
-  // @evidence port: a 2×2 plane in three.js’s units covers the same clip space the site’s own quad does; 127 segments are the
-  // kit’s point-cloud density for a points pass, not a measured count.
+  // @evidence port: 127 segments are the kit’s point-cloud density for a points pass, not a measured count.
+  const scale: [number, number, number] = [viewport.width / 2, viewport.height / 2, 1];
   return ${
     p.points
-      ? '<points material={material}>\n      <planeGeometry args={[2, 2, 127, 127]} />\n    </points>'
-      : '<mesh material={material}>\n      <planeGeometry args={[2, 2]} />\n    </mesh>'
+      ? '<points material={material} scale={scale}>\n      <planeGeometry args={[2, 2, 127, 127]} />\n    </points>'
+      : '<mesh material={material} scale={scale}>\n      <planeGeometry args={[2, 2]} />\n    </mesh>'
   };
 }
 `;
@@ -449,8 +505,10 @@ ${quadRows || '  // no measured section selector is read by the site’s own cod
 
 export default function Stage() {
   return (
-    // @evidence choice: the R3F camera — a clip-space quad needs no perspective, and three’s Canvas needs a camera: it sits at z=3 with a 45° field, which the emitted quad ignores.
-    <Canvas camera={{ position: [0, 0, 3], fov: 45 }} style={{ position: 'fixed', inset: 0, zIndex: 0, pointerEvents: 'none' }}>
+    // @evidence choice: the camera is orthographic at zoom 1, so the viewport is one world unit per CSS pixel and a 2×2 plane
+    // scaled by half the viewport covers it exactly — what a clip-space full-screen quad is. (A perspective camera at z=3 with a
+    // 45° field, which Rounds 92–96 wrote, draws that quad at 80% of the viewport’s height.)
+    <Canvas orthographic camera={{ position: [0, 0, 1], zoom: 1 }} style={{ width: '100%', height: '100%' }}>
 ${names.map((p) => `      <${p.component} key={${q(p.file)}} />`).join('\n') || '      {/* no shader module was generated for this site */}'}
       {QUADS.map((qq) => (
         <DomQuad key={qq.selector} selector={qq.selector} rect={qq.rect} />
@@ -548,6 +606,37 @@ export function sitePlanMd(plan: SitePlan): string {
       `**Files the codebase carries** — copied unchanged, not re-encoded, so the \`@font-face\` rules above resolve in a served build:\n\n${plan.fontAssets.map((a) => `- \`${a.path}\` ← \`${a.source}\` (${a.family} ${a.weight} ${a.style}: ${cell(a.reason)})`).join('\n')}`,
     );
   else L.push('**No font file is carried**: every rule above is a stand-in DEA could not ship, or no font may travel.');
+  L.push('');
+  L.push('## Local files the site names by path');
+  L.push('');
+  if (!plan.textures.length) L.push('The site’s own code and DOM name no local texture, image or asset path in this run, so the codebase carries none.');
+  else {
+    L.push('| the site asks for | in the codebase | named by | carried |');
+    L.push('| --- | --- | --- | --- |');
+    for (const t of plan.textures)
+      L.push(
+        `| \`${cell(t.url)}\` | \`${t.path}\` | ${t.namedBy.map((n) => `\`${cell(n)}\``).join(', ')} | ${t.carried ? '✔ copied byte for byte' : '**not in the run** (a gap)'} |`,
+      );
+    L.push('');
+    L.push(
+      'A sampler a shader module names (`uTexture: { file: "/textures/1-t9.png" }`) and an `img src` a page keeps are both paths the served build has to answer: each one the run holds is copied into `site/public/` at the same path, unchanged. A path the run does not hold is a gap — nothing is invented in its place.',
+    );
+  }
+  L.push('');
+  L.push('## The WebGL stage');
+  L.push('');
+  if (!plan.gl.mount) L.push('No shader module was generated for this run, so the codebase has no stage.');
+  else {
+    L.push(
+      plan.gl.mount === 'dom'
+        ? `The page measured its own WebGL canvas (\`${cell(plan.gl.canvas?.selector || plan.gl.canvas?.id)}\`), and the stage mounts in that element’s place: it keeps the measured id, classes and inline style, so the canvas paints where the site’s own canvas painted — above the section’s background and below its text layer — instead of a fixed layer behind the page.`
+        : 'The page measured no canvas, so \`Stage\` is mounted at the top of the page, fixed and behind the DOM.',
+    );
+    L.push('');
+    L.push('| shader module | drawn as |');
+    L.push('| --- | --- |');
+    for (const p of plan.gl.passes) L.push(`| \`${p.file}\` | ${p.points ? 'a points pass (the kit’s 127×127 grid)' : 'a full-screen quad'} |`);
+  }
   L.push('');
   L.push('## DOM wiring: the selectors the site’s own code reads');
   L.push('');

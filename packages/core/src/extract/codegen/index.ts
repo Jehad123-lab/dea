@@ -158,6 +158,9 @@ export async function siteCodegen(input: {
   swapFont?: FontFile | null;
   hero?: SiteInput['hero'];
   shaderModules?: SiteInput['shaderModules'];
+  /** Round 97: the local file paths the run kept (`textures/1-t9.png`), and the folder they are copied from */
+  localAssets?: string[];
+  assetRoot?: string | null;
   target: SiteInput['target'];
 }): Promise<{ plan: SitePlan; files: Record<string, string>; report: string; line: string; assets: SiteAsset[] } | null> {
   const dir = input.designDir ?? null;
@@ -208,11 +211,13 @@ export async function siteCodegen(input: {
     hero: input.hero ?? null,
     swapFont: input.swapFont ?? null,
     shaderModules: input.shaderModules ?? [],
+    localAssets: input.localAssets ?? [],
+    assetRoot: input.assetRoot ?? null,
     target: input.target,
   });
   const out = siteFiles(plan);
-  // the bytes a font rule points at travel with the plan: a string map cannot hold them, so the writer copies each one
-  return { plan, files: out.files, report: out.report ?? sitePlanMd(plan), line: plan.line, assets: plan.fontAssets };
+  // the bytes a font rule or a sampler names travel with the plan: a string map cannot hold them, so the writer copies each one
+  return { plan, files: out.files, report: out.report ?? sitePlanMd(plan), line: plan.line, assets: [...plan.fontAssets, ...plan.textureAssets] };
 }
 /**
  * The whole Phase C step: hero passes from the pass map, a module for every pass whose owner translates, and the files and
