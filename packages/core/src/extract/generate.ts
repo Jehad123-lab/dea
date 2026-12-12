@@ -146,6 +146,28 @@ const FILTER: Record<string, string> = {
 };
 const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${');
 
+/**
+ * Round 97: the site's GLSL and three.js's RawShaderMaterial disagree about who writes the `#version` line.
+ *
+ * A WebGL2 site's source starts with `#version 300 es` because that is what the site's own WebGLShader took. three.js's
+ * RawShaderMaterial always writes two `#define` lines (`SHADER_TYPE`, `SHADER_NAME`) before the source it is handed, so a
+ * version line inside the source lands on line 3 and every driver rejects it — `'version' : #version directive must occur before
+ * anything else` — and the program never compiles. The module is still the site's GLSL: the version line is the *material's* to
+ * write, so it is lifted out of the source and declared as `glslVersion: THREE.GLSL3`, which three writes at offset 0.
+ *
+ * @evidence measured: the first line of the site's own vertex/fragment source (the shader the recording compiled).
+ */
+export function glslSource(source: string): { code: string; glsl3: boolean } {
+  const m = /^\uFEFF?\s*#version\s+300\s+es[^\n]*\n/.exec(source);
+  const body = m ? source.slice(m[0].length) : source;
+  // three writes these two macros itself, ahead of every program it builds. The site's source is the *expanded* shader three
+  // compiled, so it carries that material's own values (`#define SHADER_TYPE ShaderMaterial`), and a macro redefined with a
+  // different value is a compile error — `ERROR: 0:12: 'SHADER_TYPE' : macro redefined`. The lines are three's bookkeeping, not
+  // the site's shader, so they leave with the version line.
+  const code = body.replace(/^#define\s+SHADER_(?:TYPE|NAME)\b[^\n]*\n?/gm, '');
+  return { code, glsl3: Boolean(m) };
+}
+
 /** A uniform as DEA's live trace saw it: its last value and what drives it. */
 export interface Observed {
   value: number[];
@@ -323,6 +345,11 @@ export function shaderModule(
 ): ShaderModule {
   const vertex = p.shaders.find((s) => /gl_Position/.test(s)) ?? p.shaders[0];
   const fragment = p.shaders.find((s) => s !== vertex) ?? p.shaders[1];
+  // Round 97: a WebGL2 source carries its own `#version 300 es`; three's RawShaderMaterial writes two `#define` lines before the
+  // source, so the line has to move to the material (`glslVersion`), not stay in the body. The GLSL itself is unchanged.
+  const v = glslSource(vertex);
+  const f = glslSource(fragment);
+  const glsl3 = v.glsl3 || f.glsl3;
   const name = shaderName(p.name);
   const guess = Boolean(o.guess);
   const types = declaredUniforms(`${vertex}\n${fragment}`);
@@ -382,11 +409,12 @@ export function shaderModule(
   const code = `// ${p.name}: a shader program from the site, rebuilt by DEA.
 // Verified: the GLSL below is exactly what the site compiled (three.js chunks already expanded), so it runs as a
 // RawShaderMaterial with no changes.${guess ? ' Inferred: uniform starting values marked "guess" and the geometry.' : ` Not measured: ${gaps.length ? `${gaps.length} uniform(s) the trace never saw, listed in \`gaps\` and left at their GL default` : 'none'} — DEA does not guess a value from a uniform's name.`}
+// @evidence measured: the shader source the site's own WebGLShader compiled, byte for byte —${glsl3 ? ' its `#version 300 es` line is declared on the material (`glslVersion: THREE.GLSL3`), because three writes two `#define` lines ahead of a RawShaderMaterial\u2019s source and a version line inside the source would land on line 3 and never compile' : ' no version line: the source is GLSL1 as the site compiled it'}.
 import * as THREE from 'three';
 
-export const vertexShader = /* glsl */ \`${esc(vertex)}\`;
+export const vertexShader = /* glsl */ \`${esc(v.code)}\`;
 
-export const fragmentShader = /* glsl */ \`${esc(fragment)}\`;
+export const fragmentShader = /* glsl */ \`${esc(f.code)}\`;
 
 /** Textures this program samples, with the wrap and filter the site used. */
 export const textures = {
@@ -404,7 +432,7 @@ export function createMaterial(overrides = {}) {
   };
   return new THREE.RawShaderMaterial({
     vertexShader,
-    fragmentShader,
+    fragmentShader,${glsl3 ? '\n    // @evidence measured: the site\u2019s own GLSL is GLSL ES 3.00 (its source says so), so the material declares it and three writes the\n    // version line itself, at offset 0, where the driver needs it.\n    glslVersion: THREE.GLSL3,' : ''}
     transparent: true,
     uniforms: {
 ${uniforms.map((u) => `      ${u.name}: { value: ${/^sampler/.test(u.type) ? (textures.find((t) => t.sampler === u.name)?.file ? `tex(textures.${u.name})` : 'null') : u.value} },${u.note ? ` // ${u.type}: ${u.note}` : /^sampler/.test(u.type) ? ` // ${textures.find((t) => t.sampler === u.name)?.note ?? u.type}` : ''}`).join('\n')}
@@ -417,9 +445,9 @@ ${uniforms.map((u) => `      ${u.name}: { value: ${/^sampler/.test(u.type) ? (te
 export const gaps = ${JSON.stringify(gaps, null, 2)};
 
 ${driversCode(uniforms)}
-export const meta = { name: '${name}', fullscreen: ${fullscreen}, points: ${points} };
+export const meta = { name: '${name}', fullscreen: ${fullscreen}, points: ${points}, glsl3: ${glsl3} };
 `;
-  return { name, file: `shaders/${name}.js`, fullscreen, points, uniforms, textures, gaps, code, vertex, fragment };
+  return { name, file: `shaders/${name}.js`, fullscreen, points, uniforms, textures, gaps, code, vertex: v.code, fragment: f.code };
 }
 
 /** The drivers block of a shader module: what moves each uniform on the site, and update() to apply it per frame. */

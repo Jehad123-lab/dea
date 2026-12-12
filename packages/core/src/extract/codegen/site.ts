@@ -52,6 +52,13 @@ export interface SiteInput {
   swapFont?: FontFile | null;
   /** the kit's own shader modules (file → code), for the R3F stage: the site's GLSL is what it draws with */
   shaderModules?: Array<{ file: string; name: string; fullscreen: boolean; points: boolean; code: string }>;
+  /**
+   * Round 97: the local files the run kept that the site names by path (`textures/1-t9.png`, `fonts/x.woff2`), relative to the
+   * run — what the codebase is allowed to carry. A path the site names and this list does not hold is a gap, never invented.
+   */
+  localAssets?: string[];
+  /** the run folder the local assets are copied from (`source` for each carried file); null keeps them run-relative */
+  assetRoot?: string | null;
   target: 'next' | 'react' | 'vanilla' | 'framer';
 }
 
@@ -121,6 +128,15 @@ export interface ComponentNode {
   classes: string[];
   role: string;
   label: string;
+  /**
+   * Round 97: the element's own measured inline `style`, verbatim.
+   *
+   * A landmark's own element is written by its component (`components/<Name>.tsx`), not by the tree, so until this round the
+   * inline style of a landmark was dropped on the floor while the wrappers below it kept theirs: the page's own gallery container
+   * lost `width:100%;height:100%;min-height:100%` and grew to the height of its content, and a page root that measured
+   * `display:contents` was written as a block.
+   */
+  style: string;
   /** the measured href, for an element that is an anchor ('' otherwise) */
   href: string;
   /** the selector the report names it by (`section#home-goal.hero`) */
@@ -171,20 +187,23 @@ export interface SiteFontRow {
 }
 
 /**
- * A file the codebase serves but the generator cannot write as text: a font the licence check passed.
+ * A file the codebase serves but the generator cannot write as text: a font the licence check passed, or a texture a shader
+ * module names.
  *
  * The bytes stay bytes — `site/public/fonts/x.woff2` is the same file the run kept, copied, not re-encoded — so a stage hands the
  * writer a source path instead of a string, and `styles/fonts.css` (written by this stage) points at `/fonts/x.woff2`.
  */
 export interface SiteAsset {
+  /** what the file is: a font face the codebase declares, or a texture a shader module or the DOM names */
+  kind: 'font' | 'texture';
   /** where it goes inside the codebase (`public/fonts/x.woff2`, which Next.js serves at `/fonts/x.woff2`) */
   path: string;
-  /** where the run kept the bytes */
+  /** where the run kept the bytes ('' when only the run's own copy of `path` holds them) */
   source: string;
-  family: string;
-  weight: string;
-  style: string;
-  /** why this file may travel: the font's own licence reading */
+  family?: string;
+  weight?: string;
+  style?: string;
+  /** why this file may travel: the font's own licence reading, or the reference that names a texture */
   reason: string;
 }
 
@@ -198,6 +217,18 @@ export interface SiteWiring {
   matched: boolean;
 }
 
+/** One local file the site names by path, and where the rebuild gets it (or why it cannot). */
+export interface TextureRow {
+  /** the path the site itself asks for (`/textures/1-t9.png`), as its shader module or its DOM writes it */
+  url: string;
+  /** where it goes in the codebase (`public/textures/1-t9.png`, served at the same URL) */
+  path: string;
+  /** what names it: `shaders/VelocityTimeBendStrengthShader.js`, `content/dom.json`, `styles/sheets/000-inline.css` */
+  namedBy: string[];
+  /** true when the run kept the bytes (and they are copied), false when it did not (and a gap names it) */
+  carried: boolean;
+}
+
 export interface SitePlan {
   site: string;
   target: SiteInput['target'];
@@ -207,6 +238,10 @@ export interface SitePlan {
   fonts: SiteFontRow[];
   /** the font files the codebase has to carry for its `@font-face` rules not to 404 */
   fontAssets: SiteAsset[];
+  /** the local files the site names by path (textures and the like), carried when the run holds them */
+  textures: TextureRow[];
+  /** the texture bytes the codebase has to carry for the paths above to answer (the run’s own copies) */
+  textureAssets: SiteAsset[];
   wiring: SiteWiring[];
   dom: { elements: number; sections: number; links: number; images: number; components: number; truncated: boolean } | null;
   routeList: { measured: number; written: number; captured: number; limits: string[] } | null;
@@ -215,6 +250,10 @@ export interface SitePlan {
   gl: {
     passes: Array<{ file: string; name: string; fullscreen: boolean; points: boolean; code: string }>;
     quads: Array<{ selector: string; rect: [number, number, number, number] }>;
+    /** Round 97: the measured WebGL canvas the page itself has (`<canvas>` in design/dom.json), when it has one */
+    canvas: { index: number; selector: string; id: string } | null;
+    /** where the Stage is mounted: in the measured canvas' place, at the top of the page, or nowhere */
+    mount: 'dom' | 'page' | null;
   };
   /** everything this stage writes that is not a generator's own code: styles, content, fonts, provenance, gaps */
   files: Record<string, string>;
@@ -329,6 +368,36 @@ export function groupComponents(dom: DomOutline | null, opts: { maxComponents?: 
    * The measured subtree below one element, nested as the page has it. A nested landmark is a `comp` node (the component that
    * renders it) and is not walked into, so no element is written twice: the child component writes its own subtree.
    */
+  /**
+   * Round 97: the page's own carousel strip — the one layout the capture could not measure, written as one rule instead of a guess.
+   *
+   * A JavaScript-driven slider gives every card its position on every frame, so what `design/dom.json` holds for those cards is a
+   * frame of the animation (the measured anchors sit in one column, each 309 px below the last, while the page shows them in a
+   * row). Writing that frame as if it were layout is what makes a rebuild wrap the page's cards into a grid that covers its
+   * header. The rule below reads the shape instead: in the element the site's renderer draws into, a run of three or more siblings
+   * of one tag, all the measured width and each measured below the one before it, is that strip — and `white-space: nowrap` keeps
+   * the measured cards on the one line the page shows them on. Every card keeps its own measured width, classes, href and image;
+   * no position is invented, and nothing is placed where the page did not put it.
+   *
+   * @evidence measured: the measured children of the container that holds the site's `<canvas>` (their tags, widths and y).
+   */
+  const canvasHosts = new Set(els.filter((e) => e.tag === 'canvas').map((e) => e.p));
+  const stripOf = (e: DomNode): string | null => {
+    if (!canvasHosts.has(e.i)) return null;
+    const groups = new Map<string, DomNode[]>();
+    for (const k of kidsOf.get(e.i) ?? []) {
+      const arr = groups.get(k.tag) ?? [];
+      arr.push(k);
+      groups.set(k.tag, arr);
+    }
+    for (const arr of groups.values()) {
+      if (arr.length < 3) continue;
+      if (!arr.every((k, i) => i === 0 || k.rect[1] > arr[i - 1].rect[1])) continue;
+      return 'white-space: nowrap;';
+    }
+    return null;
+  };
+
   const subtree = (root: DomNode, compAt: Map<number, string>): TreeNode[] => {
     const rows = kidsOf.get(root.i) ?? [];
     return rows.map((e) => {
@@ -339,7 +408,9 @@ export function groupComponents(dom: DomOutline | null, opts: { maxComponents?: 
       if (e.cls.length) node.cls = e.cls.join(' ');
       if (e.role) node.role = e.role;
       if (e.label) node.label = e.label;
-      if (e.style) node.style = e.style;
+      const strip = stripOf(e);
+      if (strip) node.style = `${e.style ? `${e.style.replace(/;\s*$/, '')}; ` : ''}${strip}`;
+      else if (e.style) node.style = e.style;
       if (e.text) node.text = e.text;
       if (e.href) node.href = e.href;
       if (e.src) node.src = e.src;
@@ -427,6 +498,7 @@ export function groupComponents(dom: DomOutline | null, opts: { maxComponents?: 
       classes: n.cls,
       role: n.role,
       label: n.label,
+      style: stripOf(n) ? `${n.style ? `${n.style.replace(/;\s*$/, '')}; ` : ''}${stripOf(n)}` : (n.style ?? ''),
       href: n.href,
       selector: selectorOf(n),
       rect: n.rect,
@@ -839,7 +911,7 @@ export async function fontPlan(input: {
       rows.push({ family: f.family, weight: f.weight, style: f.style, file: f.file, metrics: m, licence, verdict: 'installable', swap: null, css: rule });
       // the file the rule points at has to be in the codebase, or the rebuild sets its text in a fallback face and the browser’s
       // 404 is the only trace of it: the bytes are copied, unchanged, to `site/public/fonts/` (Next serves `public/` at `/`)
-      assets.push({ path: f.file, source: f.source, family: f.family, weight: f.weight, style: f.style, reason: licence.reason });
+      assets.push({ kind: 'font', path: f.file, source: f.source, family: f.family, weight: f.weight, style: f.style, reason: licence.reason });
       continue;
     }
     // restricted: the file is not shipped, and a free one stands in under the same family name
@@ -885,6 +957,7 @@ export async function fontPlan(input: {
     });
     // the stand-in is served under the restricted font’s family name, so its own file has to be in the codebase too
     assets.push({
+      kind: 'font',
       path: candidate.file,
       source: input.swapFont?.source ?? candidate.file,
       family: candidate.family,
@@ -925,6 +998,70 @@ function emptyMetrics(f: FontFile): FontMetrics {
 }
 
 /**
+ * The local files the site names by path, and the ones the rebuild can actually carry.
+ *
+ * Round 97. A shader module DEA writes keeps the site's own sampler lines (`uTexture: { file: '/textures/1-t9.png' }`) and the
+ * page's own DOM keeps its `img src`; a served build answers 404 for each one it does not have, and a texture that does not load
+ * is a shader sampling nothing. The run already keeps the bytes the site served for that path (`--own-assets` writes a placeholder
+ * of the measured size instead, which is still what the run holds), so the fix is the same one Round 96 made for fonts: copy them
+ * into `site/public/` unchanged. A path the run does not hold is named as a gap — DEA invents no texture.
+ */
+export function localAssetPlan(input: {
+  shaderModules: Array<{ file: string; code: string }>;
+  sheets: Array<{ url: string; text: string; inline?: boolean }>;
+  dom: DomOutline | null;
+  localAssets: string[];
+  assetRoot: string | null;
+}): { rows: TextureRow[]; assets: SiteAsset[]; gaps: string[] } {
+  const named = new Map<string, Set<string>>();
+  const note = (url: string, by: string) => {
+    if (!named.has(url)) named.set(url, new Set());
+    named.get(url)!.add(by);
+  };
+  // a path the site itself asks for: one slash at the root, no scheme, no query
+  const LOCAL = /(^|[\s'"`(])\/((?:textures|images|assets|models|audio|videos)\/[\w./%-]+)/g;
+  for (const m of input.shaderModules) for (const hit of m.code.matchAll(LOCAL)) note(`/${hit[2]}`, m.file);
+  for (const sh of input.sheets) for (const hit of sh.text.matchAll(LOCAL)) note(`/${hit[2]}`, sh.inline ? 'the page’s inline <style>' : sh.url);
+  for (const e of input.dom?.elements ?? []) if (e.src.startsWith('/')) note(e.src.split(/[?#]/)[0], 'content/dom.json');
+  const have = new Set(input.localAssets.map((p) => p.replace(/^\.?\//, '')));
+  const rows: TextureRow[] = [];
+  const assets: SiteAsset[] = [];
+  const gaps: string[] = [];
+  for (const [url, by] of [...named.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const rel = url.slice(1);
+    const at = have.has(rel) ? rel : have.has(`public/${rel}`) ? `public/${rel}` : null;
+    const namedBy = [...by].sort();
+    if (!at) {
+      rows.push({ url, path: `public/${rel}`, namedBy, carried: false });
+      gaps.push(`${url} is named by ${namedBy.join(', ')}, but the run does not hold that file: the served build answers 404 for it`);
+      continue;
+    }
+    rows.push({ url, path: `public/${rel}`, namedBy, carried: true });
+    assets.push({
+      kind: 'texture',
+      path: `public/${rel}`,
+      source: input.assetRoot ? `${input.assetRoot.replace(/\/$/, '')}/${at}` : '',
+      reason: `named by ${namedBy.join(', ')}`,
+    });
+  }
+  return { rows, assets, gaps };
+}
+
+/**
+ * The measured WebGL canvas the page itself has, if any.
+ *
+ * Round 97. A site that draws its hero in WebGL has a `<canvas>` in the DOM it measured — the element its own renderer appends to
+ * — and that element is where the stage belongs: the site's stylesheet (or its own inline style) already sizes it (`1440×900` at
+ * the section's own origin, above the section's background and below its `z-index:10` text layer), so mounting the rebuild's
+ * `Stage` there reproduces the page's own stacking instead of putting a fixed layer behind a white section. Writing the canvas as
+ * an empty element, which is what Rounds 92–96 did, mounts a canvas that paints nothing and lets the DOM behind it show through.
+ */
+export function measuredCanvas(dom: DomOutline | null): { index: number; selector: string; id: string } | null {
+  const el = dom?.elements.find((e) => e.tag === 'canvas');
+  return el ? { index: el.i, selector: selectorOf(el), id: el.id } : null;
+}
+
+/**
  * The DOM wiring: the selectors the site's own code reads, and the component the rebuild gives each one. This is the link
  * Phase D's layer needed: the translated classes measure `#home-goal`, so the rebuilt page has to have a `#home-goal` that is
  * the same section — and when it does not, that is a gap the report names instead of a runtime `null`.
@@ -949,8 +1086,18 @@ export async function buildSitePlan(input: SiteInput): Promise<SitePlan> {
   const components = groupComponents(input.dom);
   const route = routePlan(input.routes);
   const font = await fontPlan({ fonts: input.fonts, swapFont: input.swapFont ?? null });
+  // Round 97: the local files the site names by path (a shader's sampler, a page's img) travel with the codebase when the run
+  // holds them, the way the fonts do
+  const local = localAssetPlan({
+    shaderModules: input.shaderModules ?? [],
+    sheets: input.sheets.map((s) => ({ url: s.url, text: s.text })),
+    dom: input.dom,
+    localAssets: input.localAssets ?? [],
+    assetRoot: input.assetRoot ?? null,
+  });
+  const canvas = measuredCanvas(input.dom);
   const wiring = wiringPlan(components, input.hero?.layerModule ?? null, input.hero?.manifest ?? null);
-  const gaps = [...route.gaps, ...font.gaps];
+  const gaps = [...route.gaps, ...font.gaps, ...local.gaps];
   for (const s of sheets) {
     if (s.error) gaps.push(`stylesheet ${s.url} was kept exactly as captured: lightningcss could not parse it (${s.error})`);
     for (const w of s.warnings.slice(0, 4)) gaps.push(`stylesheet ${s.url}: lightningcss warning — ${w}`);
@@ -969,7 +1116,7 @@ export async function buildSitePlan(input: SiteInput): Promise<SitePlan> {
   const stylesLine = sheets.length
     ? `${sheets.length} stylesheet${sheets.length === 1 ? '' : 's'} re-emitted (${sheets.reduce((n, s) => n + s.bytes, 0)} → ${sheets.reduce((n, s) => n + s.outBytes, 0)} bytes${split > sheets.length ? `, split into ${split} files` : ''}${sheets.some((s) => s.error) ? `, ${sheets.filter((s) => s.error).length} kept as captured` : ''})`
     : 'no stylesheet was captured';
-  const line = `site: ${components.length} component${components.length === 1 ? '' : 's'}, ${wrappers} measured wrapper element${wrappers === 1 ? '' : 's'}, ${stylesLine}, ${route.routes.length} route${route.routes.length === 1 ? '' : 's'} (${route.routes.filter((r) => r.captured).length} with content), ${font.fonts.length} font${font.fonts.length === 1 ? '' : 's'} (${font.fonts.filter((f) => f.verdict === 'installable').length} installable, ${font.fonts.filter((f) => f.verdict === 'restricted').length} restricted, ${font.assets.length} file${font.assets.length === 1 ? '' : 's'} copied), ${wiring.filter((w) => w.matched).length}/${wiring.length} DOM selectors wired`;
+  const line = `site: ${components.length} component${components.length === 1 ? '' : 's'}, ${wrappers} measured wrapper element${wrappers === 1 ? '' : 's'}, ${stylesLine}, ${route.routes.length} route${route.routes.length === 1 ? '' : 's'} (${route.routes.filter((r) => r.captured).length} with content), ${font.fonts.length} font${font.fonts.length === 1 ? '' : 's'} (${font.fonts.filter((f) => f.verdict === 'installable').length} installable, ${font.fonts.filter((f) => f.verdict === 'restricted').length} restricted, ${font.assets.length} file${font.assets.length === 1 ? '' : 's'} copied), ${local.rows.length} local asset${local.rows.length === 1 ? '' : 's'} named by the site (${local.rows.filter((r) => r.carried).length} carried by the run), ${canvas ? `WebGL canvas \`${canvas.selector || canvas.id || 'canvas'}\` mounts the stage in place` : 'no measured canvas'}, ${wiring.filter((w) => w.matched).length}/${wiring.length} DOM selectors wired`;
   const plan: SitePlan = {
     site: input.site,
     target: input.target,
@@ -978,6 +1125,8 @@ export async function buildSitePlan(input: SiteInput): Promise<SitePlan> {
     routes: route.routes,
     fonts: font.fonts,
     fontAssets: font.assets,
+    textures: local.rows,
+    textureAssets: local.assets,
     wiring,
     dom: input.dom
       ? {
@@ -1007,6 +1156,10 @@ export async function buildSitePlan(input: SiteInput): Promise<SitePlan> {
           return c ? { selector: w.selector, rect: c.rect } : null;
         })
         .filter((q): q is { selector: string; rect: [number, number, number, number] } => q !== null),
+      canvas: canvas ? { index: canvas.index, selector: canvas.selector, id: canvas.id } : null,
+      // the stage mounts in the measured canvas' own element when the page has one (its stacking context is the page's), and at
+      // the top of the page only when it does not; with no shader module there is no stage at all
+      mount: !(input.shaderModules ?? []).length ? null : canvas ? 'dom' : 'page',
     },
     files: {},
     line,
@@ -1044,6 +1197,20 @@ function provenance(plan: SitePlan): Record<string, string> {
             style: a.style,
             reason: a.reason,
           })),
+          textures: plan.textures.map((t) => ({
+            url: t.url,
+            file: t.carried ? `${t.path} (copied unchanged from the run)` : `${t.path} — not in the run`,
+            namedBy: t.namedBy,
+          })),
+          stage: plan.gl.mount
+            ? {
+                mount:
+                  plan.gl.mount === 'dom'
+                    ? `in the measured canvas’ place (${plan.gl.canvas?.selector || plan.gl.canvas?.id})`
+                    : 'at the top of the page (no canvas was measured)',
+                passes: plan.gl.passes.map((p) => p.file),
+              }
+            : null,
         },
       },
       null,

@@ -82,7 +82,7 @@ import {
 import type { FontFile } from './codegen/fonts.ts';
 import { engineCodegen, heroCodegen, siteCodegen } from './codegen/index.ts';
 import { checkL4, l4Line, renderL4Md } from './codegen/l4.ts';
-import { copySiteAssets, engineFingerprint, siteFingerprint, writeCodegenInputs } from './codegen/regen.ts';
+import { copySiteAssets, engineFingerprint, localAssetPaths, siteFingerprint, writeCodegenInputs } from './codegen/regen.ts';
 import { runCodegenStage } from './codegen/stages.ts';
 import { checkFrames, type FrameCheckReport, frameStats, MODULE_PREVIEW, type RebuildDecision, renderFrameCheckMd, shouldRebuild } from './framecheck.ts';
 import { type FullPageResult, type PageStopsResult, pageStopsMd, readFullPage, scorePageStops, stopsSheet } from './fullpage.ts';
@@ -3518,6 +3518,8 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
     const heroJson = heroJsonText ? (JSON.parse(heroJsonText) as { schema?: string }) : null;
     const layerCode = await readFile(join(out, 'public/rebuild/hero/singletons.js'), 'utf8').catch(() => null);
     const swapPath = opts.swapFont ?? null;
+    // Round 97: the local bytes this run kept (its textures) — the site's shader modules name them by path
+    const localAssets = await localAssetPaths(out);
     const swapFont: FontFile | null = swapPath
       ? { family: basename(swapPath).replace(/\.[^.]+$/, ''), weight: '400', style: 'normal', file: `public/fonts/${basename(swapPath)}`, source: swapPath }
       : null;
@@ -3535,7 +3537,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
     await writeCodegenInputs(out, inputs).catch(() => {});
     const site = await runCodegenStage({
       stage: 'site',
-      fingerprint: await siteFingerprint({ ...inputs, schema: 'dea.codegen-inputs/1' }, designDir, { manifest: heroJsonText, layer: layerCode }),
+      fingerprint: await siteFingerprint({ ...inputs, schema: 'dea.codegen-inputs/1' }, designDir, { manifest: heroJsonText, layer: layerCode }, localAssets),
       cache,
       produce: async () => {
         const s = await siteCodegen({
@@ -3545,6 +3547,8 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
           swapFont,
           hero: { manifest: heroJson as never, layerModule: layerCode },
           shaderModules: inputs.shaderModules,
+          localAssets,
+          assetRoot: out,
           target,
         }).catch((e) => {
           say(
@@ -3568,7 +3572,7 @@ async function extractRun(url: string, opts: ExtractOptions): Promise<ExtractRes
         say(
           `site code: ${Object.keys(site.files).length} file(s) under site/ — ${site.line}${site.reused ? ' (from the codegen cache)' : ''}${carried.copied.length ? `; ${carried.copied.length} font file(s) copied byte for byte` : ''}`,
         );
-        for (const path of carried.missing) say(`  site gap: font file ${path} was not in the run, so its @font-face rule 404s`);
+        for (const path of carried.missing) say(`  site gap: file ${path} was not in the run, so the path the codebase names for it 404s`);
       } else say(site.line);
       const gaps = (site as { plan?: { gaps?: string[] } }).plan?.gaps ?? [];
       for (const g of gaps.slice(0, 4)) say(`  site gap: ${g}`);

@@ -126,7 +126,7 @@ export interface HeroEvidence {
 }
 
 /** What the site stage reads, hashed: the version in `stages.ts` plus this is the stage's key. */
-export async function siteFingerprint(input: CodegenInputs, designDir: string | null, hero: HeroEvidence): Promise<string> {
+export async function siteFingerprint(input: CodegenInputs, designDir: string | null, hero: HeroEvidence, localAssets: string[] = []): Promise<string> {
   return hashJson({
     site: input.site,
     target: input.target,
@@ -135,6 +135,9 @@ export async function siteFingerprint(input: CodegenInputs, designDir: string | 
     shaderModules: input.shaderModules.map((m) => ({ file: m.file, name: m.name, code: hashFiles({ [m.file]: m.code }) })),
     design: await hashTree(designDir),
     hero: hashJson(hero),
+    // Round 97: the run's own local files (the textures a sampler names) are an input of the stage, so a run that gained one is a
+    // different stage, not a cached one
+    localAssets,
   });
 }
 
@@ -183,6 +186,7 @@ export async function regenerate(opts: RegenOptions): Promise<RegenResult> {
   const outDir = opts.outDir ?? runDir;
   const write = opts.write !== false;
   const site = url || inputs.site;
+  const localAssets = await localAssetPaths(runDir);
 
   const stages: RegenStage[] = [];
   const files: Record<string, string> = {};
@@ -190,7 +194,7 @@ export async function regenerate(opts: RegenOptions): Promise<RegenResult> {
 
   const siteStage = await runCodegenStage({
     stage: 'site',
-    fingerprint: await siteFingerprint(inputs, designDir, hero),
+    fingerprint: await siteFingerprint(inputs, designDir, hero, localAssets),
     cache: opts.cache ?? null,
     produce: async () => {
       const s = await siteCodegen({
@@ -200,6 +204,8 @@ export async function regenerate(opts: RegenOptions): Promise<RegenResult> {
         swapFont,
         hero: { manifest: parseJson(heroManifest) as never, layerModule: heroLayer },
         shaderModules: inputs.shaderModules,
+        localAssets,
+        assetRoot: runDir,
         target: inputs.target,
       });
       return s ? { files: s.files, report: s.report, line: s.line, assets: s.assets } : null;
@@ -218,7 +224,7 @@ export async function regenerate(opts: RegenOptions): Promise<RegenResult> {
     if (write) {
       await writeFiles(outDir, siteStage.files, ['report/site.md', siteStage.report]);
       const carried = await copySiteAssets(join(outDir, 'site'), siteStage.assets ?? [], runDir);
-      for (const path of carried.missing) gaps.push(`font file ${path} was not in the run, so the codebase’s @font-face rule for it 404s`);
+      for (const path of carried.missing) gaps.push(`file ${path} was not in the run, so the path the codebase names for it answers 404`);
     }
   } else gaps.push('site: the run holds no design evidence (sheets, DOM or routes), so no codebase is written');
 
@@ -261,12 +267,36 @@ export async function regenerate(opts: RegenOptions): Promise<RegenResult> {
 }
 
 /**
- * Copy the bytes a stage's `@font-face` rules point at into the codebase it wrote.
+ * The local files a run kept under its own folders (`public/textures/…`, `textures/…`, `public/fonts/…`), as paths relative to
+ * the run.
  *
- * A font is not text, so it is not in the stage's file map: `styles/fonts.css` says `url("/fonts/x.woff2")` and the file itself
- * has to exist under `site/public/fonts/`, or a served build answers 404 and sets the site's text in a fallback face. The copy is
- * byte for byte — the run already proved the font's licence (`fontTools`, `fsType`), and `copyFile` re-encodes nothing. A source
- * the run no longer holds is named, never invented.
+ * Round 97: a site's shader modules and DOM name files by path (`/textures/1-t9.png`), and the only honest source for those bytes
+ * is what the run itself kept — the assets stage's copies under `public/`, and the copy the kit's preview serves from `textures/`.
+ * A path named by the site and absent here is a gap; nothing is fetched to fill it.
+ */
+export async function localAssetPaths(runDir: string): Promise<string[]> {
+  const out = new Set<string>();
+  const walk = async (relPath: string, depth: number): Promise<void> => {
+    if (depth > 3) return;
+    const entries = await readdir(join(runDir, relPath), { withFileTypes: true }).catch(() => []);
+    for (const e of entries) {
+      const child = relPath ? `${relPath}/${e.name}` : e.name;
+      if (e.isDirectory()) await walk(child, depth + 1);
+      else if (e.isFile()) out.add(child);
+    }
+  };
+  for (const root of ['public/textures', 'textures', 'public/images', 'assets']) await walk(root, 1);
+  return [...out].sort();
+}
+
+/**
+ * Copy the bytes a stage's `@font-face` rules and its shader modules' sampler lines point at into the codebase it wrote.
+ *
+ * A font or a texture is not text, so it is not in the stage's file map: `styles/fonts.css` says `url("/fonts/x.woff2")` and a
+ * shader module says `file: '/textures/1-t9.png'`, and each file has to exist under `site/public/`, or a served build answers 404
+ * and sets the site's text in a fallback face while its shaders sample nothing. The copy is byte for byte — the run already proved
+ * the font's licence (`fontTools`, `fsType`) — and `copyFile` re-encodes nothing. A source the run no longer holds is named, never
+ * invented.
  */
 export async function copySiteAssets(siteDir: string, assets: SiteAsset[], runDir?: string): Promise<{ copied: string[]; missing: string[] }> {
   const copied: string[] = [];
